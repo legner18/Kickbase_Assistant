@@ -235,6 +235,9 @@ export class SettingsPage implements OnInit {
     { kind: 'LiveEvent', label: 'Live-Ereignisse', hint: 'Tore, Karten, Auswechslungen deiner Spieler' },
     { kind: 'LiveLead', label: 'Führungswechsel', hint: 'Wenn sich die Spitze am Spieltag ändert' },
     { kind: 'DailySummary', label: 'Tageszusammenfassung', hint: 'Marktwerte und Kader am Morgen' },
+    { kind: 'OfferReceived', label: 'Gebote auf deine Spieler', hint: 'Ein Manager bietet auf einen deiner Spieler' },
+    { kind: 'TransferResult', label: 'Ergebnis deiner Gebote', hint: 'Transfer geschafft oder kein Zuschlag' },
+    { kind: 'LeagueTransfer', label: 'Transfers in der Liga', hint: 'Käufe und Verkäufe der anderen Manager' },
   ];
 
   async ngOnInit(): Promise<void> {

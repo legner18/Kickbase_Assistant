@@ -2,6 +2,7 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.LigaInsider;
+using KickbaseAssistant.Infrastructure.Market;
 using KickbaseAssistant.Infrastructure.Odds;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Notifications;
@@ -63,6 +64,9 @@ public static class DependencyInjection
         services.AddScoped<LeagueSyncService>();
         services.AddScoped<OwnSquadSyncService>();
         services.AddScoped<KickbaseSignInService>();
+        services.AddScoped<MarketActionService>();
+        services.AddScoped<PreparedBidService>();
+        services.AddScoped<LineupService>();
 
         return services;
     }

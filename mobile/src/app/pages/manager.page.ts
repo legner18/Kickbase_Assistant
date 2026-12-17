@@ -188,6 +188,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
     }
     ion-segment {
       margin: 4px 12px 0;
+      width: auto;
     }
     ion-segment-button {
       min-width: 0;

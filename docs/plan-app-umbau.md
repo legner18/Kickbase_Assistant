@@ -78,7 +78,7 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
   Teamwert-Verlauf rechnet `TeamValueHistoryCalculator` aus dem heutigen Kader und den Transfers
   zurück; Kickbase selbst liefert keinen.
 
-### Phase 4 – Markt und Kader mit Aktionen (groß)
+### Phase 4 – Markt und Kader mit Aktionen ✅ gebaut (Schreibzugriffe noch nicht live geprüft)
 
 - Kickbase-Schreibzugriff in der Api; jeden Endpunkt der Community-Doku
   (kevinskyba/kickbase-api-doc) einzeln prüfen, weil die Doku nicht offiziell ist
@@ -87,7 +87,16 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
 - **Vorbereitete Gebote:** mehrere mit Spieler und Betrag anlegen, Kontostand nach allen Geboten
   sehen, später einzeln oder gesammelt mit einem Tippen abschicken
 - **Kader:** Spielfeld-Ansicht, Aufstellung tauschen und speichern, Vorschlag aus dem Optimierer
-- Neue Pushes: Gebot überboten, Angebot auf meinen Spieler, Transfer in meiner Liga
+- **Neue Pushes** (aus LiveMarketJob, ohne zusätzliche Kickbase-Aufrufe, je Gerät abschaltbar):
+  - *Gebot auf meinen Spieler* (`OfferReceived`): neues Gebot eines Managers auf einen eigenen
+    Spieler auf dem Markt, mit Betrag und Marktwert
+  - *Ergebnis meines Gebots* (`TransferResult`): Listung mit eigenem Gebot ist zu Ende →
+    „Transfer geschafft“ oder „Kein Zuschlag“, entschieden über den Transfer im Activity-Feed,
+    sonst über den Kader. Selbst zurückgezogene Gebote lösen nichts aus. „Überboten“ gibt es
+    nicht: Gebote sind verdeckt, man sieht erst am Ende, wer den Spieler bekommt.
+  - *Transfers in der Liga* (`LeagueTransfer`): Käufe und Verkäufe der anderen Manager, ein Push
+    je Lauf mit allen neuen Transfers; standardmäßig aus, in der Android-App einschaltbar
+  - Nach einem Neustart des Workers merkt sich der erste Lauf nur den Stand und pusht nichts
 
 ### Phase 5 – Live, Dreamteam, Verkaufs-Simulator (mittel)
 

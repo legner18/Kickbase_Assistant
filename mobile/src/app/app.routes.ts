@@ -1,11 +1,12 @@
 import { inject } from '@angular/core';
-import { Router, type Routes } from '@angular/router';
+import { Router, type Routes, type UrlTree } from '@angular/router';
+
 import { AuthService } from './core/auth.service';
 import { DETAIL_TABS } from './core/links';
 import { SettingsService } from './core/settings.service';
 
 /** Ohne Serveradresse oder Anmeldung geht es zuerst auf "Verbinden". */
-const requireServer = async () => {
+const requireServer = async (): Promise<boolean | UrlTree> => {
   const settings = inject(SettingsService);
   const auth = inject(AuthService);
   const router = inject(Router);
@@ -26,6 +27,10 @@ export const routes: Routes = [
       { path: 'news', loadComponent: () => import('./pages/news.page').then((m) => m.NewsPage) },
       { path: 'liga', loadComponent: () => import('./pages/league-feed.page').then((m) => m.LeagueFeedPage) },
       { path: 'markt', loadComponent: () => import('./pages/market.page').then((m) => m.MarketPage) },
+      {
+        path: 'markt/gebote',
+        loadComponent: () => import('./pages/prepared-bids.page').then((m) => m.PreparedBidsPage),
+      },
       { path: 'kader', loadComponent: () => import('./pages/squad.page').then((m) => m.SquadPage) },
       { path: 'live', loadComponent: () => import('./pages/live.page').then((m) => m.LivePage) },
       { path: 'tabelle', loadComponent: () => import('./pages/table.page').then((m) => m.TablePage) },

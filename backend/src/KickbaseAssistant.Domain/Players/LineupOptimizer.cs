@@ -41,6 +41,17 @@ public static class LineupOptimizer
         new(5, 4, 1),
     ];
 
+    /// <summary>LigaInsider-Status in Startwahrscheinlichkeit - gleiche Stufen wie
+    /// TransferMarketScanJob.ComputeLineupScoreAsync (dort 0-100, hier als Anteil 0-1).</summary>
+    public static double StartProbability(string? lineupStatus) => lineupStatus switch
+    {
+        "Starting" => 1.0,
+        "Doubtful" => 0.5,
+        "Bench" => 0.2,
+        "Out" => 0.0,
+        _ => 0.5, // nie gescrapt - neutral
+    };
+
     public static LineupResult? FindBestLineup(IReadOnlyList<LineupCandidate> squad)
     {
         var byPosition = squad

@@ -1,6 +1,9 @@
+using KickbaseAssistant.Domain.Market;
+using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Realtime;
@@ -24,11 +27,16 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Schreibt außerdem MarketListingHistory (Umbauplan "Zuletzt auf dem Markt") - Activities werden
 /// pro Lauf nur einmal geladen und sowohl für den Live-Transfer-Push als auch für die
 /// Sold/Expired-Erkennung einer verschwundenen Listung wiederverwendet (kein Extra-Aufruf).
+///
+/// Phase 4: aus denselben Daten kommen die Alarme OfferReceived, TransferResult und LeagueTransfer
+/// (Entscheidung in MarketAlertDetector) - ohne zusätzliche Kickbase-Aufrufe.
 /// </summary>
+[DisallowConcurrentExecution]
 public class LiveMarketJob(
     KickbaseApiClient kickbaseApiClient,
     LiveHubClient liveHubClient,
     LiveMarketStateCache stateCache,
+    AlertPushService alertPushService,
     AppDbContext dbContext,
     ILogger<LiveMarketJob> logger) : IJob
 {
@@ -50,24 +58,28 @@ public class LiveMarketJob(
 
         foreach (var leagueMembers in members.GroupBy(m => m.League.Id))
         {
-            var league = leagueMembers.First().League;
+            var first = leagueMembers.First();
+            var league = first.League;
+            IReadOnlyList<TransferActivity> transfers = [];
             try
             {
-                using var account = KickbaseAccountContext.Use(leagueMembers.First().UserId);
+                using var account = KickbaseAccountContext.Use(first.UserId);
                 var activities = await kickbaseApiClient.GetActivitiesFeedAsync(league.Id, ct);
-                var parsedTransfers = activities
+                transfers = activities
                     .Where(a => a.Type == TransferActivityType)
                     .Select(TryParseTransfer)
-                    .Where(t => t is not null)
-                    .Select(t => t!)
+                    .OfType<TransferActivity>()
                     .ToList();
 
-                if (await CheckMarketAsync(league.Id, leagueMembers.First().UserId, league.Name, parsedTransfers, ct))
+                var listings = await kickbaseApiClient.GetMarketAsync(league.Id, ct);
+                await CheckOwnMarketAsync(league.Id, first, listings, transfers, ct);
+
+                if (await CheckMarketAsync(league.Id, league.Name, listings, transfers, ct))
                 {
                     pushCount++;
                 }
 
-                if (await CheckActivityAsync(league.Id, league.Name, activities, parsedTransfers, ct))
+                if (await CheckActivityAsync(league.Id, league.Name, leagueMembers.ToList(), activities, transfers, ct))
                 {
                     pushCount++;
                 }
@@ -83,7 +95,7 @@ public class LiveMarketJob(
                 {
                     using var account = KickbaseAccountContext.Use(other.UserId);
                     var listings = await kickbaseApiClient.GetMarketAsync(league.Id, ct);
-                    await RecordOwnOffersAsync(league.Id, other.UserId, listings, ct);
+                    await CheckOwnMarketAsync(league.Id, other, listings, transfers, ct);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -101,11 +113,9 @@ public class LiveMarketJob(
     }
 
     private async Task<bool> CheckMarketAsync(
-        string leagueId, string userId, string leagueName, List<ParsedTransferActivity> parsedTransfers, CancellationToken ct)
+        string leagueId, string leagueName, IReadOnlyList<KickbaseMarketPlayerDto> listings,
+        IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
     {
-        var listings = await kickbaseApiClient.GetMarketAsync(leagueId, ct);
-        await RecordOwnOffersAsync(leagueId, userId, listings, ct);
-
         var current = listings.ToDictionary(
             p => p.Id,
             p => new MarketListingSnapshot(p.Id, p.Name, p.Price, p.OfferCount, DateTimeOffset.UtcNow.AddSeconds(p.ExpiresInSeconds)));
@@ -119,7 +129,7 @@ public class LiveMarketJob(
         stateCache.MarketByLeague[leagueId] = current;
         var changes = MarketChangeDetector.Detect(previous, current);
 
-        await RecordListingHistoryAsync(leagueId, changes, parsedTransfers, ct);
+        await RecordListingHistoryAsync(leagueId, changes, transfers, ct);
 
         if (changes.Count == 0)
         {
@@ -145,7 +155,101 @@ public class LiveMarketJob(
         return true;
     }
 
-    private async Task RecordOwnOffersAsync(
+    /// <summary>
+    /// Phase 4: eigene Gebote speichern und daraus die Alarme des Mitglieds ableiten - neue Gebote
+    /// anderer auf eigene Spieler (OfferReceived) und den Ausgang beendeter eigener Gebote
+    /// (TransferResult). Erster Lauf je Mitglied nach dem Start merkt sich nur den Stand.
+    /// </summary>
+    private async Task CheckOwnMarketAsync(
+        string leagueId, SyncMember member, IReadOnlyList<KickbaseMarketPlayerDto> listings,
+        IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
+    {
+        var vanishedBids = await RecordOwnOffersAsync(leagueId, member.UserId, listings, ct);
+        var key = LiveMarketStateCache.Key(leagueId, member.UserId);
+        var now = DateTimeOffset.UtcNow;
+
+        var offers = ReceivedOffers(listings, member.UserId);
+        var hadOffers = stateCache.ReceivedOfferKeysByMember.TryGetValue(key, out var previousOfferKeys);
+        stateCache.ReceivedOfferKeysByMember[key] = offers.Select(offer => offer.OfferKey).ToHashSet();
+        if (hadOffers)
+        {
+            foreach (var offer in MarketAlertDetector.NewOffers(previousOfferKeys!, offers))
+            {
+                await PushAsync(member.UserId, AlertKind.OfferReceived, MarketAlertTexts.OfferReceived(offer), "moneybag", $"spieler/{offer.PlayerId}", ct);
+            }
+        }
+
+        if (!stateCache.PendingResultsByMember.TryGetValue(key, out var pending))
+        {
+            stateCache.PendingResultsByMember[key] = [];
+            return;
+        }
+
+        var listedPlayerIds = listings.Select(listing => listing.Id).ToHashSet();
+        var ownBidPlayerIds = listings.Where(listing => listing.UserOfferPrice is > 0).Select(listing => listing.Id).ToHashSet();
+        pending.AddRange(MarketAlertDetector.EndedBids(vanishedBids, ownBidPlayerIds, listedPlayerIds, now)
+            .Select(bid => new PendingTransferResult(bid, now)));
+        if (pending.Count == 0)
+        {
+            return;
+        }
+
+        var pendingPlayerIds = pending.Select(result => result.Bid.PlayerId).ToList();
+        var inSquad = (await dbContext.SquadMemberships
+                .Where(s => s.LeagueId == leagueId && s.ManagerId == member.UserId && pendingPlayerIds.Contains(s.PlayerId))
+                .Select(s => s.PlayerId)
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        foreach (var result in pending.ToList())
+        {
+            var decision = MarketAlertDetector.DecideTransferResult(result, member.UserName, transfers, inSquad.Contains(result.Bid.PlayerId), now);
+            if (decision is null)
+            {
+                continue;
+            }
+
+            pending.Remove(result);
+            var won = decision.Value.Outcome == TransferOutcome.Won;
+            await PushAsync(
+                member.UserId, AlertKind.TransferResult, MarketAlertTexts.TransferResult(result.Bid, decision.Value),
+                won ? "tada" : "see_no_evil", $"spieler/{result.Bid.PlayerId}", ct);
+        }
+    }
+
+    /// <summary>
+    /// Gebote anderer Manager stehen nur bei eigenen Angeboten im Markt ("ofs"). Gebote ohne
+    /// Manager-Id (vermutlich das Angebot von Kickbase selbst) zählen nicht.
+    /// </summary>
+    private static List<ReceivedOffer> ReceivedOffers(IReadOnlyList<KickbaseMarketPlayerDto> listings, string userId) =>
+        listings
+            .Where(listing => listing.Offers is { Count: > 0 } && (listing.Seller?.Id is null || listing.Seller.Id == userId))
+            .SelectMany(listing => listing.Offers!
+                .Where(offer => !string.IsNullOrEmpty(offer.UserId) && offer.UserId != "0" && offer.UserId != userId && offer.Price > 0)
+                .Select(offer => new ReceivedOffer(
+                    $"{listing.Id}:{offer.OfferId ?? $"{offer.UserId}:{offer.Price}"}",
+                    listing.Id,
+                    listing.Name,
+                    string.IsNullOrWhiteSpace(offer.UserName) ? "Ein Manager" : offer.UserName,
+                    offer.Price,
+                    listing.MarketValue)))
+            .ToList();
+
+    /// <summary>Ein Fehler beim Versand soll die übrigen Prüfungen des Laufs nicht abbrechen.</summary>
+    private async Task PushAsync(string userId, AlertKind kind, AlertText text, string tags, string route, CancellationToken ct)
+    {
+        try
+        {
+            await alertPushService.SendAsync(userId, kind, text.Title, text.Message, tags, route, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Live-Markt-Check: Push {Kind} an {UserId} fehlgeschlagen.", kind, userId);
+        }
+    }
+
+    /// <returns>Eigene Gebote, die seit dem letzten Lauf verschwunden sind.</returns>
+    private async Task<List<OwnBid>> RecordOwnOffersAsync(
         string leagueId, string userId, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
     {
         var ownOffers = listings
@@ -156,7 +260,8 @@ public class LiveMarketJob(
             .Where(offer => offer.LeagueId == leagueId && offer.UserId == userId)
             .ToListAsync(ct);
 
-        dbContext.OwnMarketOffers.RemoveRange(existing.Where(offer => !ownOffers.ContainsKey(offer.PlayerId)));
+        var vanished = existing.Where(offer => !ownOffers.ContainsKey(offer.PlayerId)).ToList();
+        dbContext.OwnMarketOffers.RemoveRange(vanished);
 
         var existingByPlayerId = existing.ToDictionary(offer => offer.PlayerId);
         var now = DateTimeOffset.UtcNow;
@@ -188,6 +293,10 @@ public class LiveMarketJob(
             offer.ExpiresAt = expiresAt;
             offer.UpdatedAt = now;
         }
+
+        return vanished
+            .Select(offer => new OwnBid(offer.PlayerId, offer.PlayerName, offer.OfferPrice, offer.MarketValue, offer.ExpiresAt, offer.UpdatedAt))
+            .ToList();
     }
 
     /// <summary>
@@ -196,7 +305,7 @@ public class LiveMarketJob(
     /// Spieler gefunden wurde, sonst Expired (Best-Effort, siehe MarketListingHistory-Doku).
     /// </summary>
     private async Task RecordListingHistoryAsync(
-        string leagueId, IReadOnlyList<MarketChange> changes, List<ParsedTransferActivity> parsedTransfers, CancellationToken ct)
+        string leagueId, IReadOnlyList<MarketChange> changes, IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
     {
         foreach (var change in changes)
         {
@@ -224,7 +333,7 @@ public class LiveMarketJob(
                 }
 
                 open.RemovedAt = DateTimeOffset.UtcNow;
-                open.Outcome = parsedTransfers.Any(t => t.PlayerId == change.PlayerId)
+                open.Outcome = transfers.Any(t => t.PlayerId == change.PlayerId)
                     ? MarketListingOutcome.Sold
                     : MarketListingOutcome.Expired;
             }
@@ -232,8 +341,8 @@ public class LiveMarketJob(
     }
 
     private async Task<bool> CheckActivityAsync(
-        string leagueId, string leagueName, IReadOnlyList<KickbaseActivityItemDto> activities,
-        List<ParsedTransferActivity> parsedTransfers, CancellationToken ct)
+        string leagueId, string leagueName, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<KickbaseActivityItemDto> activities,
+        IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
     {
         if (activities.Count == 0)
         {
@@ -248,7 +357,7 @@ public class LiveMarketJob(
             return false;
         }
 
-        var newTransfers = parsedTransfers.Where(t => t.OccurredAt > lastSeen).OrderBy(t => t.OccurredAt).ToList();
+        var newTransfers = transfers.Where(t => t.OccurredAt > lastSeen).OrderBy(t => t.OccurredAt).ToList();
         stateCache.LastActivitySeenByLeague[leagueId] = latestSeen;
 
         if (newTransfers.Count == 0)
@@ -266,21 +375,33 @@ public class LiveMarketJob(
                 occurredAt = t.OccurredAt,
                 playerName = t.PlayerName,
                 price = t.Price,
-                managerName = t.ManagerName,
-                type = t.Type,
+                managerName = t.BuyerName ?? t.SellerName,
+                type = t.BuyerName is not null ? "Buy" : "Sell",
             }),
         };
 
         await liveHubClient.PublishMarketUpdateAsync(leagueId, payload, ct);
+
+        // Phase 4: ein Push je Lauf und Mitglied mit allen neuen Transfers der anderen, statt einem pro Transfer.
+        foreach (var member in leagueMembers)
+        {
+            var others = MarketAlertDetector.TransfersOfOthers(newTransfers, member.UserName);
+            if (others.Count > 0)
+            {
+                var route = others.Count == 1 ? $"spieler/{others[0].PlayerId}" : "liga-analyse";
+                await PushAsync(member.UserId, AlertKind.LeagueTransfer, MarketAlertTexts.LeagueTransfers(leagueName, others), "handshake", route, ct);
+            }
+        }
+
         return true;
     }
 
     /// <summary>
-    /// "data" trägt je nach Transfer-Richtung entweder "byr" (Käufer, inneres "t"=1) oder "slr"
+    /// "data" trägt je nach Transfer-Richtung "byr" (Käufer, inneres "t"=1) und/oder "slr"
     /// (Verkäufer, inneres "t"=2) - siehe KickbaseActivityItemDto. Alles andere (z.B. zugeloste
     /// Spieler ohne byr/slr) wird übersprungen statt geraten.
     /// </summary>
-    private static ParsedTransferActivity? TryParseTransfer(KickbaseActivityItemDto activity)
+    private static TransferActivity? TryParseTransfer(KickbaseActivityItemDto activity)
     {
         var data = activity.Data;
         if (!data.TryGetProperty("pi", out var playerIdEl)
@@ -297,13 +418,13 @@ public class LiveMarketJob(
             return null;
         }
 
-        return new ParsedTransferActivity(
+        return new TransferActivity(
             playerIdEl.GetString() ?? "",
             playerNameEl.GetString() ?? "",
             activity.OccurredAt,
             priceEl.GetInt64(),
-            (hasBuyer ? buyerEl.GetString() : sellerEl.GetString()) ?? "",
-            hasBuyer ? "Buy" : "Sell");
+            hasBuyer ? buyerEl.GetString() ?? "" : null,
+            hasSeller ? sellerEl.GetString() : null);
     }
 
     private static bool IsQuietNightHour(DateTimeOffset utcNow)
@@ -311,7 +432,4 @@ public class LiveMarketJob(
         var hour = TimeZoneInfo.ConvertTime(utcNow, GermanyTimeZone).Hour;
         return hour is >= 1 and < 7;
     }
-
-    private sealed record ParsedTransferActivity(
-        string PlayerId, string PlayerName, DateTimeOffset OccurredAt, long Price, string ManagerName, string Type);
 }

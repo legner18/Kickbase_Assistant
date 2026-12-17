@@ -45,6 +45,50 @@ public class KickbaseMarketPlayerDto
     /// Gebot (Community-Spec nennt das Feld nicht); fehlt, wenn kein eigenes Gebot abgegeben ist.</summary>
     [JsonPropertyName("uop")]
     public int? UserOfferPrice { get; set; }
+
+    /// <summary>Id meines Gebots (zum Zurückziehen) - Phase 4, aus Community-Clients, nicht live
+    /// verifiziert. Fehlt ohne eigenes Gebot.</summary>
+    [JsonPropertyName("uoid")]
+    [JsonConverter(typeof(LenientStringConverter))]
+    public string? UserOfferId { get; set; }
+
+    /// <summary>Verkäufer; fehlt, wenn Kickbase selbst anbietet - Phase 4, nicht live verifiziert.</summary>
+    [JsonPropertyName("u")]
+    [JsonConverter(typeof(LenientSellerConverter))]
+    public KickbaseMarketSellerDto? Seller { get; set; }
+
+    /// <summary>Gebote anderer Manager, nur bei meinen eigenen Angeboten - Phase 4, nicht live verifiziert.</summary>
+    [JsonPropertyName("ofs")]
+    [JsonConverter(typeof(LenientOfferListConverter))]
+    public List<KickbaseMarketOfferDto>? Offers { get; set; }
+}
+
+public class KickbaseMarketSellerDto
+{
+    [JsonPropertyName("i")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("n")]
+    public string? Name { get; set; }
+}
+
+public class KickbaseMarketOfferDto
+{
+    /// <summary>Id des bietenden Managers.</summary>
+    [JsonPropertyName("u")]
+    [JsonConverter(typeof(LenientStringConverter))]
+    public string? UserId { get; set; }
+
+    [JsonPropertyName("unm")]
+    public string? UserName { get; set; }
+
+    /// <summary>Id des Gebots - für Annehmen/Ablehnen.</summary>
+    [JsonPropertyName("uoid")]
+    [JsonConverter(typeof(LenientStringConverter))]
+    public string? OfferId { get; set; }
+
+    [JsonPropertyName("uop")]
+    public int Price { get; set; }
 }
 
 public class KickbaseMarketResponseDto

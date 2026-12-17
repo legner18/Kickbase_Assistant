@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { RefresherCustomEvent } from '@ionic/angular';
 import {
   IonContent,
   IonItem,
@@ -13,19 +14,19 @@ import {
   IonSelect,
   IonSelectOption,
   IonSpinner,
-  RefresherCustomEvent,
 } from '@ionic/angular';
+
 import { ApiService } from '../core/api.service';
 import { POSITION_LABELS, money, remaining, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
 import { detailLinks } from '../core/links';
-import { MarketScanEntry } from '../core/models';
+import type { MarketScanEntry } from '../core/models';
 
 type SortKey = 'score' | 'expires' | 'price' | 'trend';
 
 /**
  * Tab 3: Transfermarkt mit Suche, Positionsfilter und Sortierung; ein Spieler öffnet seine
- * Detailseite. Bieten kommt in Phase 4.
+ * Detailseite (dort wird geboten). Oben geht es zu den vorgemerkten Geboten.
  */
 @Component({
   selector: 'app-market',
@@ -34,6 +35,15 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
         <ion-refresher-content></ion-refresher-content>
       </ion-refresher>
+
+      <ion-list class="prepared">
+        <ion-item [routerLink]="['/tabs', 'markt', 'gebote']" detail="true">
+          <ion-label>
+            <h3>Vorgemerkte Gebote</h3>
+            <p>Gebote sammeln, Kontostand prüfen und gesammelt abschicken</p>
+          </ion-label>
+        </ion-item>
+      </ion-list>
 
       <ion-searchbar
         placeholder="Spieler oder Verein"
@@ -103,6 +113,9 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
     </ion-content>
   `,
   styles: `
+    .prepared {
+      margin: 8px 0 0;
+    }
     .filters {
       padding: 0 12px 4px;
     }

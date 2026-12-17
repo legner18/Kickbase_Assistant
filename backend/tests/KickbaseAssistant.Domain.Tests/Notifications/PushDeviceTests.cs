@@ -7,11 +7,22 @@ public class PushDeviceTests
     private static PushDevice NewDevice() => new() { UserId = "u1", Endpoint = "https://fcm.googleapis.com/fcm/send/x", P256dh = "p", Auth = "a" };
 
     [Fact]
-    public void NewDevice_HasAllAlertsEnabled()
+    public void NewDevice_HasAllAlertsEnabledExceptLeagueTransfer()
     {
         var device = NewDevice();
 
-        Assert.Equal(Enum.GetValues<AlertKind>(), device.GetEnabledAlerts());
+        Assert.Equal(Enum.GetValues<AlertKind>().Where(kind => kind != AlertKind.LeagueTransfer), device.GetEnabledAlerts());
+        Assert.False(device.IsAlertEnabled(AlertKind.LeagueTransfer));
+    }
+
+    [Fact]
+    public void AlertKind_NewKindsAreAppended()
+    {
+        // Die Bitmaske hängt an den Zahlenwerten; Migration Phase4MarketAlerts rechnet mit diesen Bits.
+        Assert.Equal(6, (int)AlertKind.OfferReceived);
+        Assert.Equal(7, (int)AlertKind.TransferResult);
+        Assert.Equal(8, (int)AlertKind.LeagueTransfer);
+        Assert.Equal(1 << 8, PushDevice.DefaultMutedAlerts);
     }
 
     [Fact]
@@ -29,14 +40,24 @@ public class PushDeviceTests
     }
 
     [Fact]
+    public void SetEnabledAlerts_LeagueTransfer_CanBeSwitchedOn()
+    {
+        var device = NewDevice();
+
+        device.SetEnabledAlerts([AlertKind.LeagueTransfer]);
+
+        Assert.True(device.IsAlertEnabled(AlertKind.LeagueTransfer));
+        Assert.False(device.IsAlertEnabled(AlertKind.OfferReceived));
+    }
+
+    [Fact]
     public void SetEnabledAlerts_None_MutesEveryKind()
     {
         var device = NewDevice();
 
         device.SetEnabledAlerts([]);
 
-        // Die Migration PushAlertKindsAndQuietHours schreibt diesen Wert für Geräte, die bisher alles aus hatten.
-        Assert.Equal(0b11_1111, device.MutedAlerts);
+        Assert.Equal(0b1_1111_1111, device.MutedAlerts);
         Assert.Empty(device.GetEnabledAlerts());
     }
 

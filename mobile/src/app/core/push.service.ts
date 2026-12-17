@@ -21,7 +21,11 @@ const ROUTE_TO_TAB: Record<string, string> = {
   transfermarkt: 'markt',
   tabelle: 'tabelle',
   spieltag: 'spieltag',
+  'liga-analyse': 'liga',
 };
+
+/** Markt-Alarme verlinken einen Spieler ("spieler/<id>"); er öffnet sich im Markt-Tab. */
+const PLAYER_ROUTE = /^spieler\/([^/?#]+)$/;
 
 /**
  * Push über Firebase Cloud Messaging. Der Token des Geräts wird beim Server registriert; der Server
@@ -135,7 +139,10 @@ export class PushService {
     void PushNotifications.addListener('pushNotificationActionPerformed', (action) =>
       this.zone.run(() => {
         const target = String(action.notification.data?.url ?? '').replace(/^\/+/, '');
-        void this.router.navigateByUrl(`/tabs/${ROUTE_TO_TAB[target] ?? 'news'}`);
+        const player = PLAYER_ROUTE.exec(target);
+        void this.router.navigateByUrl(
+          player ? `/tabs/markt/spieler/${player[1]}` : `/tabs/${ROUTE_TO_TAB[target] ?? 'news'}`,
+        );
       }),
     );
   }

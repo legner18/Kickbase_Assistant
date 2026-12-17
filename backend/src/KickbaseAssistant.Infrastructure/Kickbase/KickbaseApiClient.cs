@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 
@@ -131,6 +132,59 @@ public class KickbaseApiClient(IHttpClientFactory httpClientFactory)
         string competitionId, string playerId, CancellationToken ct = default) =>
         (await GetAsync<KickbasePlayerPerformanceResponseDto>(
             $"/v4/competitions/{competitionId}/players/{playerId}/performance", ct)).Seasons;
+
+    // --- Phase 4: Aufstellung lesen und schreibende Aktionen. Endpunkte aus Community-Clients, NICHT
+    // live verifiziert (siehe docs/phase4-schnittstelle.md). Nur auf ausdrückliche Aktion des
+    // Benutzers aufrufen - kein Job bietet oder stellt automatisch auf.
+
+    public async Task<KickbaseLineupDto> GetLineupOverviewAsync(string leagueId, CancellationToken ct = default) =>
+        KickbaseLineupDto.Parse(await GetJsonAsync($"/v4/leagues/{leagueId}/lineup/overview", ct));
+
+    public async Task<KickbaseLineupDto> GetLineupAsync(string leagueId, CancellationToken ct = default) =>
+        KickbaseLineupDto.Parse(await GetJsonAsync($"/v4/leagues/{leagueId}/lineup", ct));
+
+    /// <param name="players">Torwart, Abwehr, Mittelfeld, Sturm.</param>
+    public Task SaveLineupAsync(string leagueId, string formation, IReadOnlyList<string> players, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Post, $"/v4/leagues/{leagueId}/lineup", new { type = formation, players }, ct);
+
+    public Task PlaceOfferAsync(string leagueId, string playerId, int price, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Post, $"/v4/leagues/{leagueId}/market/{playerId}/offers", new { price }, ct);
+
+    public Task WithdrawOfferAsync(string leagueId, string playerId, string offerId, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}", null, ct);
+
+    public Task ListPlayerAsync(string leagueId, string playerId, int price, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Post, $"/v4/leagues/{leagueId}/market", new { pi = playerId, prc = price }, ct);
+
+    public Task RemoveListingAsync(string leagueId, string playerId, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}", null, ct);
+
+    public Task AcceptOfferAsync(string leagueId, string playerId, string offerId, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}/accept", null, ct);
+
+    public Task DeclineOfferAsync(string leagueId, string playerId, string offerId, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}/decline", null, ct);
+
+    /// <summary>
+    /// Schreibender Aufruf. Die Antworten sind nicht dokumentiert und werden nicht ausgewertet; bei
+    /// einem Fehlerstatus kommt <see cref="KickbaseRequestException"/> mit dem Antworttext.
+    /// </summary>
+    private async Task SendWriteAsync(HttpMethod method, string requestUri, object? body, CancellationToken ct)
+    {
+        using var client = CreateClient();
+        using var request = new HttpRequestMessage(method, requestUri);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+
+        using var response = await client.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var text = await response.Content.ReadAsStringAsync(ct);
+            throw new KickbaseRequestException(response.StatusCode, requestUri, text);
+        }
+    }
 
     private async Task<JsonElement> GetJsonAsync(string requestUri, CancellationToken ct)
     {

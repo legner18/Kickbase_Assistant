@@ -27,6 +27,17 @@ public enum AlertKind
 
     /// <summary>Tägliche Zusammenfassung.</summary>
     DailySummary,
+
+    // Neue Arten nur hinten anhängen: die Bitmaske in PushDevice.MutedAlerts hängt an der Reihenfolge.
+
+    /// <summary>Ein anderer Manager bietet auf einen eigenen Spieler auf dem Transfermarkt.</summary>
+    OfferReceived,
+
+    /// <summary>Eine Listung mit eigenem Gebot ist zu Ende: Spieler gekauft oder kein Zuschlag.</summary>
+    TransferResult,
+
+    /// <summary>Transfer eines anderen Managers in der Liga. Muss man selbst einschalten.</summary>
+    LeagueTransfer,
 }
 
 /// <summary>Über welchen Dienst ein Gerät seine Benachrichtigungen bekommt.</summary>
@@ -61,10 +72,17 @@ public class PushDevice
     public NewsPushScope NewsScope { get; set; } = NewsPushScope.All;
 
     /// <summary>
-    /// Bitmaske der abgeschalteten <see cref="AlertKind"/>s. Gespeichert wird bewusst, was aus ist:
-    /// neue Alarm-Arten sind damit für bestehende Geräte automatisch an.
+    /// Alarm-Arten, die man selbst einschalten muss: neue Geräte haben sie aus, bestehende hat die
+    /// Migration Phase4MarketAlerts abgeschaltet.
     /// </summary>
-    public int MutedAlerts { get; set; }
+    public static readonly int DefaultMutedAlerts = Bit(AlertKind.LeagueTransfer);
+
+    /// <summary>
+    /// Bitmaske der abgeschalteten <see cref="AlertKind"/>s. Gespeichert wird bewusst, was aus ist:
+    /// neue Alarm-Arten sind damit für bestehende Geräte automatisch an - außer eine Migration
+    /// schaltet sie ab (siehe <see cref="DefaultMutedAlerts"/>).
+    /// </summary>
+    public int MutedAlerts { get; set; } = DefaultMutedAlerts;
 
     /// <summary>In den Ruhezeiten kommen Benachrichtigungen weiter an, aber ohne Ton und Vibration.</summary>
     public bool QuietHoursEnabled { get; set; }
