@@ -6,7 +6,7 @@ import { LeagueContextService } from '../../core/league-context.service';
 import { LiveHubService } from '../../core/live-hub.service';
 import { LiveTransferActivity, MarketScanEntry, POSITION_LABELS } from '../../core/models';
 
-type SortKey = 'playerName' | 'price' | 'marketValueChangePercent' | 'overallScore';
+type SortKey = 'playerName' | 'price' | 'expiresAt' | 'marketValueChangePercent' | 'overallScore';
 const MAX_RECENT_ACTIVITY = 10;
 
 @Component({
@@ -32,6 +32,12 @@ export class MarketScanComponent implements OnInit, OnDestroy {
     const key = this.sortKey();
     const dir = this.sortDesc() ? -1 : 1;
     return [...this.entries()].sort((a, b) => {
+      // Angebote anderer Manager laufen deutlich länger als die von Kickbase und verdecken sonst
+      // die bald endenden Spieler - bei der Ablaufzeit stehen sie deshalb in beiden Richtungen am Ende.
+      if (key === 'expiresAt') {
+        const byOwner = Number(!!a.ownerManagerName) - Number(!!b.ownerManagerName);
+        if (byOwner !== 0) return byOwner;
+      }
       const av = a[key] ?? -Infinity;
       const bv = b[key] ?? -Infinity;
       if (typeof av === 'string' || typeof bv === 'string') {
@@ -103,7 +109,8 @@ export class MarketScanComponent implements OnInit, OnDestroy {
       this.sortDesc.update((d) => !d);
     } else {
       this.sortKey.set(key);
-      this.sortDesc.set(true);
+      // Ablaufzeit startet mit den am frühesten endenden Angeboten, alles andere absteigend.
+      this.sortDesc.set(key !== 'expiresAt');
     }
   }
 

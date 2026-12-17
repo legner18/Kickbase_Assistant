@@ -191,7 +191,10 @@ export class MarketPage {
 function comparer(sort: SortKey): (a: MarketScanEntry, b: MarketScanEntry) => number {
   switch (sort) {
     case 'expires':
-      return (a, b) => a.expiresAt.localeCompare(b.expiresAt);
+      // Angebote anderer Manager laufen deutlich länger als die von Kickbase und verdecken sonst
+      // die bald endenden Spieler - sie kommen deshalb immer ans Ende.
+      return (a, b) =>
+        Number(!!a.ownerManagerName) - Number(!!b.ownerManagerName) || a.expiresAt.localeCompare(b.expiresAt);
     case 'price':
       return (a, b) => b.price - a.price;
     case 'trend':
