@@ -33,4 +33,6 @@ public static class LigaInsiderTeamMap
 
     public static bool TryGetTeamPage(string kickbaseTeamName, out (string Slug, string Id) teamPage) =>
         ByKickbaseTeamName.TryGetValue(kickbaseTeamName, out teamPage);
+
+    public static bool IsKnownSlug(string slug) => ByKickbaseTeamName.Values.Any(teamPage => teamPage.Slug == slug);
 }

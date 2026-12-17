@@ -2,7 +2,9 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import { AppInstallService } from '../../core/app-install.service';
 import { LeagueContextService } from '../../core/league-context.service';
+import { PushNotificationService } from '../../core/push-notification.service';
 import { ThemeService } from '../../core/theme.service';
 import { PlayerSearchComponent } from '../../shared/player-search/player-search.component';
 
@@ -15,6 +17,8 @@ import { PlayerSearchComponent } from '../../shared/player-search/player-search.
 })
 export class ShellComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly push = inject(PushNotificationService);
+  readonly appInstall = inject(AppInstallService);
   readonly leagueContext = inject(LeagueContextService);
   readonly themeService = inject(ThemeService);
 
@@ -31,6 +35,7 @@ export class ShellComponent implements OnInit {
 
   ngOnInit(): void {
     this.leagueContext.ensureLoaded();
+    this.push.restore().catch((error) => console.error('Push-Abo konnte nicht aufgefrischt werden.', error));
   }
 
   onLeagueChange(event: Event): void {

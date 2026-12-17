@@ -85,7 +85,7 @@ public static class TeamNameMatcher
         return tokens;
     }
 
-    private static string RemoveDiacritics(string text)
+    internal static string RemoveDiacritics(string text)
     {
         var decomposed = text.Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);

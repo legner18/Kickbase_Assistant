@@ -1,0 +1,75 @@
+<div class="card-header page-header">
+  <div>
+    <h1>App &amp; Push</h1>
+    <p class="hint">Gilt nur für dieses Gerät.</p>
+  </div>
+</div>
+
+<section class="card">
+  <h2>App installieren</h2>
+  @if (appInstall.isInstalled()) {
+    <p class="setting-text">Läuft als App. ✅</p>
+  } @else if (appInstall.canInstall()) {
+    <p class="setting-text">Landet mit eigenem Icon auf dem Startbildschirm und öffnet sich ohne Browserleiste.</p>
+    <button type="button" class="primary" (click)="appInstall.install()">Installieren</button>
+  } @else {
+    <p class="setting-text">Im Browser-Menü „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.</p>
+  }
+</section>
+
+<section class="card">
+  <h2>Benachrichtigungen</h2>
+  @if (!push.isSupported) {
+    <p class="setting-text">
+      Dieser Browser kann hier kein Web-Push. Nötig sind HTTPS und der Produktions-Build, auf dem iPhone muss die
+      App zusätzlich installiert sein.
+    </p>
+  } @else {
+    @if (push.settings(); as settings) {
+      <fieldset class="scope-options" [disabled]="busy()">
+        <legend>LigaInsider-News</legend>
+        @for (scope of newsScopes; track scope.value) {
+          <label class="option">
+            <input
+              type="radio"
+              name="news-scope"
+              [value]="scope.value"
+              [checked]="settings.newsScope === scope.value"
+              (change)="onNewsScopeChange(scope.value)"
+            />
+            <span>
+              <strong>{{ scope.label }}</strong>
+              <span class="option-description">{{ scope.description }}</span>
+            </span>
+          </label>
+        }
+      </fieldset>
+
+      <label class="option">
+        <input type="checkbox" [checked]="settings.alertsEnabled" [disabled]="busy()" (change)="onAlertsChange($event)" />
+        <span>
+          <strong>Kickbase-Alarme</strong>
+          <span class="option-description">Startelf-Änderungen, Verkaufs-Alarm, Kontostand, Live-Ereignisse und Tages-Update</span>
+        </span>
+      </label>
+
+      <div class="actions">
+        <button type="button" [disabled]="busy()" (click)="onTestClick()">Test senden</button>
+        <button type="button" [disabled]="busy()" (click)="onDisableClick()">Ausschalten</button>
+      </div>
+    } @else {
+      <p class="setting-text">LigaInsider-News und deine Kickbase-Alarme direkt aufs Handy, auch wenn die App zu ist.</p>
+      <button type="button" class="primary" [disabled]="busy()" (click)="onEnableClick()">Einschalten</button>
+    }
+  }
+
+  @if (push.isBlocked()) {
+    <p class="setting-message" role="alert">
+      Benachrichtigungen sind für diese Seite blockiert. Erlaube sie in den Website-Einstellungen des Browsers und
+      lade die Seite neu.
+    </p>
+  }
+  @if (message(); as text) {
+    <p class="setting-message" role="status">{{ text }}</p>
+  }
+</section>

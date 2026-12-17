@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/KickbaseAssistant.Domain.Tests/KickbaseAssistant.Domain.Tests.csproj" />
+    <Project Path="tests/KickbaseAssistant.Infrastructure.Tests/KickbaseAssistant.Infrastructure.Tests.csproj" />
   </Folder>
 </Solution>

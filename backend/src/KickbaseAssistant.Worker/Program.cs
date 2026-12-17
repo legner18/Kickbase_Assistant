@@ -7,6 +7,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddKickbaseAssistantDatabase(builder.Configuration);
 builder.Services.AddKickbaseAssistantKickbaseClient(builder.Configuration);
 builder.Services.AddKickbaseAssistantLigaInsider(builder.Configuration);
+builder.Services.AddKickbaseAssistantWebPush(builder.Configuration);
 builder.Services.AddKickbaseAssistantRealtime(builder.Configuration);
 builder.Services.AddKickbaseAssistantOdds(builder.Configuration);
 
@@ -48,6 +49,15 @@ builder.Services.AddQuartz(q =>
         // Ein paar Mal täglich, wie in der Planung vorgesehen (LigaInsider hat keine API/ToS-
         // Rate-Limit-Angabe, aber "sparsam abfragen" gilt trotzdem): morgens, mittags, abends.
         .WithCronSchedule("0 0 9,13,18 * * ?", x => x.InTimeZone(germanyTimeZone)));
+
+    var ligaInsiderNewsJobKey = new JobKey(nameof(LigaInsiderNewsJob));
+    q.AddJob<LigaInsiderNewsJob>(opts => opts.WithIdentity(ligaInsiderNewsJobKey));
+    q.AddTrigger(t => t
+        .ForJob(ligaInsiderNewsJobKey)
+        .WithIdentity($"{nameof(LigaInsiderNewsJob)}-trigger")
+        // Alle 5 Minuten von 6 bis 24 Uhr, versetzt zu den Jobs auf xx:00/xx:30. Das ist genau ein
+        // Seitenabruf pro Lauf; nachts schreibt LigaInsider kaum, morgens wird alles nachgeholt.
+        .WithCronSchedule("30 2/5 6-23 * * ?", x => x.InTimeZone(germanyTimeZone)));
 
     var sellAlertJobKey = new JobKey(nameof(SellAlertJob));
     q.AddJob<SellAlertJob>(opts => opts.WithIdentity(sellAlertJobKey));

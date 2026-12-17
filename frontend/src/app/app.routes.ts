@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { AppSettingsComponent } from './pages/app-settings/app-settings.component';
 import { ArchivedLeaguesComponent } from './pages/archived-leagues/archived-leagues.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { LeagueAnalysisComponent } from './pages/league-analysis/league-analysis.component';
@@ -7,6 +8,7 @@ import { LiveComponent } from './pages/live/live.component';
 import { MarketReportComponent } from './pages/market-report/market-report.component';
 import { MarketScanComponent } from './pages/market-scan/market-scan.component';
 import { MatchdayComponent } from './pages/matchday/matchday.component';
+import { NewsComponent } from './pages/news/news.component';
 import { PlayerDetailComponent } from './pages/player-detail/player-detail.component';
 import { SellAlertsComponent } from './pages/sell-alerts/sell-alerts.component';
 import { SellPlanComponent } from './pages/sell-plan/sell-plan.component';
@@ -30,6 +32,8 @@ export const routes: Routes = [
   { path: 'spieltag', component: MatchdayComponent },
   { path: 'preis-leistung', component: ValueRankingComponent },
   { path: 'spieler/:id', component: PlayerDetailComponent },
+  { path: 'news', component: NewsComponent },
+  { path: 'app', component: AppSettingsComponent },
   { path: 'archiv', component: ArchivedLeaguesComponent },
   { path: '**', redirectTo: '' },
 ];

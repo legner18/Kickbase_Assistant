@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace KickbaseAssistant.Infrastructure.Notifications;
 
 public class LiveNotificationService(
-    NtfyPushService ntfyPushService,
+    AlertPushService alertPushService,
     LiveMatchStateCache stateCache,
     AppDbContext dbContext,
     ILogger<LiveNotificationService> logger)
@@ -87,19 +87,21 @@ public class LiveNotificationService(
 
             if (leaderId == league.OwnUserId)
             {
-                await ntfyPushService.SendAsync(
+                await alertPushService.SendAsync(
                     title: $"Du führst Spieltag {matchdayNumber} an",
                     message: $"{league.Name}: {leader.Points} Punkte, {leader.Points - runnerUp.Points} vor {runnerUp.ManagerName}.",
                     tags: "trophy",
+                    route: "live",
                     ct: ct);
             }
             else if (previousLeaderId == league.OwnUserId)
             {
                 var ownPoints = standings.FirstOrDefault(score => score.ManagerId == league.OwnUserId)?.Points;
-                await ntfyPushService.SendAsync(
+                await alertPushService.SendAsync(
                     title: $"{leader.ManagerName} hat dich überholt",
                     message: $"{league.Name}, Spieltag {matchdayNumber}: {leader.ManagerName} {leader.Points} Punkte, du {ownPoints} Punkte.",
                     tags: "chart_with_downwards_trend",
+                    route: "live",
                     ct: ct);
             }
         }
@@ -141,10 +143,11 @@ public class LiveNotificationService(
             + $"{match.AwayTeamName ?? match.AwayTeamSymbol}{minute}";
         var lineupNote = inLineup ? string.Empty : " - nicht aufgestellt, zählt nicht";
 
-        return ntfyPushService.SendAsync(
+        return alertPushService.SendAsync(
             title: $"{string.Join(" + ", labels)}: {change.PlayerName}",
             message: $"{scoreLine}. Jetzt {change.Points} Punkte{lineupNote}.",
             tags: NotifiedEvents[eventKeys.Min()].Tag,
+            route: "live",
             ct: ct);
     }
 }

@@ -6,6 +6,7 @@ using KickbaseAssistant.Infrastructure.Realtime;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddKickbaseAssistantDatabase(builder.Configuration);
+builder.Services.AddKickbaseAssistantWebPush(builder.Configuration);
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));

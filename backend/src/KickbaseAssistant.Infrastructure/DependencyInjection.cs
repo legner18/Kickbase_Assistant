@@ -78,6 +78,21 @@ public static class DependencyInjection
 
         services.Configure<NtfyOptions>(configuration.GetSection(NtfyOptions.SectionName));
         services.AddHttpClient<NtfyPushService>();
+        services.AddScoped<AlertPushService>();
+        services.AddScoped<NewsPushService>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Web-Push an die installierte App. Der Worker verschickt News und Alarme, die Api braucht den
+    /// Versand nur für die Testnachricht und den öffentlichen Schlüssel fürs Frontend.
+    /// </summary>
+    public static IServiceCollection AddKickbaseAssistantWebPush(
+        this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<WebPushOptions>(configuration.GetSection(WebPushOptions.SectionName));
+        services.AddHttpClient<WebPushService>();
 
         return services;
     }

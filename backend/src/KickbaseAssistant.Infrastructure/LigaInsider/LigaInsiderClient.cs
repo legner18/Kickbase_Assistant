@@ -41,6 +41,19 @@ public class LigaInsiderClient(IHttpClientFactory httpClientFactory, ILogger<Lig
             ["Aufbautraining"] = LigaInsiderLineupStatus.Out,
         };
 
+    /// <summary>Die neuesten News (erste Seite der Übersicht, rund 15 Einträge), ein einziger Abruf.</summary>
+    public async Task<IReadOnlyList<LigaInsiderNews>> GetLatestNewsAsync(CancellationToken ct = default)
+    {
+        var client = httpClientFactory.CreateClient(LigaInsiderHttpClientNames.Default);
+        var news = LigaInsiderNewsParser.Parse(await client.GetStringAsync("/bundesliga-news/uebersicht/", ct));
+        if (news.Count == 0)
+        {
+            logger.LogWarning("LigaInsider: keine News in der Übersicht gefunden - Seitenstruktur hat sich vermutlich geändert.");
+        }
+
+        return news;
+    }
+
     public async Task<IReadOnlyList<LigaInsiderPlayerStatus>> GetPredictedLineupAsync(
         string teamSlug, string teamId, CancellationToken ct = default)
     {

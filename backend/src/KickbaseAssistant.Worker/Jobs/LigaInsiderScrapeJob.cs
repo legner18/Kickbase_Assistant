@@ -26,7 +26,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 public class LigaInsiderScrapeJob(
     KickbaseApiClient kickbaseApiClient,
     LigaInsiderClient ligaInsiderClient,
-    NtfyPushService ntfyPushService,
+    AlertPushService alertPushService,
     AppDbContext dbContext,
     ILogger<LigaInsiderScrapeJob> logger) : IJob
 {
@@ -161,10 +161,11 @@ public class LigaInsiderScrapeJob(
             body.AppendLine($"{player.Name}: {reason}");
         }
 
-        await ntfyPushService.SendAsync(
+        await alertPushService.SendAsync(
             title: "Verkaufs-Alarm 💰",
             message: body.ToString().TrimEnd(),
             tags: "money_with_wings,warning",
+            route: "verkaufs-alarm",
             ct: ct);
     }
 
@@ -178,10 +179,11 @@ public class LigaInsiderScrapeJob(
             body.AppendLine($"{player.Name}: {label}");
         }
 
-        await ntfyPushService.SendAsync(
+        await alertPushService.SendAsync(
             title: "Aufstellungs-Wächter",
             message: body.ToString().TrimEnd(),
             tags: "warning,soccer",
+            route: "aufstellung",
             ct: ct);
     }
 
