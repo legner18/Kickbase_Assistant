@@ -93,3 +93,96 @@ INSERT INTO "ManagerMatchdayResults" ("LeagueId", "ManagerId", "ManagerName", "M
 SELECT 't1', m.id, m.name, md, 400 + ((md * 131 + m.k * 59) % 700), true, 1 + ((md + m.k) % 3), now()
 FROM (VALUES ('u1', 'Owner Test', 1), ('m2', 'Anna', 2), ('m3', 'Chris', 3)) m(id, name, k),
      generate_series(1, 14) md;
+
+-- Phase 5 Live: laufender 14. Spieltag für die Live-Hochrechnung in t1. Ein Spiel läuft
+-- (West - Ost), eins ist vorbei (Süd - Mitte), eins hat noch nicht begonnen (Nord - Hafen).
+-- Spieler ohne Zeile in "LiveMatchPlayers" stehen nicht in der Startelf. Chris bleibt
+-- "nicht gewertet", u1 und Anna werden aus den Spielerpunkten gerechnet.
+UPDATE "LiveManagerScores" SET "PointsCounted" = true
+WHERE "LeagueId" = 't1' AND "MatchdayNumber" = 14 AND "ManagerId" IN ('u1', 'm2');
+
+INSERT INTO "LiveMatches" ("Id", "CompetitionId", "MatchdayNumber", "KickoffAt", "HomeTeamId", "HomeTeamName", "HomeTeamSymbol", "AwayTeamId", "AwayTeamName", "AwayTeamSymbol", "HomeGoals", "AwayGoals", "Status", "Minute", "HomeTeamPoints", "AwayTeamPoints", "PointsUpdatedAt", "FinishedAt") VALUES
+  ('lp-m1', '1', 14, now() - interval '73 minutes', '4', 'Team West', 'WES', '5', 'Team Ost', 'OST', 1, 1, 'Live', '58', 66, 148, now(), NULL),
+  ('lp-m2', '1', 14, now() - interval '3 hours', '3', 'Team Süd', 'SÜD', '6', 'Team Mitte', 'MIT', 2, 0, 'Finished', NULL, 219, 35, now() - interval '80 minutes', now() - interval '80 minutes'),
+  ('lp-m3', '1', 14, now() + interval '2 hours', '2', 'Team Nord', 'NOR', '7', 'Team Hafen', 'HAF', NULL, NULL, 'NotStarted', NULL, NULL, NULL, NULL, NULL);
+
+INSERT INTO "LiveMatchPlayers" ("MatchId", "TeamId", "PlayerId", "PlayerName", "Points", "EventKeys") VALUES
+  ('lp-m1', '4', 'p3', 'Leo Mitte', 52, '{}'),
+  ('lp-m1', '4', 'p7', 'Kai Innen', 18, '{}'),
+  ('lp-m1', '4', 'p11', 'Luca Sechser', -4, '{}'),
+  ('lp-m1', '5', 'p4', 'Tim Sturm', 96, '{}'),
+  ('lp-m1', '5', 'p8', 'Nico Links', 12, '{}'),
+  ('lp-m1', '5', 'p12', 'Emil Zehner', 40, '{}'),
+  ('lp-m2', '3', 'p2', 'Ben Abwehr', 134, '{}'),
+  ('lp-m2', '3', 'p6', 'Ole Knipser', 77, '{}'),
+  ('lp-m2', '3', 'p10', 'Felix Libero', 8, '{}');
+
+INSERT INTO "LiveManagerPlayers" ("LiveManagerScoreId", "PlayerId", "PlayerName", "TeamId", "MatchId", "InLineup")
+SELECT s."Id", v.player_id, v.player_name, v.team_id, v.match_id, v.in_lineup
+FROM (VALUES
+  ('u1', 'p1', 'Max Torwart', '2', 'lp-m3', true),
+  ('u1', 'p2', 'Ben Abwehr', '3', 'lp-m2', true),
+  ('u1', 'p7', 'Kai Innen', '4', 'lp-m1', true),
+  ('u1', 'p8', 'Nico Links', '5', 'lp-m1', true),
+  ('u1', 'p9', 'Paul Rechts', '2', 'lp-m3', true),
+  ('u1', 'p3', 'Leo Mitte', '4', 'lp-m1', true),
+  ('u1', 'p11', 'Luca Sechser', '4', 'lp-m1', true),
+  ('u1', 'p12', 'Emil Zehner', '5', 'lp-m1', true),
+  ('u1', 'p13', 'Jonas Achter', '2', 'lp-m3', true),
+  ('u1', 'p15', 'Finn Spitze', '4', 'lp-m1', true),
+  ('u1', 'p16', 'Theo Konter', '5', 'lp-m1', true),
+  ('u1', 'p10', 'Felix Libero', '3', 'lp-m2', false),
+  ('u1', 'p14', 'Moritz Flanke', '3', 'lp-m2', false),
+  ('u1', 'p17', 'Lars Ersatz', '3', 'lp-m2', false),
+  ('m2', 'p4', 'Tim Sturm', '5', 'lp-m1', true),
+  ('m2', 'p5', 'Jan Flügel', '2', 'lp-m3', true),
+  ('m2', 'p6', 'Ole Knipser', '3', 'lp-m2', true),
+  ('m2', 'p14', 'Moritz Flanke', '3', 'lp-m2', true),
+  ('m2', 'p17', 'Lars Ersatz', '3', 'lp-m2', true),
+  ('m3', 'p2', 'Ben Abwehr', '3', 'lp-m2', true),
+  ('m3', 'p3', 'Leo Mitte', '4', 'lp-m1', true),
+  ('m3', 'p15', 'Finn Spitze', '4', 'lp-m1', true)
+) v(manager_id, player_id, player_name, team_id, match_id, in_lineup)
+JOIN "LiveManagerScores" s ON s."LeagueId" = 't1' AND s."MatchdayNumber" = 14 AND s."ManagerId" = v.manager_id;
+
+-- Phase 5 Dreamteam: weitere Bundesliga-Spieler ohne Besitzer in t1 (außer d5 bei Chris), damit
+-- die Dreamteam-Seite eine Auswahl hat. d9 und d22 sind verletzt und werden nicht vorgeschlagen.
+INSERT INTO "Players" ("Id", "Name", "TeamId", "TeamName", "Position", "CompetitionId", "MarketValue", "TotalPoints", "IsInSquad", "LastSeenAt", "AveragePoints", "StatusCode") VALUES
+  ('d1', 'Henrik Fänger', '4', 'Team West', 1, 1, 18500000, 1560, false, now(), 120, 0),
+  ('d2', 'Malte Halter', '6', 'Team Mitte', 1, 1, 9200000, 1170, false, now(), 90, 0),
+  ('d3', 'Sven Parade', '7', 'Team Hafen', 1, 1, 3100000, 780, false, now(), 60, 0),
+  ('d4', 'Ole Linie', '5', 'Team Ost', 1, 1, 1200000, 390, false, now(), 30, 0),
+  ('d5', 'Arne Turm', '6', 'Team Mitte', 2, 1, 24800000, 1820, false, now(), 140, 0),
+  ('d6', 'Bastian Block', '7', 'Team Hafen', 2, 1, 16300000, 1500, false, now(), 115, 0),
+  ('d7', 'Cem Grätsche', '2', 'Team Nord', 2, 1, 11400000, 1300, false, now(), 100, 0),
+  ('d8', 'Dario Kante', '4', 'Team West', 2, 1, 7700000, 1100, false, now(), 85, 0),
+  ('d9', 'Erik Wand', '5', 'Team Ost', 2, 1, 19900000, 1690, false, now(), 130, 2),
+  ('d10', 'Fabian Riegel', '6', 'Team Mitte', 2, 1, 5200000, 910, false, now(), 70, 0),
+  ('d11', 'Gregor Deckung', '3', 'Team Süd', 2, 1, 2600000, 650, false, now(), 50, 0),
+  ('d12', 'Hannes Außen', '7', 'Team Hafen', 2, 1, 1500000, 520, false, now(), 40, 0),
+  ('d13', 'Ivo Zweikampf', '2', 'Team Nord', 2, 1, 900000, 260, false, now(), 20, 0),
+  ('d14', 'Jannik Rückhalt', '4', 'Team West', 2, 1, 13800000, 1240, false, now(), 95, 1),
+  ('d15', 'Kevin Spielmacher', '6', 'Team Mitte', 3, 1, 38500000, 2210, false, now(), 170, 0),
+  ('d16', 'Lennard Takt', '7', 'Team Hafen', 3, 1, 27400000, 1950, false, now(), 150, 0),
+  ('d17', 'Marco Pass', '2', 'Team Nord', 3, 1, 19100000, 1690, false, now(), 130, 0),
+  ('d18', 'Nils Dribbel', '3', 'Team Süd', 3, 1, 12900000, 1430, false, now(), 110, 0),
+  ('d19', 'Oskar Lauf', '5', 'Team Ost', 3, 1, 8300000, 1200, false, now(), 92, 0),
+  ('d20', 'Philipp Box', '6', 'Team Mitte', 3, 1, 4700000, 940, false, now(), 72, 0),
+  ('d21', 'Quirin Ecke', '7', 'Team Hafen', 3, 1, 2200000, 680, false, now(), 52, 0),
+  ('d22', 'Robin Schuss', '4', 'Team West', 3, 1, 22600000, 1820, false, now(), 140, 2),
+  ('d23', 'Stefan Raum', '2', 'Team Nord', 3, 1, 1100000, 330, false, now(), 25, 0),
+  ('d24', 'Tobias Wühler', '5', 'Team Ost', 3, 1, 6000000, 1040, false, now(), 80, 0),
+  ('d25', 'Uwe Bomber', '6', 'Team Mitte', 4, 1, 42300000, 2340, false, now(), 180, 0),
+  ('d26', 'Vincent Kopfball', '7', 'Team Hafen', 4, 1, 21700000, 1750, false, now(), 135, 0),
+  ('d27', 'Willi Abstauber', '3', 'Team Süd', 4, 1, 14200000, 1430, false, now(), 110, 0),
+  ('d28', 'Xaver Joker', '2', 'Team Nord', 4, 1, 7900000, 1070, false, now(), 82, 0),
+  ('d29', 'Yannick Lupfer', '5', 'Team Ost', 4, 1, 3600000, 780, false, now(), 60, 0),
+  ('d30', 'Zeno Strafraum', '4', 'Team West', 4, 1, 1400000, 450, false, now(), 35, 0);
+
+INSERT INTO "SquadMemberships" ("LeagueId", "PlayerId", "ManagerId", "ManagerName") VALUES
+  ('t1', 'd5', 'm3', 'Chris');
+
+-- Kontostand von u1 in t1 für "Mein Wert" (Teamwert + Kontostand) auf der Dreamteam-Seite.
+INSERT INTO "LeagueBalanceStatuses" ("UserId", "LeagueId", "Balance", "CreditLimit", "Status", "NextMatchdayNumber", "NextKickoffAt", "RosterGaps", "UpdatedAt") VALUES
+  ('u1', 't1', 12500000, 0, 'Green', 15, now() + interval '3 days', '{}', now())
+ON CONFLICT ("LeagueId", "UserId") DO NOTHING;
