@@ -516,13 +516,15 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<bool>("AlertsEnabled")
-                        .HasColumnType("boolean");
-
                     b.Property<string>("Auth")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -535,6 +537,9 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("MutedAlerts")
+                        .HasColumnType("integer");
+
                     b.Property<string>("NewsScope")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -544,6 +549,15 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int>("QuietFromHour")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("QuietHoursEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("QuietToHour")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

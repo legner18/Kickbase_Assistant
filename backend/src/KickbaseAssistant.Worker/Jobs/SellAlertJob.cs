@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Notifications;
 using System.Globalization;
 using System.Text;
 using KickbaseAssistant.Domain.Players;
@@ -194,6 +195,7 @@ public class SellAlertJob(
         }
 
         await alertPushService.SendAsync(
+            kind: AlertKind.SellAlert,
             title: "Verkaufs-Alarm 💰",
             message: body.ToString().TrimEnd(),
             tags: "money_with_wings,warning",

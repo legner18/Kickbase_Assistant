@@ -69,6 +69,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             device.Property(entity => entity.P256dh).IsRequired().HasMaxLength(200);
             device.Property(entity => entity.Auth).IsRequired().HasMaxLength(100);
             device.Property(entity => entity.NewsScope).HasConversion<string>().HasMaxLength(10);
+            device.Property(entity => entity.Channel).HasConversion<string>().HasMaxLength(10);
 
             device.HasIndex(entity => entity.Endpoint).IsUnique();
         });

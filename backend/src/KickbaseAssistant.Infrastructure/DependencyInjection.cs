@@ -9,6 +9,7 @@ using KickbaseAssistant.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace KickbaseAssistant.Infrastructure;
 
@@ -85,14 +86,18 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Web-Push an die installierte App. Der Worker verschickt News und Alarme, die Api braucht den
-    /// Versand nur für die Testnachricht und den öffentlichen Schlüssel fürs Frontend.
+    /// Push an die Web-App (Web-Push) und die Android-App (Firebase). Der Worker verschickt News und
+    /// Alarme, die Api braucht den Versand nur für die Testnachricht und den öffentlichen Schlüssel.
     /// </summary>
     public static IServiceCollection AddKickbaseAssistantWebPush(
         this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<WebPushOptions>(configuration.GetSection(WebPushOptions.SectionName));
+        services.Configure<FcmOptions>(configuration.GetSection(FcmOptions.SectionName));
+        services.TryAddSingleton(TimeProvider.System);
         services.AddHttpClient<WebPushService>();
+        services.AddScoped<FcmPushService>();
+        services.AddScoped<PushDispatcher>();
 
         return services;
     }

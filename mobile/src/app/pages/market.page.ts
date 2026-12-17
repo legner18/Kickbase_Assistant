@@ -1,0 +1,202 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import {
+  IonContent,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonRefresher,
+  IonRefresherContent,
+  IonSearchbar,
+  IonSegment,
+  IonSegmentButton,
+  IonSelect,
+  IonSelectOption,
+  IonSpinner,
+  RefresherCustomEvent,
+} from '@ionic/angular';
+import { ApiService } from '../core/api.service';
+import { POSITION_LABELS, money, remaining, signedMoney, trendClass } from '../core/format';
+import { leagueResource } from '../core/league-resource';
+import { MarketScanEntry } from '../core/models';
+
+type SortKey = 'score' | 'expires' | 'price' | 'trend';
+
+/**
+ * Tab 3: Transfermarkt mit Suche, Positionsfilter und Sortierung. Bieten kommt in einer späteren
+ * Phase, sobald die Api einen Login hat.
+ */
+@Component({
+  selector: 'app-market',
+  template: `
+    <ion-content>
+      <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
+        <ion-refresher-content></ion-refresher-content>
+      </ion-refresher>
+
+      <ion-searchbar
+        placeholder="Spieler oder Verein"
+        [debounce]="150"
+        (ionInput)="query.set($event.detail.value ?? '')"
+      ></ion-searchbar>
+
+      <div class="filters">
+        <ion-segment [value]="position()" (ionChange)="position.set(+($event.detail.value ?? 0))">
+          <ion-segment-button [value]="0"><ion-label>Alle</ion-label></ion-segment-button>
+          @for (p of positions; track p) {
+            <ion-segment-button [value]="p"><ion-label>{{ labels[p] }}</ion-label></ion-segment-button>
+          }
+        </ion-segment>
+        <ion-select
+          interface="popover"
+          aria-label="Sortierung"
+          [value]="sort()"
+          (ionChange)="sort.set($event.detail.value)"
+        >
+          <ion-select-option value="score">Empfehlung</ion-select-option>
+          <ion-select-option value="expires">Läuft ab</ion-select-option>
+          <ion-select-option value="price">Preis</ion-select-option>
+          <ion-select-option value="trend">MW-Trend</ion-select-option>
+        </ion-select>
+      </div>
+
+      @if (market.loading()) {
+        <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
+      } @else if (market.error()) {
+        <div class="state">{{ market.error() }}</div>
+      } @else if (entries().length === 0) {
+        <div class="state">Keine Spieler gefunden.</div>
+      } @else {
+        <ion-list>
+          @for (e of entries(); track e.playerId) {
+            <ion-item>
+              <div slot="start" class="score" [style.--score]="e.overallScore">
+                {{ e.overallScore.toFixed(0) }}
+              </div>
+              <ion-label>
+                <h3>{{ e.playerName }}</h3>
+                <p>
+                  <span class="pill">{{ labels[e.position] ?? '–' }}</span>
+                  {{ e.teamName ?? '–' }}
+                  @if (e.ownerManagerName) {
+                    · von {{ e.ownerManagerName }}
+                  }
+                </p>
+                <p class="sub">
+                  ⏱ {{ left(e.expiresAt) }}
+                  @if (e.offerCount > 0) {
+                    · {{ e.offerCount }} {{ e.offerCount === 1 ? 'Gebot' : 'Gebote' }}
+                  }
+                </p>
+              </ion-label>
+              <div slot="end" class="price">
+                <div class="num">{{ money(e.price) }}</div>
+                <div class="num small" [class]="trend(e.marketValueChangeAbs)">
+                  {{ signed(e.marketValueChangeAbs) }}
+                </div>
+              </div>
+            </ion-item>
+          }
+        </ion-list>
+      }
+    </ion-content>
+  `,
+  styles: `
+    .filters {
+      padding: 0 12px 4px;
+    }
+    ion-segment-button {
+      min-width: 0;
+    }
+    ion-select {
+      width: fit-content;
+      margin-left: auto;
+      font-size: 14px;
+    }
+    .score {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--ion-color-success) calc(var(--score) * 1%), var(--ion-color-danger));
+      color: #fff;
+      font-weight: 800;
+    }
+    h3 {
+      font-weight: 600 !important;
+    }
+    .sub {
+      font-size: 12px !important;
+    }
+    .price {
+      text-align: right;
+      font-weight: 600;
+    }
+    .small {
+      font-size: 12px;
+      font-weight: 500;
+    }
+  `,
+  imports: [
+    IonContent,
+    IonRefresher,
+    IonRefresherContent,
+    IonSearchbar,
+    IonSegment,
+    IonSegmentButton,
+    IonSelect,
+    IonSelectOption,
+    IonLabel,
+    IonList,
+    IonItem,
+    IonSpinner,
+  ],
+})
+export class MarketPage {
+  private readonly api = inject(ApiService);
+
+  protected readonly market = leagueResource(
+    (leagueId) => this.api.getMarketScan(leagueId),
+    'Transfermarkt konnte nicht geladen werden.',
+  );
+
+  protected readonly query = signal('');
+  protected readonly position = signal(0);
+  protected readonly sort = signal<SortKey>('score');
+
+  protected readonly entries = computed(() => {
+    const query = this.query().trim().toLowerCase();
+    const position = this.position();
+    const list = (this.market.value() ?? []).filter(
+      (e) =>
+        (position === 0 || e.position === position) &&
+        (!query || e.playerName.toLowerCase().includes(query) || (e.teamName ?? '').toLowerCase().includes(query)),
+    );
+    return list.sort(comparer(this.sort()));
+  });
+
+  protected readonly positions = [1, 2, 3, 4];
+  protected readonly labels = POSITION_LABELS;
+  protected readonly money = money;
+  protected readonly signed = signedMoney;
+  protected readonly trend = trendClass;
+  protected readonly left = remaining;
+
+  protected async refresh(event: RefresherCustomEvent): Promise<void> {
+    await this.market.reload();
+    await event.target.complete();
+  }
+}
+
+function comparer(sort: SortKey): (a: MarketScanEntry, b: MarketScanEntry) => number {
+  switch (sort) {
+    case 'expires':
+      return (a, b) => a.expiresAt.localeCompare(b.expiresAt);
+    case 'price':
+      return (a, b) => b.price - a.price;
+    case 'trend':
+      return (a, b) => (b.marketValueChangeAbs ?? 0) - (a.marketValueChangeAbs ?? 0);
+    default:
+      return (a, b) => b.overallScore - a.overallScore;
+  }
+}

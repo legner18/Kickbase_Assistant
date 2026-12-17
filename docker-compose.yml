@@ -29,6 +29,7 @@ services:
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEB_PUSH_SUBJECT:-}
+      Firebase__CredentialsJson: ${FIREBASE_CREDENTIALS_JSON:-}
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
     ports:
       - "5080:8080"
@@ -49,6 +50,7 @@ services:
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEB_PUSH_SUBJECT:-}
+      Firebase__CredentialsJson: ${FIREBASE_CREDENTIALS_JSON:-}
       Odds__ApiKey: ${ODDS_API_KEY:-}
       LiveHub__Url: "http://api:8080/hubs/live"
       LiveHub__PublishKey: ${LIVE_HUB_PUBLISH_KEY:?LIVE_HUB_PUBLISH_KEY must be set in .env}

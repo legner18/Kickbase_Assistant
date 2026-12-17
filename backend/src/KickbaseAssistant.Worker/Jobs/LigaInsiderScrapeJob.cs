@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Notifications;
 using System.Text;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
@@ -162,6 +163,7 @@ public class LigaInsiderScrapeJob(
         }
 
         await alertPushService.SendAsync(
+            kind: AlertKind.SellAlert,
             title: "Verkaufs-Alarm 💰",
             message: body.ToString().TrimEnd(),
             tags: "money_with_wings,warning",
@@ -180,6 +182,7 @@ public class LigaInsiderScrapeJob(
         }
 
         await alertPushService.SendAsync(
+            kind: AlertKind.Lineup,
             title: "Aufstellungs-Wächter",
             message: body.ToString().TrimEnd(),
             tags: "warning,soccer",
