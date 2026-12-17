@@ -6,10 +6,13 @@ import {
   LeagueOverview,
   LeagueTransfer,
   LiveManagerStandings,
+  ManagerDetails,
   MarketScanEntry,
   MatchdayOverview,
   NewsItem,
   Player,
+  PlayerDetail,
+  PlayerLeagueDetails,
   PushSettings,
   PushSubscriptionRequest,
 } from './models';
@@ -50,6 +53,18 @@ export class ApiService {
   getSquad(leagueId: string, managerId?: string): Observable<Player[]> {
     const params: Record<string, string> = managerId ? { managerId } : {};
     return this.http.get<Player[]>(this.url(`leagues/${leagueId}/squad`), { params });
+  }
+
+  getPlayer(playerId: string): Observable<PlayerDetail> {
+    return this.http.get<PlayerDetail>(this.url(`players/${playerId}`));
+  }
+
+  getPlayerDetails(leagueId: string, playerId: string): Observable<PlayerLeagueDetails> {
+    return this.http.get<PlayerLeagueDetails>(this.url(`leagues/${leagueId}/players/${playerId}/details`));
+  }
+
+  getManagerDetails(leagueId: string, managerId: string): Observable<ManagerDetails> {
+    return this.http.get<ManagerDetails>(this.url(`leagues/${leagueId}/managers/${managerId}/details`));
   }
 
   getLiveManagers(leagueId: string): Observable<LiveManagerStandings> {

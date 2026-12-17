@@ -62,12 +62,21 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
   `/api/auth/status|login|logout`; der Worker kommt am Live-Hub weiter mit dem PublishKey rein
 - Höchstens 5 Login-Versuche pro Minute und Adresse
 
-### Phase 3 – Spieler- und Manager-Detail (mittel)
+### Phase 3 – Spieler- und Manager-Detail ✅ gebaut
 
-- **Spieler** mit Unter-Tabs: Übersicht (Punkte, Ø, Startelf-Quote, Status, nächste Gegner mit
-  Quoten, LigaInsider-Prognose, News), Leistung (Balken je Spieltag), Marktwert (Verlauf, Kaufpreis,
-  Gewinn), Transfers
-- **Manager:** zusätzlich Teamwert-Verlauf, Kontostand-Schätzung, Transfer-Historie
+- Spieler und Manager lassen sich aus Kader, Markt, Liga, Live, Tabelle und den Detailseiten selbst
+  antippen; die Seite öffnet sich im aktuellen Tab (`<tab>/spieler/:id`, `<tab>/manager/:id`)
+- **Spieler** mit Unter-Tabs: Übersicht (Status, Startelf-Quote, Median, LigaInsider, MW-Prognose,
+  Angebot auf dem Markt, nächstes Spiel mit Quoten, nächste Gegner, News), Leistung (Balken je
+  Spieltag), Marktwert (Verlauf über 3 Monate mit Kaufpreis-Linie, Gewinn), Transfers in der Liga
+- **Manager:** Teamwert, Kontostand (beim eigenen Konto exakt, sonst geschätzt), Punkte und Platz;
+  Unter-Tabs Kader, Teamwert-Verlauf, Punkte je Spieltag, Transfers mit Bilanz und Ø Aufpreis
+- Api: `GET api/leagues/{leagueId}/players/{playerId}/details` und
+  `GET api/leagues/{leagueId}/managers/{managerId}/details`
+- Der Marktwert-Verlauf kommt für jeden Spieler direkt von Kickbase (92 Tage, eine Stunde
+  zwischengespeichert), weil der Server täglich nur die Kader der App-Benutzer speichert. Den
+  Teamwert-Verlauf rechnet `TeamValueHistoryCalculator` aus dem heutigen Kader und den Transfers
+  zurück; Kickbase selbst liefert keinen.
 
 ### Phase 4 – Markt und Kader mit Aktionen (groß)
 

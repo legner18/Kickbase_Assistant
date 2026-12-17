@@ -58,6 +58,8 @@ public static class DependencyInjection
         }).AddHttpMessageHandler<KickbaseAuthHandler>();
 
         services.AddScoped<KickbaseApiClient>();
+        services.AddMemoryCache();
+        services.AddScoped<MarketValueHistoryService>();
         services.AddScoped<LeagueSyncService>();
         services.AddScoped<OwnSquadSyncService>();
         services.AddScoped<KickbaseSignInService>();

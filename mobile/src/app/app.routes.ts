@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 import { AuthService } from './core/auth.service';
+import { DETAIL_TABS } from './core/links';
 import { SettingsService } from './core/settings.service';
 
 /** Ohne Serveradresse oder Anmeldung geht es zuerst auf "Verbinden". */
@@ -28,10 +29,17 @@ export const routes: Routes = [
       { path: 'kader', loadComponent: () => import('./pages/squad.page').then((m) => m.SquadPage) },
       { path: 'live', loadComponent: () => import('./pages/live.page').then((m) => m.LivePage) },
       { path: 'tabelle', loadComponent: () => import('./pages/table.page').then((m) => m.TablePage) },
-      {
-        path: 'tabelle/manager/:managerId',
-        loadComponent: () => import('./pages/manager.page').then((m) => m.ManagerPage),
-      },
+      // Spieler und Manager öffnen sich im Tab, aus dem man kommt (siehe core/links.ts).
+      ...DETAIL_TABS.flatMap((tab) => [
+        {
+          path: `${tab}/spieler/:playerId`,
+          loadComponent: () => import('./pages/player.page').then((m) => m.PlayerPage),
+        },
+        {
+          path: `${tab}/manager/:managerId`,
+          loadComponent: () => import('./pages/manager.page').then((m) => m.ManagerPage),
+        },
+      ]),
       { path: 'spieltag', loadComponent: () => import('./pages/matchday.page').then((m) => m.MatchdayPage) },
       { path: 'mehr', loadComponent: () => import('./pages/settings.page').then((m) => m.SettingsPage) },
       { path: '', redirectTo: 'news', pathMatch: 'full' },

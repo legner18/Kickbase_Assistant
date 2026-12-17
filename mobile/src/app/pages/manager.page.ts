@@ -1,30 +1,41 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   IonBackButton,
   IonButtons,
   IonContent,
   IonHeader,
+  IonItem,
+  IonLabel,
+  IonList,
   IonRefresher,
   IonRefresherContent,
+  IonSegment,
+  IonSegmentButton,
   IonSpinner,
   IonTitle,
   IonToolbar,
   RefresherCustomEvent,
 } from '@ionic/angular';
 import { ApiService } from '../core/api.service';
+import { money, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
+import { detailLinks } from '../core/links';
+import { BarChartComponent, ChartBar, ChartPoint, LineChartComponent, changeSince } from './charts';
 import { PlayerListComponent } from './player-list.component';
 
-/** Antippen eines Managers in der Tabelle: sein ganzer Kader. */
+type Section = 'squad' | 'value' | 'points' | 'transfers';
+
+/** Manager antippen (Tabelle, Live, Transfers): Kader, Teamwert-Verlauf, Punkte und Transfers. */
 @Component({
   selector: 'app-manager',
   template: `
     <ion-header>
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/tabelle" text=""></ion-back-button>
+          <ion-back-button [defaultHref]="links.home()" text=""></ion-back-button>
         </ion-buttons>
-        <ion-title>{{ name() ?? 'Manager' }}</ion-title>
+        <ion-title>{{ details.value()?.managerName ?? name() ?? 'Manager' }}</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
@@ -32,16 +43,174 @@ import { PlayerListComponent } from './player-list.component';
         <ion-refresher-content></ion-refresher-content>
       </ion-refresher>
 
-      @if (squad.loading()) {
-        <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
-      } @else if (squad.error()) {
-        <div class="state">{{ squad.error() }}</div>
-      } @else if (squad.value(); as players) {
-        <app-player-list [players]="players"></app-player-list>
+      @if (details.value(); as m) {
+        <div class="summary">
+          <div>
+            <div class="label">Teamwert</div>
+            <div class="value num">{{ money(m.teamValue) }}</div>
+            @if (valueChange() !== null) {
+              <div class="small num" [class]="trend(valueChange())">{{ signed(valueChange()) }} 7 T.</div>
+            }
+          </div>
+          <div>
+            <div class="label">Kontostand</div>
+            <div class="value num" [class.trend-down]="(m.balance?.amount ?? 0) < 0">
+              {{ m.balance ? (m.balance.isExact ? '' : '≈ ') + money(m.balance.amount) : '–' }}
+            </div>
+            @if (m.balance && !m.balance.isExact) {
+              <div class="small">geschätzt</div>
+            }
+          </div>
+          <div>
+            <div class="label">Punkte</div>
+            <div class="value num">{{ m.seasonPoints ?? '–' }}</div>
+            @if (m.seasonRank) {
+              <div class="small">Platz {{ m.seasonRank }}</div>
+            }
+          </div>
+        </div>
+      }
+
+      <ion-segment [value]="section()" (ionChange)="section.set($any($event.detail.value))">
+        <ion-segment-button value="squad"><ion-label>Kader</ion-label></ion-segment-button>
+        <ion-segment-button value="value"><ion-label>Teamwert</ion-label></ion-segment-button>
+        <ion-segment-button value="points"><ion-label>Punkte</ion-label></ion-segment-button>
+        <ion-segment-button value="transfers"><ion-label>Transfers</ion-label></ion-segment-button>
+      </ion-segment>
+
+      @switch (section()) {
+        @case ('squad') {
+          @if (squad.loading()) {
+            <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
+          } @else if (squad.error()) {
+            <div class="state">{{ squad.error() }}</div>
+          } @else if (squad.value(); as players) {
+            <app-player-list [players]="players" [showProfit]="details.value()?.isMe ?? false"></app-player-list>
+          }
+        }
+        @default {
+          @if (details.loading() && !details.value()) {
+            <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
+          } @else if (details.error()) {
+            <div class="state">{{ details.error() }}</div>
+          } @else if (details.value(); as m) {
+            @switch (section()) {
+              @case ('value') {
+                <app-line-chart [points]="valuePoints()" label="Teamwert-Verlauf"></app-line-chart>
+                <p class="note">
+                  Aus dem heutigen Kader und den Transfers zurückgerechnet, mit den Marktwerten der letzten
+                  drei Monate.
+                  @if (missing() > 0) {
+                    Für {{ missing() }} {{ missing() === 1 ? 'Spieler fehlt' : 'Spieler fehlen' }} an manchen
+                    Tagen der Marktwert.
+                  }
+                </p>
+              }
+              @case ('points') {
+                <app-bar-chart [bars]="pointBars()"></app-bar-chart>
+                <ion-list>
+                  @for (d of matchdaysDesc(); track d.matchdayNumber) {
+                    <ion-item>
+                      <span slot="start" class="pill">{{ d.matchdayNumber }}.</span>
+                      <ion-label><p>Platz {{ d.rank }} am Spieltag</p></ion-label>
+                      <span slot="end" class="num strong">{{ d.points }}</span>
+                    </ion-item>
+                  }
+                </ion-list>
+              }
+              @case ('transfers') {
+                <div class="grid">
+                  <div><div class="label">Transfers</div><div class="num">{{ m.transferCount }}</div></div>
+                  <div>
+                    <div class="label">Bilanz</div>
+                    <div class="num" [class]="trend(m.transferBalance)">{{ signed(m.transferBalance) }}</div>
+                  </div>
+                  <div>
+                    <div class="label">Ø Aufpreis</div>
+                    <div class="num">{{ m.averageOverpayPercent === null ? '–' : (m.averageOverpayPercent.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %') }}</div>
+                  </div>
+                </div>
+                @if (m.transfers.length === 0) {
+                  <div class="state">Noch keine Transfers.</div>
+                } @else {
+                  <ion-list>
+                    @for (t of m.transfers; track $index) {
+                      <ion-item [routerLink]="links.player(t.playerId)" [queryParams]="{ name: t.playerName }" detail="false">
+                        <span slot="start" class="pill" [class.primary]="t.type === 'Buy'">{{ t.type === 'Buy' ? 'Kauf' : 'Verkauf' }}</span>
+                        <ion-label>
+                          <h3>{{ t.playerName }}</h3>
+                          <p>{{ day(t.occurredAt) }} · {{ t.type === 'Buy' ? 'von' : 'an' }} {{ t.otherManagerName ?? 'Kickbase' }}</p>
+                        </ion-label>
+                        <div slot="end" class="num">{{ money(t.price) }}</div>
+                      </ion-item>
+                    }
+                  </ion-list>
+                }
+              }
+            }
+          }
+        }
       }
     </ion-content>
   `,
+  styles: `
+    .summary,
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .summary {
+      margin: 12px 16px 8px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--ion-card-background);
+    }
+    .grid {
+      margin: 12px 16px 4px;
+      font-weight: 600;
+    }
+    .label {
+      color: var(--ion-color-medium);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .value {
+      margin-top: 2px;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .small {
+      color: var(--ion-color-medium);
+      font-size: 12px;
+    }
+    ion-segment {
+      margin: 4px 12px 0;
+    }
+    ion-segment-button {
+      min-width: 0;
+      --padding-start: 4px;
+      --padding-end: 4px;
+      font-size: 13px;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    .note {
+      margin: 8px 16px;
+      color: var(--ion-color-medium);
+      font-size: 12px;
+    }
+    h3 {
+      font-weight: 600 !important;
+    }
+    .strong {
+      font-weight: 700;
+    }
+  `,
   imports: [
+    RouterLink,
     IonHeader,
     IonToolbar,
     IonButtons,
@@ -50,25 +219,64 @@ import { PlayerListComponent } from './player-list.component';
     IonContent,
     IonRefresher,
     IonRefresherContent,
+    IonSegment,
+    IonSegmentButton,
+    IonLabel,
+    IonList,
+    IonItem,
     IonSpinner,
     PlayerListComponent,
+    LineChartComponent,
+    BarChartComponent,
   ],
 })
 export class ManagerPage {
   private readonly api = inject(ApiService);
+  protected readonly links = detailLinks();
 
   /** Aus der Route (withComponentInputBinding). */
   readonly managerId = input.required<string>();
   /** Name kommt als Query-Parameter mit, damit der Titel sofort stimmt. */
   readonly name = input<string>();
 
+  protected readonly section = signal<Section>('squad');
+
   protected readonly squad = leagueResource(
     (leagueId) => this.api.getSquad(leagueId, this.managerId()),
     'Kader konnte nicht geladen werden.',
   );
+  protected readonly details = leagueResource(
+    (leagueId) => this.api.getManagerDetails(leagueId, this.managerId()),
+    'Details konnten nicht geladen werden.',
+  );
+
+  protected readonly valuePoints = computed<ChartPoint[]>(() =>
+    (this.details.value()?.teamValueHistory ?? []).map((p) => ({ date: p.date, value: p.teamValue })),
+  );
+  protected readonly valueChange = computed(() =>
+    changeSince(
+      (this.details.value()?.teamValueHistory ?? []).map((p) => ({ date: p.date, value: p.teamValue })),
+      7,
+    ),
+  );
+  protected readonly missing = computed(() =>
+    Math.max(0, ...(this.details.value()?.teamValueHistory ?? []).map((p) => p.missingPlayers)),
+  );
+  protected readonly pointBars = computed<ChartBar[]>(() =>
+    (this.details.value()?.matchdays ?? []).map((d) => ({ label: `${d.matchdayNumber}.`, value: d.points })),
+  );
+  protected readonly matchdaysDesc = computed(() => [...(this.details.value()?.matchdays ?? [])].reverse());
+
+  protected readonly money = money;
+  protected readonly signed = signedMoney;
+  protected readonly trend = trendClass;
+
+  protected day(iso: string): string {
+    return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
-    await this.squad.reload();
+    await Promise.all([this.squad.reload(), this.details.reload()]);
     await event.target.complete();
   }
 }

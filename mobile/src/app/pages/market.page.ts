@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   IonContent,
   IonItem,
@@ -17,13 +18,14 @@ import {
 import { ApiService } from '../core/api.service';
 import { POSITION_LABELS, money, remaining, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
+import { detailLinks } from '../core/links';
 import { MarketScanEntry } from '../core/models';
 
 type SortKey = 'score' | 'expires' | 'price' | 'trend';
 
 /**
- * Tab 3: Transfermarkt mit Suche, Positionsfilter und Sortierung. Bieten kommt in einer späteren
- * Phase, sobald die Api einen Login hat.
+ * Tab 3: Transfermarkt mit Suche, Positionsfilter und Sortierung; ein Spieler öffnet seine
+ * Detailseite. Bieten kommt in Phase 4.
  */
 @Component({
   selector: 'app-market',
@@ -68,7 +70,7 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
       } @else {
         <ion-list>
           @for (e of entries(); track e.playerId) {
-            <ion-item>
+            <ion-item [routerLink]="links.player(e.playerId)" [queryParams]="{ name: e.playerName }" detail="false">
               <div slot="start" class="score" [style.--score]="e.overallScore">
                 {{ e.overallScore.toFixed(0) }}
               </div>
@@ -150,10 +152,12 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
     IonList,
     IonItem,
     IonSpinner,
+    RouterLink,
   ],
 })
 export class MarketPage {
   private readonly api = inject(ApiService);
+  protected readonly links = detailLinks();
 
   protected readonly market = leagueResource(
     (leagueId) => this.api.getMarketScan(leagueId),

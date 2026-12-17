@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   IonContent,
   IonItem,
@@ -12,6 +13,7 @@ import {
 import { ApiService } from '../core/api.service';
 import { money, relativeTime, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
+import { detailLinks } from '../core/links';
 import { LeagueTransfer } from '../core/models';
 
 interface DayGroup {
@@ -39,7 +41,7 @@ interface DayGroup {
           <div class="section-title">{{ group.label }}</div>
           <ion-list>
             @for (t of group.transfers; track t.id) {
-              <ion-item>
+              <ion-item [routerLink]="links.player(t.playerId)" [queryParams]="{ name: t.playerName }" detail="false">
                 <div slot="start" class="badge" [class.buy]="t.type === 'Buy'">
                   {{ t.type === 'Buy' ? 'Kauf' : 'Verkauf' }}
                 </div>
@@ -101,10 +103,11 @@ interface DayGroup {
       font-weight: 500;
     }
   `,
-  imports: [IonContent, IonRefresher, IonRefresherContent, IonList, IonItem, IonLabel, IonSpinner],
+  imports: [IonContent, IonRefresher, IonRefresherContent, IonList, IonItem, IonLabel, IonSpinner, RouterLink],
 })
 export class LeagueFeedPage {
   private readonly api = inject(ApiService);
+  protected readonly links = detailLinks();
 
   protected readonly feed = leagueResource(
     (leagueId) => this.api.getTransfers(leagueId),
