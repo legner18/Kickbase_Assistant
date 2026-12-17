@@ -12,8 +12,8 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Phase 7 (Transfermarkt-Scanner): scores every player currently listed on each active league's
 /// transfer market from three equally-weighted 0-100 signals - exactly the three from the plan:
 ///
-/// - Momentum: % market-value change over the last ~14 days of the 92-day history, linearly
-///   mapped so +-10% hits the 0/100 ends (50 = flat). Deliberately simple/transparent, not ML.
+/// - Momentum: % market-value change over the last 14 calendar days of the 92-day history
+///   (MarketValueChangeCalculator), linearly mapped so +-10% hits the 0/100 ends (50 = flat).
 /// - Lineup: latest LigaInsider-derived LineupPrediction status (Starting=100 ... Out=0). Already
 ///   covers all 18 Bundesliga teams as a side effect of LigaInsiderScrapeJob (see its notes).
 /// - Fixtures: average league placement of the player's next up-to-3 opponents (placement 1 =
@@ -40,7 +40,6 @@ public class TransferMarketScanJob(
     ILogger<TransferMarketScanJob> logger) : IJob
 {
     private const int MarketValueTimeframeDays = 92;
-    private const int MomentumWindowDays = 14;
 
     public async Task Execute(IJobExecutionContext context)
     {
@@ -133,12 +132,14 @@ public class TransferMarketScanJob(
                     Price = marketPlayer.Price,
                     OfferCount = marketPlayer.OfferCount,
                     ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(marketPlayer.ExpiresInSeconds),
-                    MomentumScore = momentum.Score,
+                    MomentumScore = momentum.MomentumScore,
                     LineupScore = lineupScore,
                     FixtureScore = fixtureScore,
-                    OverallScore = (momentum.Score + lineupScore + fixtureScore) / 3.0,
-                    MarketValueChangeAbs = momentum.AbsChange,
-                    MarketValueChangePercent = momentum.PercentChange,
+                    OverallScore = (momentum.MomentumScore + lineupScore + fixtureScore) / 3.0,
+                    MarketValueChangeAbs = momentum.TwoWeeks?.Abs,
+                    MarketValueChangePercent = momentum.TwoWeeks?.Percent,
+                    DayChangeAbs = momentum.Day?.Abs,
+                    DayChangePercent = momentum.Day?.Percent,
                     ScannedAt = DateTimeOffset.UtcNow,
                 });
                 totalScanned++;
@@ -162,12 +163,12 @@ public class TransferMarketScanJob(
                     UserId = userId,
                     LeagueId = league.Id,
                     PlayerId = player.Id,
-                    MomentumScore = momentum.Score,
+                    MomentumScore = momentum.MomentumScore,
                     LineupScore = lineupScore,
                     FixtureScore = fixtureScore,
-                    OverallScore = (momentum.Score + lineupScore + fixtureScore) / 3.0,
-                    MarketValueChangeAbs = momentum.AbsChange,
-                    MarketValueChangePercent = momentum.PercentChange,
+                    OverallScore = (momentum.MomentumScore + lineupScore + fixtureScore) / 3.0,
+                    MarketValueChangeAbs = momentum.TwoWeeks?.Abs,
+                    MarketValueChangePercent = momentum.TwoWeeks?.Percent,
                     ScannedAt = DateTimeOffset.UtcNow,
                 });
                 totalSquadScored++;
@@ -209,39 +210,22 @@ public class TransferMarketScanJob(
         // IsInSquad bleibt unangetastet - ein Marktangebot ist keine Kader-Mitgliedschaft.
     }
 
-    private async Task<MomentumResult> ComputeMomentumAsync(string competitionId, string playerId, CancellationToken ct)
+    private async Task<MarketValueChanges> ComputeMomentumAsync(string competitionId, string playerId, CancellationToken ct)
     {
         try
         {
             var history = await kickbaseApiClient.GetMarketValueHistoryAsync(
                 competitionId, playerId, MarketValueTimeframeDays, ct);
-            if (history.Count < 2)
-            {
-                return new MomentumResult(50, null, null);
-            }
-
-            var window = history.Count > MomentumWindowDays
-                ? history.Skip(history.Count - MomentumWindowDays).ToList()
-                : history;
-            var first = window[0].MarketValue;
-            var last = window[^1].MarketValue;
-            if (first <= 0)
-            {
-                return new MomentumResult(50, null, null);
-            }
-
-            var pctChange = (last - first) / first;
-            var score = Math.Clamp(50 + pctChange * 500, 0, 100);
-            return new MomentumResult(score, last - first, pctChange * 100);
+            return MarketValueChangeCalculator.Compute(
+                history.Select(point => new MarketValueHistoryPoint(point.DayIndex, point.MarketValue)).ToList());
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Marktwert-Historie für Spieler {PlayerId} konnte nicht geladen werden.", playerId);
-            return new MomentumResult(50, null, null);
+            return new MarketValueChanges(null, null, 50);
         }
     }
 
-    private sealed record MomentumResult(double Score, double? AbsChange, double? PercentChange);
 
     private async Task<double> ComputeLineupScoreAsync(string playerId, CancellationToken ct)
     {

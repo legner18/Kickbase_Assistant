@@ -56,9 +56,12 @@ INSERT INTO "LeagueTransfers" ("LeagueId", "ManagerId", "ManagerName", "PlayerId
   ('t1', 'u1', 'Owner Test', 'p2', 'Ben Abwehr', 'Buy', 4800000, 'Anna', NULL, NULL, now() - interval '25 days'),
   ('t1', 'm2', 'Anna', 'p2', 'Ben Abwehr', 'Sell', 4800000, 'Owner Test', NULL, NULL, now() - interval '25 days');
 
-INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent") VALUES
-  ('t1', 'p5', 6400000, 2, now() + interval '3 hours', 70, 80, 60, 74, now(), 120000, 1.9),
-  ('t1', 'p6', 11800000, 0, now() + interval '20 hours', 30, 50, 40, 38, now(), -250000, -2.1);
+INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent") VALUES
+  ('t1', 'p5', 6400000, 2, now() + interval '3 hours', 70, 80, 60, 74, now(), 120000, 1.9, 35000, 0.6),
+  ('t1', 'p6', 11800000, 0, now() + interval '20 hours', 30, 50, 40, 38, now(), -250000, -2.1, -18000, -0.2),
+  -- Neuer Spieler ohne 14 Tage Historie und ein abgelaufenes Angebot (darf nicht erscheinen)
+  ('t1', 'p4', 2200000, 0, now() + interval '8 hours', 50, 70, 50, 57, now(), NULL, NULL, 64000, 3.0),
+  ('t1', 'p3', 15300000, 1, now() - interval '30 minutes', 60, 60, 60, 60, now() - interval '3 hours', 400000, 2.7, 40000, 0.3);
 
 INSERT INTO "LigaInsiderNews" ("Id", "Title", "Url", "PlayerName", "TeamName", "Category", "PlayerId", "FirstSeenAt") VALUES
   (1, 'Leo Mitte zurück im Mannschaftstraining', 'https://example.org/news/1', 'Leo Mitte', 'Team West', 'Training', 'p3', now() - interval '20 minutes'),

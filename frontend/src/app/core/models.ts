@@ -389,8 +389,12 @@ export interface MarketScanEntry {
   lineupScore: number;
   fixtureScore: number;
   overallScore: number;
+  /** Änderung über 14 Kalendertage. */
   marketValueChangeAbs: number | null;
   marketValueChangePercent: number | null;
+  /** Änderung seit dem Vortag. */
+  dayChangeAbs: number | null;
+  dayChangePercent: number | null;
   ownerManagerName: string | null;
   scannedAt: string;
 }

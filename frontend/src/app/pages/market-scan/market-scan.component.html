@@ -47,7 +47,8 @@
           <th class="sortable" (click)="setSort('price')">Preis</th>
           <th>Gebote</th>
           <th class="sortable" (click)="setSort('expiresAt')">Läuft ab</th>
-          <th class="sortable" (click)="setSort('marketValueChangePercent')">Marktwert-Trend</th>
+          <th class="sortable" (click)="setSort('dayChangePercent')" title="Marktwert-Änderung seit dem Vortag">MW seit gestern</th>
+          <th class="sortable" (click)="setSort('marketValueChangePercent')" title="Marktwert-Änderung über 14 Tage">MW 14 Tage</th>
           <th>Signale</th>
           <th class="sortable" (click)="setSort('overallScore')">Score</th>
         </tr>
@@ -62,13 +63,23 @@
             <td>{{ entry.offerCount }}</td>
             <td>{{ expiresInLabel(entry.expiresAt) }}</td>
             <td>
+              @if (entry.dayChangePercent !== null) {
+                <span [class]="entry.dayChangePercent >= 0 ? 'positive' : 'negative'">
+                  {{ entry.dayChangePercent >= 0 ? '+' : '' }}{{ entry.dayChangeAbs! | number: '1.0-0' : 'de' }} €
+                  ({{ entry.dayChangePercent >= 0 ? '+' : '' }}{{ entry.dayChangePercent | number: '1.0-1' }}%)
+                </span>
+              } @else {
+                <span class="empty-state">–</span>
+              }
+            </td>
+            <td>
               @if (entry.marketValueChangePercent !== null) {
                 <span [class]="entry.marketValueChangePercent >= 0 ? 'positive' : 'negative'">
                   {{ entry.marketValueChangePercent >= 0 ? '+' : '' }}{{ entry.marketValueChangeAbs! | number: '1.0-0' : 'de' }} €
                   ({{ entry.marketValueChangePercent >= 0 ? '+' : '' }}{{ entry.marketValueChangePercent | number: '1.0-1' }}%)
                 </span>
               } @else {
-                <span class="empty-state">–</span>
+                <span class="empty-state" title="Weniger als 14 Tage Marktwert-Historie">neu</span>
               }
             </td>
             <td>

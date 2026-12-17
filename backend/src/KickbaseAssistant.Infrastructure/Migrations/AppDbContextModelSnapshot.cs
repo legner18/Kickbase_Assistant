@@ -1003,6 +1003,12 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<double?>("DayChangeAbs")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("DayChangePercent")
+                        .HasColumnType("double precision");
+
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 

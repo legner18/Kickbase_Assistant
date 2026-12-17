@@ -22,7 +22,7 @@ import { leagueResource } from '../core/league-resource';
 import { detailLinks } from '../core/links';
 import type { MarketScanEntry } from '../core/models';
 
-type SortKey = 'score' | 'expires' | 'price' | 'trend';
+type SortKey = 'score' | 'expires' | 'price' | 'trend' | 'trend14';
 
 /**
  * Tab 3: Transfermarkt mit Suche, Positionsfilter und Sortierung; ein Spieler öffnet seine
@@ -73,7 +73,8 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
           <ion-select-option value="score">Empfehlung</ion-select-option>
           <ion-select-option value="expires">Läuft ab</ion-select-option>
           <ion-select-option value="price">Preis</ion-select-option>
-          <ion-select-option value="trend">MW-Trend</ion-select-option>
+          <ion-select-option value="trend">MW seit gestern</ion-select-option>
+          <ion-select-option value="trend14">MW 14 Tage</ion-select-option>
         </ion-select>
       </div>
 
@@ -108,8 +109,11 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
               </ion-label>
               <div slot="end" class="price">
                 <div class="num">{{ money(e.price) }}</div>
-                <div class="num small" [class]="trend(e.marketValueChangeAbs)">
-                  {{ signed(e.marketValueChangeAbs) }}
+                <div class="num small" [class]="trend(e.dayChangeAbs)" title="Marktwert seit gestern">
+                  {{ e.dayChangeAbs === null ? '–' : signed(e.dayChangeAbs) }}
+                </div>
+                <div class="num small two-weeks" [class]="trend(e.marketValueChangeAbs)" title="Marktwert über 14 Tage">
+                  14 T. {{ e.marketValueChangeAbs === null ? 'neu' : signed(e.marketValueChangeAbs) }}
                 </div>
               </div>
             </ion-item>
@@ -156,6 +160,10 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
     .small {
       font-size: 12px;
       font-weight: 500;
+    }
+    .two-weeks {
+      font-size: 11px;
+      opacity: 0.75;
     }
   `,
   imports: [
@@ -221,7 +229,9 @@ function comparer(sort: SortKey): (a: MarketScanEntry, b: MarketScanEntry) => nu
     case 'price':
       return (a, b) => b.price - a.price;
     case 'trend':
-      return (a, b) => (b.marketValueChangeAbs ?? 0) - (a.marketValueChangeAbs ?? 0);
+      return (a, b) => (b.dayChangeAbs ?? -1e12) - (a.dayChangeAbs ?? -1e12);
+    case 'trend14':
+      return (a, b) => (b.marketValueChangeAbs ?? -1e12) - (a.marketValueChangeAbs ?? -1e12);
     default:
       return (a, b) => b.overallScore - a.overallScore;
   }

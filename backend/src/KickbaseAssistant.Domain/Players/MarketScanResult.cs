@@ -22,9 +22,13 @@ public class MarketScanResult
     public double FixtureScore { get; set; }
     public double OverallScore { get; set; }
 
-    /// <summary>Absolute/percent market-value change over the momentum window (see TransferMarketScanJob) - null if there wasn't enough history to compute it.</summary>
+    /// <summary>Marktwert-Änderung über 14 Kalendertage (MarketValueChangeCalculator) - null, wenn die Historie dafür nicht reicht.</summary>
     public double? MarketValueChangeAbs { get; set; }
     public double? MarketValueChangePercent { get; set; }
+
+    /// <summary>Marktwert-Änderung seit dem Vortag - null, wenn der Vortag in der Historie fehlt.</summary>
+    public double? DayChangeAbs { get; set; }
+    public double? DayChangePercent { get; set; }
 
     public DateTimeOffset ScannedAt { get; set; }
 }
