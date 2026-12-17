@@ -3,6 +3,9 @@ namespace KickbaseAssistant.Domain.Players;
 public class OwnMarketOffer
 {
     public long Id { get; set; }
+
+    /// <summary>Benutzer (Kickbase-User-Id), dem die Zeile gehört.</summary>
+    public required string UserId { get; set; }
     public required string LeagueId { get; set; }
     public required string PlayerId { get; set; }
     public required string PlayerName { get; set; }

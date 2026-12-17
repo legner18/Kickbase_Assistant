@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
@@ -14,6 +15,7 @@ public class LiveManagersController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> GetStandings(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
@@ -76,7 +78,7 @@ public class LiveManagersController(AppDbContext dbContext) : ControllerBase
                     {
                         managerId = score.ManagerId,
                         managerName = score.ManagerName,
-                        isMe = score.ManagerId == league.OwnUserId,
+                        isMe = score.ManagerId == userId,
                         points = standing.Points,
                         pointsCounted = score.PointsCounted,
                         matchdayRank = standings.Count(other => other.Points > standing.Points) + 1,
@@ -94,6 +96,7 @@ public class LiveManagersController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> GetManager(string leagueId, string managerId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         var score = await dbContext.LiveManagerScores
             .Include(row => row.Players)
             .Where(row => row.LeagueId == leagueId && row.ManagerId == managerId)
@@ -176,7 +179,7 @@ public class LiveManagersController(AppDbContext dbContext) : ControllerBase
         {
             managerId = score.ManagerId,
             managerName = score.ManagerName,
-            isMe = score.ManagerId == league.OwnUserId,
+            isMe = score.ManagerId == userId,
             matchday = score.MatchdayNumber,
             points = CalculateMatchdayPoints(score, players.Where(player => player.inLineup).Select(player => player.points ?? 0)),
             pointsCounted = score.PointsCounted,

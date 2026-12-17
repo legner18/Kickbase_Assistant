@@ -1,6 +1,7 @@
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
@@ -40,11 +41,18 @@ public class LeagueAnalysisJob(
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
+        // Ligadaten sind für alle gleich: je Liga über das Konto eines Mitglieds laden. Zugeteilte
+        // Startspieler (AssignedPlayerValues) aber für jedes Mitglied, das die App nutzt.
+        var members = await dbContext.SyncMembersAsync(ct);
+        var appUsersByLeague = members.GroupBy(m => m.League.Id).ToDictionary(g => g.Key, g => g.Select(m => m.UserId).ToHashSet());
+        var activeLeagues = members.OnePerLeague();
         var managersProcessed = 0;
 
-        foreach (var league in activeLeagues)
+        foreach (var member in activeLeagues)
         {
+            var league = member.League;
+            var memberUserId = member.UserId;
+            using var account = KickbaseAccountContext.Use(memberUserId);
             KickbaseRankingDto ranking;
             KickbaseBudgetDto myBudget;
             KickbaseManagerTransfersResponseDto myTransfers;
@@ -52,7 +60,7 @@ public class LeagueAnalysisJob(
             {
                 ranking = await kickbaseApiClient.GetRankingAsync(league.Id, ct);
                 myBudget = await kickbaseApiClient.GetMyBudgetAsync(league.Id, ct);
-                myTransfers = await kickbaseApiClient.GetManagerTransfersAsync(league.Id, league.OwnUserId, ct);
+                myTransfers = await kickbaseApiClient.GetManagerTransfersAsync(league.Id, memberUserId, ct);
             }
             catch (Exception ex)
             {
@@ -68,7 +76,7 @@ public class LeagueAnalysisJob(
                 KickbaseManagerTransfersResponseDto transfers;
                 try
                 {
-                    transfers = user.UserId == league.OwnUserId
+                    transfers = user.UserId == memberUserId
                         ? myTransfers
                         : await kickbaseApiClient.GetManagerTransfersAsync(league.Id, user.UserId, ct);
                 }
@@ -79,11 +87,15 @@ public class LeagueAnalysisJob(
                 }
 
                 await ProcessManagerAsync(league, user, transfers, startingBudget, ranking.CurrentMatchday, ct);
+                if (appUsersByLeague[league.Id].Contains(user.UserId))
+                {
+                    await RecordAssignedValuesAsync(league, user.UserId, transfers, ct);
+                }
+
                 managersProcessed++;
             }
 
-            await RecordAssignedValuesAsync(league, myTransfers, ct);
-            await RecordMatchdayResultsAsync(league, ranking.CurrentMatchday, ct);
+            await RecordMatchdayResultsAsync(league, memberUserId, ranking.CurrentMatchday, ct);
         }
 
         await dbContext.SaveChangesAsync(ct);
@@ -186,7 +198,7 @@ public class LeagueAnalysisJob(
     }
 
     private async Task RecordAssignedValuesAsync(
-        League league, KickbaseManagerTransfersResponseDto myTransfers, CancellationToken ct)
+        League league, string managerId, KickbaseManagerTransfersResponseDto myTransfers, CancellationToken ct)
     {
         if (myTransfers.Transfers.Count == 0)
         {
@@ -203,12 +215,12 @@ public class LeagueAnalysisJob(
             .ToList();
 
         var squadPlayerIds = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == league.Id && membership.ManagerId == league.OwnUserId)
+            .Where(membership => membership.LeagueId == league.Id && membership.ManagerId == managerId)
             .Select(membership => membership.PlayerId)
             .ToListAsync(ct);
 
         var knownPlayerIds = await dbContext.AssignedPlayerValues
-            .Where(assigned => assigned.LeagueId == league.Id && assigned.ManagerId == league.OwnUserId)
+            .Where(assigned => assigned.LeagueId == league.Id && assigned.ManagerId == managerId)
             .Select(assigned => assigned.PlayerId)
             .ToListAsync(ct);
 
@@ -227,7 +239,7 @@ public class LeagueAnalysisJob(
             dbContext.AssignedPlayerValues.Add(new AssignedPlayerValue
             {
                 LeagueId = league.Id,
-                ManagerId = league.OwnUserId,
+                ManagerId = managerId,
                 PlayerId = playerId,
                 AssignedAt = assignedAt,
                 MarketValue = marketValue.Value,
@@ -235,7 +247,7 @@ public class LeagueAnalysisJob(
         }
     }
 
-    private async Task RecordMatchdayResultsAsync(League league, int currentMatchday, CancellationToken ct)
+    private async Task RecordMatchdayResultsAsync(League league, string memberUserId, int currentMatchday, CancellationToken ct)
     {
         if (currentMatchday <= 0)
         {
@@ -256,7 +268,7 @@ public class LeagueAnalysisJob(
             KickbaseManagerTeamCenterDto teamCenter;
             try
             {
-                teamCenter = await kickbaseApiClient.GetManagerTeamCenterAsync(league.Id, league.OwnUserId, matchday, ct);
+                teamCenter = await kickbaseApiClient.GetManagerTeamCenterAsync(league.Id, memberUserId, matchday, ct);
             }
             catch (Exception ex)
             {

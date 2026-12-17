@@ -27,14 +27,14 @@ bleiben serverseitig im Worker.
 ## Setup (lokal, ohne Docker)
 
 1. Postgres lokal bereitstellen (oder `docker compose up postgres`).
-2. Kickbase-Zugangsdaten per User Secrets setzen (niemals in appsettings.json committen):
+2. ConnectionString per User Secrets setzen (niemals in appsettings.json committen). Das
+   Kickbase-Konto meldest du einfach in der Web-App an; optional übernimmt der Worker es aus
+   `Kickbase:Email`/`Kickbase:Password` beim Start:
    ```
    cd backend/src/KickbaseAssistant.Worker
-   dotnet user-secrets set "Kickbase:Email" "deine-email@example.com"
-   dotnet user-secrets set "Kickbase:Password" "dein-passwort"
    dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=kickbase_assistant;Username=kickbase;Password=..."
    ```
-   Für die Api reicht der ConnectionString (kein Kickbase-Login nötig):
+   Für die Api ebenso:
    ```
    cd backend/src/KickbaseAssistant.Api
    dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=kickbase_assistant;Username=kickbase;Password=..."
@@ -50,9 +50,29 @@ bleiben serverseitig im Worker.
    dotnet run --project src/KickbaseAssistant.Worker    # läuft den KickbaseHealthCheckJob alle 15 Min
    ```
 
+## Login
+
+Web-App und Android-App melden sich mit dem **Kickbase-Konto** an (E-Mail + Passwort wie in der
+Kickbase-App). Jeder sieht nur seine eigenen Ligen, Kader, Markierungen und Alarme.
+
+- Die Api prüft die Zugangsdaten bei Kickbase und speichert das Passwort AES-256-GCM-verschlüsselt
+  (Tabelle `Users`), weil Kickbase-Tokens nach 7 Tagen ablaufen und der Worker sich dann je Konto
+  neu anmelden muss. Lehnt Kickbase ein gespeichertes Passwort ab, pausiert das Konto bis zur
+  nächsten Anmeldung in der App.
+- Den Schlüssel bei **Api und Worker** als `Accounts__EncryptionKey` setzen (32 Byte, Base64,
+  `openssl rand -base64 32`; Docker Compose: `ACCOUNTS_ENCRYPTION_KEY`). Nie ändern, sonst müssen
+  sich alle neu anmelden. Lokal gilt der öffentliche Entwicklungsschlüssel aus
+  `appsettings.Development.json`.
+- Freigabe: Das erste Konto wird Admin (bei bestehenden Daten nur das Konto, dem sie gehören).
+  Alle weiteren warten, bis ein Admin sie freigibt (Web-App „App & Push“, Android-App „Mehr“).
+- Stehen `Kickbase__Email`/`Kickbase__Password` noch beim Worker, übernimmt er dieses Konto beim
+  Start einmal wie eine Anmeldung in der App; danach können die Werte weg.
+- Optional: `Auth__CookiePath` auf den Pfad setzen, unter dem die Web-App läuft, damit andere Seiten
+  derselben Domain das Login-Cookie nicht bekommen.
+
 ## Setup (Docker Compose)
 
-1. `.env` aus `.env.example` anlegen und ausfüllen (DB-Passwort, Kickbase-Login).
+1. `.env` aus `.env.example` anlegen und ausfüllen (DB-Passwort, `ACCOUNTS_ENCRYPTION_KEY`).
 2. `docker compose up --build`.
 3. Api erreichbar unter `http://localhost:5080`.
 

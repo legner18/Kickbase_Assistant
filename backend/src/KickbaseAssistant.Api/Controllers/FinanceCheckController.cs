@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -13,23 +14,24 @@ public class FinanceCheckController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
         }
 
-        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(status => status.LeagueId == leagueId, ct);
+        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(status => status.LeagueId == leagueId && status.UserId == userId, ct);
         if (balanceStatus is null)
         {
             return NotFound();
         }
 
         var teamValue = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == league.OwnUserId)
+            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == userId)
             .SumAsync(membership => (double)membership.Player!.MarketValue, ct);
 
         var offers = await dbContext.OwnMarketOffers
-            .Where(offer => offer.LeagueId == leagueId)
+            .Where(offer => offer.LeagueId == leagueId && offer.UserId == userId)
             .OrderBy(offer => offer.ExpiresAt)
             .Select(offer => new
             {

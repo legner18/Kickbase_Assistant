@@ -37,4 +37,7 @@ Zum Ausprobieren im Browser: `npm start -- --port 4300` und als Serveradresse
   einmal, ob die App aus dieser Quelle installieren darf.
 
 Beim ersten Start fragt die App nach der Serveradresse, also der Adresse, unter der die Web-App
-läuft. Die Adresse wird nur auf dem Handy gespeichert.
+läuft, und nach dem Kickbase-Konto (E-Mail + Passwort). Die Adresse wird nur auf dem Handy
+gespeichert. Sitzungs-Token und, wenn „Passwort merken“ an ist, E-Mail und Passwort liegen
+verschlüsselt im Android-Keystore (`capacitor-secure-storage-plugin`); läuft die Sitzung ab, meldet
+sich die App damit selbst an. Neue Konten muss ein Admin unter „Mehr“ freigeben.

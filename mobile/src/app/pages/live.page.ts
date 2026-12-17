@@ -13,6 +13,7 @@ import {
   ViewDidLeave,
 } from '@ionic/angular';
 import { ApiService } from '../core/api.service';
+import { detailLinks } from '../core/links';
 import { relativeTime } from '../core/format';
 import { leagueResource } from '../core/league-resource';
 
@@ -48,7 +49,7 @@ const REFRESH_SECONDS = 30;
           @for (m of managers(); track m.managerId) {
             <ion-item
               [class.me]="m.isMe"
-              [routerLink]="['/tabs/tabelle/manager', m.managerId]"
+              [routerLink]="links.manager(m.managerId)"
               [queryParams]="{ name: m.managerName }"
               detail="false"
             >
@@ -139,6 +140,7 @@ const REFRESH_SECONDS = 30;
 })
 export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   private readonly api = inject(ApiService);
+  protected readonly links = detailLinks();
   private timer?: ReturnType<typeof setInterval>;
 
   protected readonly live = leagueResource(

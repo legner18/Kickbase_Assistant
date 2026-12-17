@@ -1,7 +1,9 @@
+using KickbaseAssistant.Domain.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.News;
 using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Players;
+using KickbaseAssistant.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace KickbaseAssistant.Infrastructure.Data;
@@ -36,6 +38,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MatchOdds> MatchOdds => Set<MatchOdds>();
     public DbSet<LigaInsiderNewsItem> LigaInsiderNews => Set<LigaInsiderNewsItem>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
+    public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -63,6 +68,38 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             news.HasIndex(entity => entity.FirstSeenAt);
         });
 
+        builder.Entity<AppUser>(user =>
+        {
+            user.Property(entity => entity.Id).HasMaxLength(50);
+            user.Property(entity => entity.Email).IsRequired().HasMaxLength(200);
+            user.Property(entity => entity.Name).IsRequired().HasMaxLength(200);
+            user.Property(entity => entity.EncryptedPassword).IsRequired().HasMaxLength(1000);
+            user.Property(entity => entity.Status).HasConversion<string>().HasMaxLength(10);
+            user.Ignore(entity => entity.CanSync);
+
+            user.HasIndex(entity => entity.Email);
+        });
+
+        builder.Entity<LeagueMember>(member =>
+        {
+            member.Property(entity => entity.LeagueId).IsRequired().HasMaxLength(50);
+            member.Property(entity => entity.UserId).IsRequired().HasMaxLength(50);
+
+            member.HasIndex(entity => new { entity.LeagueId, entity.UserId }).IsUnique();
+            member.HasIndex(entity => entity.UserId);
+        });
+
+        builder.Entity<AuthSession>(session =>
+        {
+            session.Property(entity => entity.TokenHash).IsRequired().HasMaxLength(64);
+            session.Property(entity => entity.DeviceName).IsRequired().HasMaxLength(100);
+            session.Property(entity => entity.Client).HasConversion<string>().HasMaxLength(10);
+
+            session.Property(entity => entity.UserId).IsRequired().HasMaxLength(50);
+            session.HasIndex(entity => entity.TokenHash).IsUnique();
+            session.HasIndex(entity => entity.UserId);
+        });
+
         builder.Entity<PushDevice>(device =>
         {
             device.Property(entity => entity.Endpoint).IsRequired().HasMaxLength(1000);
@@ -71,7 +108,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             device.Property(entity => entity.NewsScope).HasConversion<string>().HasMaxLength(10);
             device.Property(entity => entity.Channel).HasConversion<string>().HasMaxLength(10);
 
+            device.Property(entity => entity.UserId).IsRequired().HasMaxLength(50);
             device.HasIndex(entity => entity.Endpoint).IsUnique();
+            device.HasIndex(entity => entity.UserId);
         });
 
         builder.Entity<MatchOdds>(odds =>
@@ -99,7 +138,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             offer.Property(entity => entity.PlayerId).IsRequired().HasMaxLength(50);
             offer.Property(entity => entity.PlayerName).IsRequired().HasMaxLength(200);
 
-            offer.HasIndex(entity => new { entity.LeagueId, entity.PlayerId }).IsUnique();
+            offer.Property(entity => entity.UserId).IsRequired().HasMaxLength(50);
+            offer.HasIndex(entity => new { entity.LeagueId, entity.UserId, entity.PlayerId }).IsUnique();
         });
 
         builder.Entity<Player>(p =>
@@ -160,7 +200,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             a.Property(x => x.LeagueId).IsRequired().HasMaxLength(50);
             a.Property(x => x.Window).HasConversion<string>().HasMaxLength(20);
 
-            a.HasIndex(x => new { x.LeagueId, x.MatchdayNumber, x.Window }).IsUnique();
+            a.Property(x => x.UserId).IsRequired().HasMaxLength(50);
+            a.HasIndex(x => new { x.LeagueId, x.UserId, x.MatchdayNumber, x.Window }).IsUnique();
         });
 
         builder.Entity<LeagueBalanceStatus>(s =>
@@ -168,7 +209,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             s.Property(x => x.LeagueId).IsRequired().HasMaxLength(50);
             s.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
 
-            s.HasIndex(x => x.LeagueId).IsUnique();
+            s.Property(x => x.UserId).IsRequired().HasMaxLength(50);
+            s.HasIndex(x => new { x.LeagueId, x.UserId }).IsUnique();
         });
 
         builder.Entity<TeamFixture>(f =>
@@ -186,7 +228,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             l.Property(x => x.LeagueId).IsRequired().HasMaxLength(50);
             l.Property(x => x.PlayerId).IsRequired().HasMaxLength(50);
 
-            l.HasIndex(x => new { x.LeagueId, x.PlayerId }).IsUnique();
+            l.Property(x => x.UserId).IsRequired().HasMaxLength(50);
+            l.HasIndex(x => new { x.LeagueId, x.UserId, x.PlayerId }).IsUnique();
         });
 
         builder.Entity<MarketListingHistory>(h =>
@@ -206,7 +249,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             m.Property(x => x.Color).HasConversion<string>().HasMaxLength(10);
             m.Property(x => x.OwnLineupEstimate).HasConversion<string>().HasMaxLength(20);
 
-            m.HasIndex(x => new { x.LeagueId, x.PlayerId }).IsUnique();
+            m.Property(x => x.UserId).IsRequired().HasMaxLength(50);
+            m.HasIndex(x => new { x.LeagueId, x.UserId, x.PlayerId }).IsUnique();
         });
 
         builder.Entity<LiveMatch>(match =>
@@ -290,7 +334,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             a.Property(x => x.Signal).HasConversion<string>().HasMaxLength(30);
             a.Property(x => x.Reason).IsRequired().HasMaxLength(500);
 
-            a.HasIndex(x => new { x.PlayerId, x.Signal, x.CreatedAt });
+            a.Property(x => x.UserId).IsRequired().HasMaxLength(50);
+            a.HasIndex(x => new { x.UserId, x.PlayerId, x.Signal, x.CreatedAt });
             a.HasIndex(x => x.Acknowledged);
         });
 
@@ -305,7 +350,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             r.Property(x => x.LeagueId).IsRequired().HasMaxLength(50);
 
-            r.HasIndex(x => new { x.LeagueId, x.OverallScore });
+            r.Property(x => x.UserId).IsRequired().HasMaxLength(50);
+            r.HasIndex(x => new { x.LeagueId, x.UserId, x.OverallScore });
         });
 
         builder.Entity<League>(l =>
@@ -313,7 +359,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             l.Property(x => x.Id).HasMaxLength(50);
             l.Property(x => x.Name).IsRequired().HasMaxLength(200);
             l.Property(x => x.CompetitionId).IsRequired().HasMaxLength(50);
-            l.Property(x => x.OwnUserId).IsRequired().HasMaxLength(50);
+
         });
 
         builder.Entity<LeagueTransfer>(t =>

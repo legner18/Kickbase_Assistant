@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,9 @@ public class LeaguesController(AppDbContext dbContext) : ControllerBase
     [HttpGet]
     public async Task<ActionResult> GetAll([FromQuery] bool includeArchived, CancellationToken ct)
     {
-        var query = dbContext.Leagues.AsQueryable();
+        var userId = User.UserId();
+        // Archivierte Ligen: auch solche, aus denen der Benutzer ausgestiegen ist.
+        var query = dbContext.Leagues.Where(l => dbContext.LeagueMembers.Any(m => m.LeagueId == l.Id && m.UserId == userId && (m.IsActive || includeArchived)));
         if (!includeArchived)
         {
             query = query.Where(l => l.IsActive);
@@ -20,7 +23,7 @@ public class LeaguesController(AppDbContext dbContext) : ControllerBase
         var leagues = await query
             .OrderByDescending(l => l.IsActive)
             .ThenBy(l => l.Name)
-            .Select(l => new { id = l.Id, name = l.Name, competitionId = l.CompetitionId, ownUserId = l.OwnUserId, isActive = l.IsActive })
+            .Select(l => new { id = l.Id, name = l.Name, competitionId = l.CompetitionId, ownUserId = userId, isActive = l.IsActive })
             .ToListAsync(ct);
 
         return Ok(leagues);
@@ -30,6 +33,7 @@ public class LeaguesController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> GetManagers(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
@@ -42,7 +46,7 @@ public class LeaguesController(AppDbContext dbContext) : ControllerBase
             .ToListAsync(ct);
 
         var result = managers
-            .Select(m => new { managerId = m.ManagerId, managerName = m.ManagerName, isMe = m.ManagerId == league.OwnUserId })
+            .Select(m => new { managerId = m.ManagerId, managerName = m.ManagerName, isMe = m.ManagerId == userId })
             .OrderByDescending(m => m.isMe)
             .ThenBy(m => m.managerName);
 

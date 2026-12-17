@@ -6,6 +6,7 @@ using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Realtime;
+using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -48,27 +49,27 @@ public class OwnSquadSyncJob(
             return;
         }
 
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
-        if (activeLeagues.Count == 0)
+        var members = await dbContext.SyncMembersAsync(ct);
+        if (members.Count == 0)
         {
             return;
         }
 
-        var me = await kickbaseApiClient.GetMeAsync(ct);
-        var changedLeagueIds = new List<string>();
+        var changedLeagueIds = new HashSet<string>();
 
-        foreach (var league in activeLeagues)
+        foreach (var member in members)
         {
             try
             {
-                if (await SyncLeagueAsync(league, me.Name, ct))
+                using var account = KickbaseAccountContext.Use(member.UserId);
+                if (await SyncLeagueAsync(member.League, member.UserId, member.UserName, ct))
                 {
-                    changedLeagueIds.Add(league.Id);
+                    changedLeagueIds.Add(member.League.Id);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Kader-Sync: Liga {LeagueName} konnte nicht synchronisiert werden.", league.Name);
+                logger.LogWarning(ex, "Kader-Sync: Liga {LeagueName} von {UserName} konnte nicht synchronisiert werden.", member.League.Name, member.UserName);
             }
         }
 
@@ -85,7 +86,7 @@ public class OwnSquadSyncJob(
         }
     }
 
-    private async Task<bool> SyncLeagueAsync(League league, string managerName, CancellationToken ct)
+    private async Task<bool> SyncLeagueAsync(League league, string userId, string managerName, CancellationToken ct)
     {
         // Erst alle Kickbase-Aufrufe, dann die DB - schlägt ein Aufruf fehl, bleibt für diese Liga
         // nichts halb geändert im Change-Tracker liegen.
@@ -93,9 +94,9 @@ public class OwnSquadSyncJob(
         var budget = await kickbaseApiClient.GetMyBudgetAsync(league.Id, ct);
         var teamNames = await LoadTeamNamesIfNeededAsync(league.CompetitionId, squad, ct);
 
-        var squadChanged = await ownSquadSyncService.ApplyAsync(league, managerName, squad, teamNames, ct);
+        var squadChanged = await ownSquadSyncService.ApplyAsync(league, userId, managerName, squad, teamNames, ct);
 
-        var statusRow = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == league.Id, ct);
+        var statusRow = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == league.Id && s.UserId == userId, ct);
         var balanceChanged = statusRow is not null && statusRow.Balance != budget.Budget;
         if (statusRow is not null && (squadChanged || balanceChanged))
         {

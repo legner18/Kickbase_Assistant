@@ -9,19 +9,13 @@ using Microsoft.Extensions.Options;
 namespace KickbaseAssistant.Infrastructure.Leagues;
 
 /// <summary>
-/// Liga-Sync (Umbauplan Phase 1): hält die Leagues-Tabelle mit dem Kickbase-Account in Sync.
-/// Neue Ligen werden angelegt, bekannte Ligen aktualisiert, und Ligen, die der Account nicht mehr
-/// liefert, werden archiviert (IsActive = false) statt gelöscht, damit ihre Historie für spätere
-/// Auswertungen erhalten bleibt. Alle Jobs filtern bereits auf IsActive, Archivierung stoppt also
-/// automatisch jede weitere Verarbeitung für diese Liga.
+/// Liga-Sync für einen Benutzer: legt neue Ligen an, aktualisiert bekannte und vermerkt in
+/// <see cref="LeagueMember"/>, in welchen Ligen der Benutzer gerade spielt. Ligen ohne aktives
+/// Mitglied werden archiviert (IsActive = false) statt gelöscht, damit ihre Historie bleibt; alle
+/// Jobs filtern auf aktive Ligen und Mitgliedschaften.
 ///
-/// Wird sowohl vom eigenständigen, stündlichen LeagueSyncJob aufgerufen als auch von
-/// MarketValueSnapshotJob (das vorher dieselbe Logik inline hatte), damit der abendliche
-/// Snapshot-Lauf nicht auf den nächsten Stunden-Tick warten muss, falls eine ganz neue Liga
-/// zwischenzeitlich dazukam.
-///
-/// Ist Kickbase:OnlyLeagueId gesetzt, zählt nur diese eine Liga als "vom Account geliefert" - alle
-/// anderen werden über denselben Archivierungs-Pfad stillgelegt (siehe KickbaseOptions).
+/// Ist Kickbase:OnlyLeagueId gesetzt (nur im Worker), zählt für Admin-Konten nur diese eine Liga -
+/// so bleibt die bisherige Beschränkung des Besitzers erhalten, ohne andere Benutzer auszusperren.
 /// </summary>
 public class LeagueSyncService(
     KickbaseApiClient kickbaseApiClient,
@@ -29,25 +23,28 @@ public class LeagueSyncService(
     IOptions<KickbaseOptions> options,
     ILogger<LeagueSyncService> logger)
 {
-    public async Task<LeagueSyncResult> SyncAsync(CancellationToken ct)
+    public async Task<LeagueSyncResult> SyncAsync(string userId, CancellationToken ct)
     {
-        var me = await kickbaseApiClient.GetMeAsync(ct);
-        IReadOnlyList<KickbaseLeagueDto> remoteLeagues = await kickbaseApiClient.GetLeaguesAsync(ct);
+        IReadOnlyList<KickbaseLeagueDto> remoteLeagues;
+        using (KickbaseAccountContext.Use(userId))
+        {
+            remoteLeagues = await kickbaseApiClient.GetLeaguesAsync(ct);
+        }
 
         var onlyLeagueId = options.Value.OnlyLeagueId;
-        if (!string.IsNullOrWhiteSpace(onlyLeagueId))
+        if (!string.IsNullOrWhiteSpace(onlyLeagueId) && await dbContext.Users.AnyAsync(u => u.Id == userId && u.IsAdmin, ct))
         {
             remoteLeagues = remoteLeagues.Where(l => l.Id == onlyLeagueId).ToList();
             if (remoteLeagues.Count == 0)
             {
-                logger.LogWarning("Liga-Sync: Kickbase:OnlyLeagueId {LeagueId} gehört nicht (mehr) zum Account - keine aktive Liga.", onlyLeagueId);
+                logger.LogInformation("Liga-Sync: Kickbase:OnlyLeagueId {LeagueId} gehört nicht zum Konto {UserId}.", onlyLeagueId, userId);
             }
         }
 
         var remoteLeagueIds = remoteLeagues.Select(l => l.Id).ToHashSet();
-
+        var memberships = await dbContext.LeagueMembers.Where(m => m.UserId == userId).ToListAsync(ct);
         var created = 0;
-        var updated = 0;
+        var joined = 0;
 
         foreach (var remoteLeague in remoteLeagues)
         {
@@ -59,33 +56,44 @@ public class LeagueSyncService(
                     Id = remoteLeague.Id,
                     Name = remoteLeague.Name,
                     CompetitionId = remoteLeague.CompetitionId,
-                    OwnUserId = me.Id,
-                    IsActive = true,
                 });
                 created++;
-                continue;
-            }
-
-            league.Name = remoteLeague.Name;
-            league.CompetitionId = remoteLeague.CompetitionId;
-            if (!league.IsActive)
-            {
-                league.IsActive = true; // Account ist der Liga wieder beigetreten.
             }
             else
             {
-                updated++;
+                league.Name = remoteLeague.Name;
+                league.CompetitionId = remoteLeague.CompetitionId;
+                league.IsActive = true;
+            }
+
+            var membership = memberships.FirstOrDefault(m => m.LeagueId == remoteLeague.Id);
+            if (membership is null)
+            {
+                dbContext.LeagueMembers.Add(new LeagueMember { LeagueId = remoteLeague.Id, UserId = userId });
+                joined++;
+            }
+            else if (!membership.IsActive)
+            {
+                membership.IsActive = true;
+                joined++;
             }
         }
 
-        var archived = await dbContext.Leagues
-            .Where(l => l.IsActive && !remoteLeagueIds.Contains(l.Id))
-            .ExecuteUpdateAsync(s => s.SetProperty(l => l.IsActive, false), ct);
+        var left = 0;
+        foreach (var membership in memberships.Where(m => m.IsActive && !remoteLeagueIds.Contains(m.LeagueId)))
+        {
+            membership.IsActive = false;
+            left++;
+        }
 
         await dbContext.SaveChangesAsync(ct);
 
-        return new LeagueSyncResult(created, updated, archived);
+        var archived = await dbContext.Leagues
+            .Where(l => l.IsActive && !dbContext.LeagueMembers.Any(m => m.LeagueId == l.Id && m.IsActive))
+            .ExecuteUpdateAsync(s => s.SetProperty(l => l.IsActive, false), ct);
+
+        return new LeagueSyncResult(created, joined, left, archived);
     }
 }
 
-public record LeagueSyncResult(int Created, int Updated, int Archived);
+public record LeagueSyncResult(int Created, int Joined, int Left, int Archived);

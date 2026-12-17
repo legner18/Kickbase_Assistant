@@ -1,6 +1,8 @@
 import { Component, computed, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { IonItem, IonLabel, IonList, IonSelect, IonSelectOption } from '@ionic/angular';
 import { POSITION_LABELS, money, signedMoney, trendClass } from '../core/format';
+import { detailLinks } from '../core/links';
 import { Player } from '../core/models';
 
 type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
@@ -43,7 +45,7 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
 
     <ion-list>
       @for (p of sorted(); track p.id) {
-        <ion-item>
+        <ion-item [routerLink]="links.player(p.id)" [queryParams]="{ name: p.name }" detail="false">
           <span slot="start" class="pill">{{ labels[p.position] ?? '–' }}</span>
           <ion-label>
             <h3>{{ p.name }}</h3>
@@ -111,9 +113,10 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
       font-weight: 500;
     }
   `,
-  imports: [IonList, IonItem, IonLabel, IonSelect, IonSelectOption],
+  imports: [IonList, IonItem, IonLabel, IonSelect, IonSelectOption, RouterLink],
 })
 export class PlayerListComponent {
+  protected readonly links = detailLinks();
   readonly players = input.required<Player[]>();
   /** Kaufpreis-Bilanz nur beim eigenen Kader; bei anderen kennt der Server den Kaufpreis nicht sicher. */
   readonly showProfit = input(false);

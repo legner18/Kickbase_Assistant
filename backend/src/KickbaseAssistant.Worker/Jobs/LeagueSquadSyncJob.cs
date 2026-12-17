@@ -2,6 +2,7 @@ using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -29,13 +30,18 @@ public class LeagueSquadSyncJob(
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
+        // Kader der App-Benutzer pflegen MarketValueSnapshotJob/OwnSquadSyncJob, hier nur die übrigen.
+        var members = await dbContext.SyncMembersAsync(ct);
+        var appUsersByLeague = members.GroupBy(m => m.League.Id).ToDictionary(g => g.Key, g => g.Select(m => m.UserId).ToHashSet());
+        var activeLeagues = members.OnePerLeague();
         var teamNamesByCompetition = new Dictionary<string, Dictionary<string, string>>();
         var managersProcessed = 0;
         var playersBackfilled = 0;
 
-        foreach (var league in activeLeagues)
+        foreach (var member in activeLeagues)
         {
+            var league = member.League;
+            using var account = KickbaseAccountContext.Use(member.UserId);
             IReadOnlyList<(string UserId, string Name)> managers;
             try
             {
@@ -66,9 +72,9 @@ public class LeagueSquadSyncJob(
 
             foreach (var (managerId, managerName) in managers)
             {
-                if (managerId == league.OwnUserId)
+                if (appUsersByLeague[league.Id].Contains(managerId))
                 {
-                    continue; // eigener Kader: siehe MarketValueSnapshotJob, bleibt unangetastet
+                    continue; // Kader eines App-Benutzers: siehe MarketValueSnapshotJob, bleibt unangetastet
                 }
 
                 try

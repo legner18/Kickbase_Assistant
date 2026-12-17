@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   AlertController,
@@ -15,6 +15,7 @@ import {
   ToastController,
 } from '@ionic/angular';
 import { AlertKind, NewsPushScope } from '../core/models';
+import { AdminUserInfo, AuthService } from '../core/auth.service';
 import { PushService } from '../core/push.service';
 import { SettingsService } from '../core/settings.service';
 
@@ -24,7 +25,7 @@ interface AlertOption {
   hint: string;
 }
 
-/** "Mehr": Benachrichtigungen, Ruhezeit und Server. */
+/** "Mehr": Benachrichtigungen, Ruhezeit, Anmeldung, Konten (Admin) und Server. */
 @Component({
   selector: 'app-settings',
   template: `
@@ -133,6 +134,52 @@ interface AlertOption {
         </div>
       }
 
+      <div class="section-title">Anmeldung</div>
+      <ion-list>
+        <ion-item>
+          <ion-label class="ion-text-wrap">
+            {{ auth.user()?.name ?? 'Angemeldet' }}
+            <p>{{ auth.user()?.email ?? auth.savedEmail() }}</p>
+            <p>
+              {{ auth.passwordSaved() ? 'Kickbase-Passwort ist im Keystore gemerkt.' : 'Passwort ist nicht gemerkt, nach Ablauf fragt die App neu.' }}
+            </p>
+          </ion-label>
+        </ion-item>
+      </ion-list>
+      <div class="actions">
+        <ion-button expand="block" fill="clear" color="medium" (click)="logout()">Abmelden</ion-button>
+      </div>
+
+      @if (auth.isAdmin() && users(); as list) {
+        <div class="section-title">Konten</div>
+        <ion-list>
+          @for (user of list; track user.id) {
+            <ion-item>
+              <ion-label class="ion-text-wrap">
+                {{ user.name }}
+                @switch (user.status) {
+                  @case ('Pending') {
+                    <ion-note color="warning"> · wartet</ion-note>
+                  }
+                  @case ('Blocked') {
+                    <ion-note color="danger"> · gesperrt</ion-note>
+                  }
+                }
+                @if (user.isAdmin) {
+                  <ion-note color="success"> · Admin</ion-note>
+                }
+                <p>{{ user.email }} · {{ user.leagueCount }} Liga(en){{ user.passwordRejected ? ' · Passwort abgelehnt' : '' }}</p>
+              </ion-label>
+              @if (user.status !== 'Approved') {
+                <ion-button slot="end" size="small" (click)="approve(user)">Freigeben</ion-button>
+              } @else if (!user.isAdmin) {
+                <ion-button slot="end" size="small" fill="clear" color="danger" (click)="block(user)">Sperren</ion-button>
+              }
+            </ion-item>
+          }
+        </ion-list>
+      }
+
       <div class="section-title">Server</div>
       <ion-list>
         <ion-item>
@@ -168,14 +215,16 @@ interface AlertOption {
     IonSpinner,
   ],
 })
-export class SettingsPage {
+export class SettingsPage implements OnInit {
   protected readonly push = inject(PushService);
   protected readonly settings = inject(SettingsService);
+  protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastController);
   private readonly alerts = inject(AlertController);
 
   protected readonly busy = signal(false);
+  protected readonly users = signal<AdminUserInfo[] | null>(null);
   protected readonly enabled = computed(() => new Set(this.push.settings()?.alerts ?? []));
   protected readonly hours = Array.from({ length: 24 }, (_, h) => h);
 
@@ -187,6 +236,54 @@ export class SettingsPage {
     { kind: 'LiveLead', label: 'Führungswechsel', hint: 'Wenn sich die Spitze am Spieltag ändert' },
     { kind: 'DailySummary', label: 'Tageszusammenfassung', hint: 'Marktwerte und Kader am Morgen' },
   ];
+
+  async ngOnInit(): Promise<void> {
+    try {
+      await this.auth.refreshUser();
+      await this.loadUsers();
+    } catch {
+      // Offline: Name und Konten bleiben leer, der Rest der Seite funktioniert.
+    }
+  }
+
+  protected async approve(user: AdminUserInfo): Promise<void> {
+    try {
+      await this.auth.approveUser(user.id);
+      await this.loadUsers();
+      await this.toast(`${user.name} ist freigegeben.`);
+    } catch {
+      await this.toast('Freigeben hat nicht geklappt.');
+    }
+  }
+
+  protected async block(user: AdminUserInfo): Promise<void> {
+    const alert = await this.alerts.create({
+      header: `${user.name} sperren?`,
+      message: 'Das Konto wird überall abgemeldet und nicht mehr geladen.',
+      buttons: [
+        { text: 'Abbrechen', role: 'cancel' },
+        {
+          text: 'Sperren',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              await this.auth.blockUser(user.id);
+              await this.loadUsers();
+            } catch {
+              await this.toast('Sperren hat nicht geklappt.');
+            }
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async loadUsers(): Promise<void> {
+    if (this.auth.isAdmin()) {
+      this.users.set(await this.auth.getUsers());
+    }
+  }
 
   protected hourLabel(hour: number): string {
     return `${String(hour).padStart(2, '0')}:00`;
@@ -241,7 +338,7 @@ export class SettingsPage {
   protected async disconnect(): Promise<void> {
     const alert = await this.alerts.create({
       header: 'Server ändern?',
-      message: 'Die App vergisst die Adresse und meldet Push ab.',
+      message: 'Die App meldet sich ab, schaltet Push aus und vergisst die Adresse.',
       buttons: [
         { text: 'Abbrechen', role: 'cancel' },
         {
@@ -249,7 +346,28 @@ export class SettingsPage {
           role: 'destructive',
           handler: async () => {
             await this.push.disable();
+            await this.auth.logout();
             await this.settings.setServerUrl(null);
+            await this.router.navigateByUrl('/verbinden', { replaceUrl: true });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  protected async logout(): Promise<void> {
+    const alert = await this.alerts.create({
+      header: 'Abmelden?',
+      message: 'Push wird ausgeschaltet und das gemerkte Kickbase-Passwort gelöscht.',
+      buttons: [
+        { text: 'Abbrechen', role: 'cancel' },
+        {
+          text: 'Abmelden',
+          role: 'destructive',
+          handler: async () => {
+            await this.push.disable().catch(() => undefined);
+            await this.auth.logout();
             await this.router.navigateByUrl('/verbinden', { replaceUrl: true });
           },
         },

@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { IonApp, IonRouterOutlet } from '@ionic/angular';
+import { AuthService } from './core/auth.service';
 import { PushService } from './core/push.service';
 import { SettingsService } from './core/settings.service';
 
@@ -16,12 +17,16 @@ import { SettingsService } from './core/settings.service';
 })
 export class AppComponent {
   private readonly settings = inject(SettingsService);
+  private readonly auth = inject(AuthService);
   private readonly push = inject(PushService);
 
   constructor() {
     if (Capacitor.isNativePlatform()) {
       void StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
     }
-    void this.settings.load().then(() => (this.settings.serverUrl() ? this.push.init() : undefined));
+    // Push meldet sich beim Server an, das geht erst mit Anmeldung.
+    void Promise.all([this.settings.load(), this.auth.load()]).then(() =>
+      this.settings.serverUrl() && this.auth.token() ? this.push.init() : undefined,
+    );
   }
 }

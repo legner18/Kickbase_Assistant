@@ -42,24 +42,23 @@ public class SellAlertJob(
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
-        var ownPlayerIds = dbContext.OwnSquadPlayerIds();
+        var ownersByPlayer = await dbContext.SquadOwnersByPlayerAsync(ct);
+        var ownPlayerIds = ownersByPlayer.Keys.ToList();
         var squadPlayers = await dbContext.Players.Where(p => ownPlayerIds.Contains(p.Id)).ToListAsync(ct);
-        var newAlerts = new List<(Player Player, string Reason)>();
+        var newAlerts = new List<(string UserId, Player Player, string Reason)>();
 
         foreach (var player in squadPlayers)
         {
             var reason = await CheckMomentumAsync(player, ct);
-            if (reason is not null
-                && await SellAlertHelper.TryCreateAsync(dbContext, player.Id, SellAlertSignal.MarketValueDrop, reason, ct))
+            if (reason is not null)
             {
-                newAlerts.Add((player, reason));
+                await CreateForOwnersAsync(ownersByPlayer, player, SellAlertSignal.MarketValueDrop, reason, newAlerts, ct);
             }
 
             var trendReason = await CheckTrendFlatteningAsync(player, ct);
-            if (trendReason is not null
-                && await SellAlertHelper.TryCreateAsync(dbContext, player.Id, SellAlertSignal.TrendFlattening, trendReason, ct))
+            if (trendReason is not null)
             {
-                newAlerts.Add((player, trendReason));
+                await CreateForOwnersAsync(ownersByPlayer, player, SellAlertSignal.TrendFlattening, trendReason, newAlerts, ct);
             }
         }
 
@@ -101,18 +100,15 @@ public class SellAlertJob(
                 }
 
                 var reason = $"News: \"{item.Title}\"";
-                if (await SellAlertHelper.TryCreateAsync(dbContext, player.Id, SellAlertSignal.InjuryNews, reason, ct))
-                {
-                    newAlerts.Add((player, reason));
-                }
+                await CreateForOwnersAsync(ownersByPlayer, player, SellAlertSignal.InjuryNews, reason, newAlerts, ct);
             }
         }
 
         await dbContext.SaveChangesAsync(ct);
 
-        if (newAlerts.Count > 0)
+        foreach (var userAlerts in newAlerts.GroupBy(alert => alert.UserId))
         {
-            await PushAlertsAsync(newAlerts, ct);
+            await PushAlertsAsync(userAlerts.Key, userAlerts.Select(alert => (alert.Player, alert.Reason)).ToList(), ct);
         }
 
         logger.LogInformation(
@@ -186,7 +182,20 @@ public class SellAlertJob(
         };
     }
 
-    private async Task PushAlertsAsync(List<(Player Player, string Reason)> alerts, CancellationToken ct)
+    private async Task CreateForOwnersAsync(
+        Dictionary<string, HashSet<string>> ownersByPlayer, Player player, SellAlertSignal signal, string reason,
+        List<(string UserId, Player Player, string Reason)> newAlerts, CancellationToken ct)
+    {
+        foreach (var userId in ownersByPlayer[player.Id])
+        {
+            if (await SellAlertHelper.TryCreateAsync(dbContext, userId, player.Id, signal, reason, ct))
+            {
+                newAlerts.Add((userId, player, reason));
+            }
+        }
+    }
+
+    private async Task PushAlertsAsync(string userId, List<(Player Player, string Reason)> alerts, CancellationToken ct)
     {
         var body = new StringBuilder();
         foreach (var (player, reason) in alerts)
@@ -195,6 +204,7 @@ public class SellAlertJob(
         }
 
         await alertPushService.SendAsync(
+            userId: userId,
             kind: AlertKind.SellAlert,
             title: "Verkaufs-Alarm 💰",
             message: body.ToString().TrimEnd(),

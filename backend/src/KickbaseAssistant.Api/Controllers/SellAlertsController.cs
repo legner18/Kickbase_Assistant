@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Leagues;
 using Microsoft.AspNetCore.Mvc;
@@ -17,8 +18,9 @@ public class SellAlertsController(AppDbContext dbContext) : ControllerBase
     [HttpGet]
     public async Task<ActionResult> GetAll([FromQuery] bool includeAcknowledged, [FromQuery] string? leagueId, CancellationToken ct)
     {
-        var ownPlayerIds = dbContext.OwnSquadPlayerIds(leagueId);
-        var query = dbContext.SellAlerts.Include(a => a.Player).Where(a => ownPlayerIds.Contains(a.PlayerId));
+        var userId = User.UserId();
+        var ownPlayerIds = dbContext.OwnSquadPlayerIds(userId, leagueId);
+        var query = dbContext.SellAlerts.Include(a => a.Player).Where(a => a.UserId == userId && ownPlayerIds.Contains(a.PlayerId));
         if (!includeAcknowledged)
         {
             query = query.Where(a => !a.Acknowledged);
@@ -44,7 +46,8 @@ public class SellAlertsController(AppDbContext dbContext) : ControllerBase
     [HttpPost("{id:long}/acknowledge")]
     public async Task<ActionResult> Acknowledge(long id, CancellationToken ct)
     {
-        var alert = await dbContext.SellAlerts.FindAsync([id], ct);
+        var userId = User.UserId();
+        var alert = await dbContext.SellAlerts.FirstOrDefaultAsync(a => a.Id == id && a.UserId == userId, ct);
         if (alert is null)
         {
             return NotFound();

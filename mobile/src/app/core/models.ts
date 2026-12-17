@@ -162,3 +162,109 @@ export interface PushSubscriptionRequest {
   alerts?: AlertKind[];
   quietHours?: QuietHours;
 }
+
+// --- Phase 3: Detailseiten -------------------------------------------------
+
+export interface MatchOddsInfo {
+  homeWinProbability: number;
+  drawProbability: number;
+  awayWinProbability: number;
+}
+
+export interface PlayerNextMatch {
+  matchdayNumber: number;
+  kickoffAt: string;
+  isHome: boolean;
+  opponentTeamName: string | null;
+  odds: MatchOddsInfo | null;
+}
+
+export interface UpcomingFixture {
+  matchdayNumber: number;
+  opponentTeamId: string;
+  opponentTeamName: string | null;
+  isHome: boolean;
+  /** 1 (leicht) bis 5 (schwer). */
+  difficultyTier: number;
+}
+
+/** GET api/players/{id}: alles, was nicht von der Liga abhängt. */
+export interface PlayerDetail {
+  id: string;
+  name: string;
+  teamId: string;
+  teamName: string | null;
+  position: number;
+  marketValue: number;
+  totalPoints: number;
+  averagePoints: number;
+  statusCode: number;
+  medianPoints: number | null;
+  startingXiQuota: number | null;
+  lineupHistory: { status: string; scrapedAt: string; source: string }[];
+  upcomingFixtures: UpcomingFixture[];
+  nextMatch: PlayerNextMatch | null;
+  predictedChangePercent: number;
+  predictedNextValue: number;
+}
+
+export interface MatchdayPoints {
+  matchdayNumber: number;
+  points: number;
+  minutesPlayed: number;
+  startedInLineup: boolean;
+}
+
+export interface PlayerTransfer {
+  managerId: string;
+  managerName: string;
+  type: 'Buy' | 'Sell';
+  price: number;
+  otherManagerName: string | null;
+  occurredAt: string;
+}
+
+export interface MarketValueDay {
+  date: string;
+  marketValue: number;
+}
+
+/** GET api/leagues/{leagueId}/players/{id}/details: alles zu dem Spieler in dieser Liga. */
+export interface PlayerLeagueDetails {
+  owner: { managerId: string; managerName: string; isMe: boolean } | null;
+  purchase: { price: number; boughtAt: string; profit: number } | null;
+  listing: { price: number; expiresAt: string; offerCount: number } | null;
+  marketValueHistory: MarketValueDay[];
+  performance: MatchdayPoints[];
+  transfers: PlayerTransfer[];
+  news: { id: number; title: string; url: string; category: string | null; firstSeenAt: string }[];
+}
+
+export interface ManagerTransfer {
+  playerId: string;
+  playerName: string;
+  type: 'Buy' | 'Sell';
+  price: number;
+  otherManagerName: string | null;
+  overpayPercent: number | null;
+  occurredAt: string;
+}
+
+/** GET api/leagues/{leagueId}/managers/{managerId}/details */
+export interface ManagerDetails {
+  managerId: string;
+  managerName: string;
+  isMe: boolean;
+  seasonPoints: number | null;
+  seasonRank: number | null;
+  teamValue: number;
+  squadSize: number;
+  /** Beim eigenen Konto exakt, sonst geschätzt. */
+  balance: { amount: number; isExact: boolean; updatedAt: string } | null;
+  transferCount: number;
+  transferBalance: number;
+  averageOverpayPercent: number | null;
+  teamValueHistory: { date: string; teamValue: number; playerCount: number; missingPlayers: number }[];
+  matchdays: { matchdayNumber: number; points: number; rank: number }[];
+  transfers: ManagerTransfer[];
+}

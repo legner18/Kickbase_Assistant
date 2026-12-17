@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -14,9 +15,10 @@ public class MarkingsController(AppDbContext dbContext) : ControllerBase
     [HttpGet]
     public async Task<ActionResult> GetAll(string leagueId, CancellationToken ct)
     {
+        var userId = User.UserId();
         var now = DateTimeOffset.UtcNow;
         var markings = await dbContext.PlayerMarkings
-            .Where(m => m.LeagueId == leagueId && (m.ExpiresAt == null || m.ExpiresAt > now))
+            .Where(m => m.LeagueId == leagueId && m.UserId == userId && (m.ExpiresAt == null || m.ExpiresAt > now))
             .Select(m => new
             {
                 playerId = m.PlayerId,
@@ -33,15 +35,16 @@ public class MarkingsController(AppDbContext dbContext) : ControllerBase
     [HttpPut("{playerId}")]
     public async Task<ActionResult> Set(string leagueId, string playerId, [FromBody] SetMarkingRequest request, CancellationToken ct)
     {
+        var userId = User.UserId();
         if (request.Labels.Length > 3)
         {
             return BadRequest("Maximal 3 Labels pro Spieler.");
         }
 
-        var marking = await dbContext.PlayerMarkings.FirstOrDefaultAsync(m => m.LeagueId == leagueId && m.PlayerId == playerId, ct);
+        var marking = await dbContext.PlayerMarkings.FirstOrDefaultAsync(m => m.LeagueId == leagueId && m.UserId == userId && m.PlayerId == playerId, ct);
         if (marking is null)
         {
-            marking = new PlayerMarking { LeagueId = leagueId, PlayerId = playerId, CreatedAt = DateTimeOffset.UtcNow };
+            marking = new PlayerMarking { UserId = userId, LeagueId = leagueId, PlayerId = playerId, CreatedAt = DateTimeOffset.UtcNow };
             dbContext.PlayerMarkings.Add(marking);
         }
 
@@ -57,7 +60,8 @@ public class MarkingsController(AppDbContext dbContext) : ControllerBase
     [HttpDelete("{playerId}")]
     public async Task<ActionResult> Delete(string leagueId, string playerId, CancellationToken ct)
     {
-        var marking = await dbContext.PlayerMarkings.FirstOrDefaultAsync(m => m.LeagueId == leagueId && m.PlayerId == playerId, ct);
+        var userId = User.UserId();
+        var marking = await dbContext.PlayerMarkings.FirstOrDefaultAsync(m => m.LeagueId == leagueId && m.UserId == userId && m.PlayerId == playerId, ct);
         if (marking is not null)
         {
             dbContext.PlayerMarkings.Remove(marking);

@@ -1,5 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { AppInstallService } from '../../core/app-install.service';
+import { AdminUserInfo, AuthService, AuthSessionInfo } from '../../core/auth.service';
 import { ALL_ALERT_KINDS, NewsPushScope } from '../../core/models';
 import { PushNotificationService } from '../../core/push-notification.service';
 
@@ -11,16 +13,73 @@ const NEWS_SCOPES: { value: NewsPushScope; label: string; description: string }[
 
 @Component({
   selector: 'app-app-settings',
+  imports: [DatePipe],
   templateUrl: './app-settings.component.html',
   styleUrl: './app-settings.component.css',
 })
-export class AppSettingsComponent {
+export class AppSettingsComponent implements OnInit {
   readonly appInstall = inject(AppInstallService);
   readonly push = inject(PushNotificationService);
+  readonly auth = inject(AuthService);
 
   readonly newsScopes = NEWS_SCOPES;
   readonly busy = signal(false);
   readonly message = signal<string | null>(null);
+  readonly sessions = signal<AuthSessionInfo[] | null>(null);
+  readonly users = signal<AdminUserInfo[] | null>(null);
+
+  ngOnInit(): void {
+    void this.loadSessions();
+    void this.loadUsers();
+  }
+
+  onApproveClick(id: string): void {
+    this.run(async () => {
+      await this.auth.approveUser(id);
+      await this.loadUsers();
+      return 'Freigegeben. Die Ligen werden jetzt geladen.';
+    });
+  }
+
+  onBlockClick(id: string, name: string): void {
+    if (!confirm(`${name} sperren? Das Konto wird überall abgemeldet und nicht mehr geladen.`)) {
+      return;
+    }
+    this.run(async () => {
+      await this.auth.blockUser(id);
+      await this.loadUsers();
+    });
+  }
+
+  private async loadUsers(): Promise<void> {
+    if (!this.auth.isAdmin()) {
+      return;
+    }
+    try {
+      this.users.set(await this.auth.getUsers());
+    } catch (error) {
+      console.error('Konten konnten nicht geladen werden.', error);
+    }
+  }
+
+  onLogoutClick(): void {
+    this.run(() => this.auth.logout());
+  }
+
+  onRevokeClick(id: number): void {
+    this.run(async () => {
+      await this.auth.revokeSession(id);
+      await this.loadSessions();
+    });
+  }
+
+  private async loadSessions(): Promise<void> {
+    try {
+      this.sessions.set(await this.auth.getSessions());
+    } catch (error) {
+      console.error('Angemeldete Geräte konnten nicht geladen werden.', error);
+    }
+  }
 
   onEnableClick(): void {
     this.run(() => this.push.enable());

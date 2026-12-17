@@ -25,6 +25,7 @@ public class FcmPushServiceTests
     {
         var device = new PushDevice
         {
+            UserId = "u1",
             Channel = PushChannel.Fcm,
             Endpoint = "token-1",
             P256dh = string.Empty,
@@ -47,6 +48,7 @@ public class FcmPushServiceTests
     {
         var device = new PushDevice
         {
+            UserId = "u1",
             Endpoint = "x",
             P256dh = string.Empty,
             Auth = string.Empty,

@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> GetCurrentMatchday(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
@@ -46,7 +48,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
         var matchIds = matches.Select(match => match.Id).ToList();
 
         var ownPlayerIds = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == league.OwnUserId)
+            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == userId)
             .Select(membership => membership.PlayerId)
             .ToListAsync(ct);
         var ownPlayersByTeam = await dbContext.LiveMatchPlayers
@@ -92,6 +94,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> GetTeamPoints(string leagueId, string matchId, string teamId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         var match = await dbContext.LiveMatches.FindAsync([matchId], ct);
         if (league is null || match is null || (teamId != match.HomeTeamId && teamId != match.AwayTeamId))
         {
@@ -110,7 +113,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
             .ToListAsync(ct);
         var ownerByPlayer = owners
             .GroupBy(owner => owner.PlayerId)
-            .ToDictionary(group => group.Key, group => group.OrderByDescending(owner => owner.ManagerId == league.OwnUserId).First());
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(owner => owner.ManagerId == userId).First());
         var positionByPlayer = await dbContext.Players
             .Where(player => playerIds.Contains(player.Id))
             .ToDictionaryAsync(player => player.Id, player => player.Position, ct);
@@ -137,7 +140,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
                         points = player.Points,
                         eventKeys = player.EventKeys,
                         ownerManagerName = owner?.ManagerName,
-                        isMine = owner?.ManagerId == league.OwnUserId,
+                        isMine = owner?.ManagerId == userId,
                         hasDetail = hasPosition,
                         hasTimeline = player.TimelineFetchedAt != null,
                     };

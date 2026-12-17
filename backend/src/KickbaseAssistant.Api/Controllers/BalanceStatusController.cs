@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,8 +12,9 @@ public class BalanceStatusController(AppDbContext dbContext) : ControllerBase
     [HttpGet]
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
+        var userId = User.UserId();
         var status = await dbContext.LeagueBalanceStatuses
-            .Where(s => s.LeagueId == leagueId)
+            .Where(s => s.LeagueId == leagueId && s.UserId == userId)
             .Select(s => new
             {
                 balance = s.Balance,

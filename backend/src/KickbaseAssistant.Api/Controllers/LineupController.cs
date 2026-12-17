@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Players;
@@ -25,13 +26,14 @@ public class LineupController(AppDbContext dbContext, PlayerMetricsService playe
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
         }
 
         var squadPlayers = await dbContext.SquadMemberships
-            .Where(m => m.LeagueId == leagueId && m.ManagerId == league.OwnUserId)
+            .Where(m => m.LeagueId == leagueId && m.ManagerId == userId)
             .Select(m => m.Player!)
             .Select(p => new
             {

@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using KickbaseAssistant.Domain.Notifications;
@@ -61,17 +62,24 @@ public partial class PushController(
         }
 
         var now = DateTimeOffset.UtcNow;
+        var userId = User.UserId();
         var device = await dbContext.PushDevices.FirstOrDefaultAsync(entity => entity.Endpoint == request.Endpoint, ct);
         if (device is null)
         {
             device = new PushDevice
             {
+                UserId = userId,
                 Endpoint = request.Endpoint,
                 P256dh = string.Empty,
                 Auth = string.Empty,
                 CreatedAt = now,
             };
             dbContext.PushDevices.Add(device);
+        }
+        else
+        {
+            // Gleiches Gerät, anderer Benutzer angemeldet: die Pushes gehören ab jetzt ihm.
+            device.UserId = userId;
         }
 
         device.Channel = channel;
@@ -102,15 +110,17 @@ public partial class PushController(
     [HttpPost("unsubscribe")]
     public async Task<ActionResult> Delete([FromBody] PushEndpointRequest request, CancellationToken ct)
     {
-        await dbContext.PushDevices.Where(device => device.Endpoint == request.Endpoint).ExecuteDeleteAsync(ct);
+        var userId = User.UserId();
+        await dbContext.PushDevices.Where(device => device.Endpoint == request.Endpoint && device.UserId == userId).ExecuteDeleteAsync(ct);
         return NoContent();
     }
 
     [HttpPost("test")]
     public async Task<ActionResult> SendTest([FromBody] PushEndpointRequest request, CancellationToken ct)
     {
+        var userId = User.UserId();
         var devices = await dbContext.PushDevices.AsNoTracking()
-            .Where(device => device.Endpoint == request.Endpoint)
+            .Where(device => device.Endpoint == request.Endpoint && device.UserId == userId)
             .ToListAsync(ct);
         var notification = new AppNotification("✅ Push funktioniert", "So kommen ab jetzt News und Alarme an.", Url: "news");
         var delivered = await pushDispatcher.SendAsync(devices, notification, ct, respectQuietHours: false);

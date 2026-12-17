@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
@@ -18,12 +19,13 @@ public class SimulatorController(AppDbContext dbContext, PlayerMetricsService pl
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
         }
 
-        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(status => status.LeagueId == leagueId, ct);
+        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(status => status.LeagueId == leagueId && status.UserId == userId, ct);
         if (balanceStatus is null)
         {
             return NotFound();
@@ -35,13 +37,13 @@ public class SimulatorController(AppDbContext dbContext, PlayerMetricsService pl
             - TimeZoneInfo.ConvertTime(now, GermanyTimeZone).Date).Days);
 
         var squadPlayers = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == league.OwnUserId)
+            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == userId)
             .Select(membership => membership.Player!)
             .ToListAsync(ct);
         var squadPlayerIds = squadPlayers.Select(player => player.Id).ToHashSet();
 
         var purchasePrices = await dbContext.LeagueTransfers
-            .Where(transfer => transfer.LeagueId == leagueId && transfer.ManagerId == league.OwnUserId && transfer.Type == TransferType.Buy)
+            .Where(transfer => transfer.LeagueId == leagueId && transfer.ManagerId == userId && transfer.Type == TransferType.Buy)
             .GroupBy(transfer => transfer.PlayerId)
             .Select(playerBuys => new
             {
@@ -55,7 +57,7 @@ public class SimulatorController(AppDbContext dbContext, PlayerMetricsService pl
             .ToDictionary(forecast => forecast.PlayerId);
 
         var ownOffers = await dbContext.OwnMarketOffers
-            .Where(offer => offer.LeagueId == leagueId)
+            .Where(offer => offer.LeagueId == leagueId && offer.UserId == userId)
             .ToDictionaryAsync(offer => offer.PlayerId, ct);
 
         var scannedListings = await dbContext.MarketScanResults

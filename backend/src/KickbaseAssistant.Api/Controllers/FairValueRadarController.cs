@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,7 @@ public class FairValueRadarController(AppDbContext dbContext, PlayerMetricsServi
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
@@ -48,7 +50,7 @@ public class FairValueRadarController(AppDbContext dbContext, PlayerMetricsServi
                 .Select(result => result.PlayerId)
                 .ToListAsync(ct))
             .Concat(await dbContext.OwnMarketOffers
-                .Where(offer => offer.LeagueId == leagueId)
+                .Where(offer => offer.LeagueId == leagueId && offer.UserId == userId)
                 .Select(offer => offer.PlayerId)
                 .ToListAsync(ct))
             .ToHashSet();
@@ -73,7 +75,7 @@ public class FairValueRadarController(AppDbContext dbContext, PlayerMetricsServi
                     fairValue,
                     fairValueDeltaPercent = player.MarketValue > 0 ? (fairValue - player.MarketValue) / player.MarketValue * 100 : 0,
                     ownerManagerName = owner?.ManagerName,
-                    isOwn = owner?.ManagerId == league.OwnUserId,
+                    isOwn = owner?.ManagerId == userId,
                     isOnMarket = marketPlayerIds.Contains(player.Id),
                 };
             }),
