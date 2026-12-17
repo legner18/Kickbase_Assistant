@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { AppInstallService } from '../../core/app-install.service';
-import { NewsPushScope } from '../../core/models';
+import { ALL_ALERT_KINDS, NewsPushScope } from '../../core/models';
 import { PushNotificationService } from '../../core/push-notification.service';
 
 const NEWS_SCOPES: { value: NewsPushScope; label: string; description: string }[] = [
@@ -35,8 +35,8 @@ export class AppSettingsComponent {
   }
 
   onAlertsChange(event: Event): void {
-    const alertsEnabled = (event.target as HTMLInputElement).checked;
-    this.run(() => this.push.update({ alertsEnabled }));
+    const enabled = (event.target as HTMLInputElement).checked;
+    this.run(() => this.push.update({ alerts: enabled ? ALL_ALERT_KINDS : [] }));
   }
 
   onTestClick(): void {

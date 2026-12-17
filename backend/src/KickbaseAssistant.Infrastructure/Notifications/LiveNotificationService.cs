@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Realtime;
@@ -88,6 +89,7 @@ public class LiveNotificationService(
             if (leaderId == league.OwnUserId)
             {
                 await alertPushService.SendAsync(
+                    kind: AlertKind.LiveLead,
                     title: $"Du führst Spieltag {matchdayNumber} an",
                     message: $"{league.Name}: {leader.Points} Punkte, {leader.Points - runnerUp.Points} vor {runnerUp.ManagerName}.",
                     tags: "trophy",
@@ -98,6 +100,7 @@ public class LiveNotificationService(
             {
                 var ownPoints = standings.FirstOrDefault(score => score.ManagerId == league.OwnUserId)?.Points;
                 await alertPushService.SendAsync(
+                    kind: AlertKind.LiveLead,
                     title: $"{leader.ManagerName} hat dich überholt",
                     message: $"{league.Name}, Spieltag {matchdayNumber}: {leader.ManagerName} {leader.Points} Punkte, du {ownPoints} Punkte.",
                     tags: "chart_with_downwards_trend",
@@ -144,6 +147,7 @@ public class LiveNotificationService(
         var lineupNote = inLineup ? string.Empty : " - nicht aufgestellt, zählt nicht";
 
         return alertPushService.SendAsync(
+            kind: AlertKind.LiveEvent,
             title: $"{string.Join(" + ", labels)}: {change.PlayerName}",
             message: $"{scoreLine}. Jetzt {change.Points} Punkte{lineupNote}.",
             tags: NotifiedEvents[eventKeys.Min()].Tag,

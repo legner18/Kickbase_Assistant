@@ -14,17 +14,28 @@ namespace KickbaseAssistant.Infrastructure.Notifications;
 /// Ende-zu-Ende verschlüsselt, Google/Mozilla/Apple leiten ihn nur weiter.
 /// </summary>
 public class WebPushService(
-    HttpClient httpClient, IOptions<WebPushOptions> options, AppDbContext dbContext, ILogger<WebPushService> logger)
+    HttpClient httpClient,
+    IOptions<WebPushOptions> options,
+    AppDbContext dbContext,
+    TimeProvider timeProvider,
+    ILogger<WebPushService> logger)
 {
     private static readonly TimeSpan TimeToLive = TimeSpan.FromHours(12);
 
     public bool IsConfigured => options.Value.IsConfigured;
 
+    /// <param name="respectQuietHours">false nur für den Test-Push, der soll immer hörbar ankommen.</param>
     /// <returns>Anzahl der Geräte, deren Push-Dienst die Nachricht angenommen hat.</returns>
     public async Task<int> SendAsync(
-        IReadOnlyCollection<PushDevice> devices, AppNotification notification, CancellationToken ct = default)
+        IReadOnlyCollection<PushDevice> devices,
+        AppNotification notification,
+        CancellationToken ct = default,
+        bool respectQuietHours = true)
     {
-        if (!IsConfigured || devices.Count == 0)
+        var targets = devices
+            .Where(device => device.Channel == PushChannel.WebPush && options.Value.IsAllowedEndpoint(device.Endpoint))
+            .ToList();
+        if (!IsConfigured || targets.Count == 0)
         {
             return 0;
         }
@@ -34,18 +45,19 @@ public class WebPushService(
             Subject = options.Value.Subject,
         };
         var client = new PushServiceClient(httpClient) { DefaultAuthentication = authentication };
-        var content = notification.ToServiceWorkerJson();
+        var now = timeProvider.GetUtcNow();
         var delivered = 0;
 
-        foreach (var device in devices.Where(device => options.Value.IsAllowedEndpoint(device.Endpoint)))
+        foreach (var device in targets)
         {
             var subscription = new PushSubscription { Endpoint = device.Endpoint };
             subscription.SetKey(PushEncryptionKeyName.P256DH, device.P256dh);
             subscription.SetKey(PushEncryptionKeyName.Auth, device.Auth);
-            var message = new PushMessage(content)
+            var forDevice = notification.ForDevice(device, now, respectQuietHours);
+            var message = new PushMessage(forDevice.ToServiceWorkerJson())
             {
                 TimeToLive = (int)TimeToLive.TotalSeconds,
-                Urgency = notification.IsUrgent ? PushMessageUrgency.High : PushMessageUrgency.Normal,
+                Urgency = forDevice.IsUrgent ? PushMessageUrgency.High : PushMessageUrgency.Normal,
             };
 
             try

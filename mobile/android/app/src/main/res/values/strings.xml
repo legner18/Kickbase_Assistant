@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Kickbase Assistant</string>
+    <string name="title_activity_main">Kickbase Assistant</string>
+    <string name="package_name">de.lukasegner.kickbaseassistant</string>
+    <string name="custom_url_scheme">de.lukasegner.kickbaseassistant</string>
+</resources>

@@ -46,7 +46,7 @@
       </fieldset>
 
       <label class="option">
-        <input type="checkbox" [checked]="settings.alertsEnabled" [disabled]="busy()" (change)="onAlertsChange($event)" />
+        <input type="checkbox" [checked]="settings.alerts.length > 0" [disabled]="busy()" (change)="onAlertsChange($event)" />
         <span>
           <strong>Kickbase-Alarme</strong>
           <span class="option-description">Startelf-Änderungen, Verkaufs-Alarm, Kontostand, Live-Ereignisse und Tages-Update</span>

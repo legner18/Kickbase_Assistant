@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.RegularExpressions;
 using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Notifications;
@@ -8,19 +9,32 @@ using Microsoft.Extensions.Options;
 
 namespace KickbaseAssistant.Api.Controllers;
 
+/// <param name="Channel">Fehlt er, ist es Web-Push (so schickt es die Web-App).</param>
+/// <param name="Endpoint">Web-Push: Adresse des Push-Dienstes. FCM: Registrierungs-Token der Android-App.</param>
+/// <param name="P256dh">Nur Web-Push.</param>
+/// <param name="Auth">Nur Web-Push.</param>
+/// <param name="Alerts">Die Alarm-Arten, die an sein sollen; alle anderen werden abgeschaltet.</param>
 public record PushSubscriptionRequest(
     [Required, MaxLength(1000)] string Endpoint,
-    [Required, MaxLength(200)] string P256dh,
-    [Required, MaxLength(100)] string Auth,
+    [MaxLength(200)] string? P256dh,
+    [MaxLength(100)] string? Auth,
+    PushChannel? Channel,
     NewsPushScope? NewsScope,
-    bool? AlertsEnabled);
+    IReadOnlyList<AlertKind>? Alerts,
+    QuietHoursSettings? QuietHours);
+
+/// <param name="From">Beginn, volle Stunde deutscher Zeit.</param>
+/// <param name="To">Ende, volle Stunde deutscher Zeit (exklusiv); darf vor From liegen, dann geht es über Mitternacht.</param>
+public record QuietHoursSettings(bool Enabled, [Range(0, 23)] int From, [Range(0, 23)] int To);
+
+public record PushSettingsResponse(NewsPushScope NewsScope, IReadOnlyList<AlertKind> Alerts, QuietHoursSettings QuietHours);
 
 public record PushEndpointRequest([Required, MaxLength(1000)] string Endpoint);
 
 [ApiController]
 [Route("api/push")]
-public class PushController(
-    AppDbContext dbContext, WebPushService webPushService, IOptions<WebPushOptions> options) : ControllerBase
+public partial class PushController(
+    AppDbContext dbContext, PushDispatcher pushDispatcher, IOptions<WebPushOptions> options) : ControllerBase
 {
     [HttpGet("public-key")]
     public ActionResult GetPublicKey() => Ok(new { publicKey = options.Value.IsConfigured ? options.Value.PublicKey : null });
@@ -30,11 +44,20 @@ public class PushController(
     /// dadurch kann die App das bei jedem Start aufrufen und bekommt den aktuellen Stand zurück.
     /// </summary>
     [HttpPut("subscription")]
-    public async Task<ActionResult> Save([FromBody] PushSubscriptionRequest request, CancellationToken ct)
+    public async Task<ActionResult<PushSettingsResponse>> Save([FromBody] PushSubscriptionRequest request, CancellationToken ct)
     {
-        if (!options.Value.IsAllowedEndpoint(request.Endpoint))
+        var channel = request.Channel ?? PushChannel.WebPush;
+        if (channel == PushChannel.WebPush
+            && (!options.Value.IsAllowedEndpoint(request.Endpoint)
+                || string.IsNullOrEmpty(request.P256dh)
+                || string.IsNullOrEmpty(request.Auth)))
         {
-            return BadRequest("Unbekannter Push-Dienst.");
+            return BadRequest("Unbekannter Push-Dienst oder unvollständiges Abo.");
+        }
+
+        if (channel == PushChannel.Fcm && !FcmTokenPattern().IsMatch(request.Endpoint))
+        {
+            return BadRequest("Ungültiger FCM-Token.");
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -44,21 +67,36 @@ public class PushController(
             device = new PushDevice
             {
                 Endpoint = request.Endpoint,
-                P256dh = request.P256dh,
-                Auth = request.Auth,
+                P256dh = string.Empty,
+                Auth = string.Empty,
                 CreatedAt = now,
             };
             dbContext.PushDevices.Add(device);
         }
 
-        device.P256dh = request.P256dh;
-        device.Auth = request.Auth;
+        device.Channel = channel;
+        device.P256dh = channel == PushChannel.WebPush ? request.P256dh! : string.Empty;
+        device.Auth = channel == PushChannel.WebPush ? request.Auth! : string.Empty;
         device.NewsScope = request.NewsScope ?? device.NewsScope;
-        device.AlertsEnabled = request.AlertsEnabled ?? device.AlertsEnabled;
+        if (request.Alerts is not null)
+        {
+            device.SetEnabledAlerts(request.Alerts);
+        }
+
+        if (request.QuietHours is { } quietHours)
+        {
+            device.QuietHoursEnabled = quietHours.Enabled;
+            device.QuietFromHour = quietHours.From;
+            device.QuietToHour = quietHours.To;
+        }
+
         device.LastSeenAt = now;
         await dbContext.SaveChangesAsync(ct);
 
-        return Ok(new { newsScope = device.NewsScope, alertsEnabled = device.AlertsEnabled });
+        return Ok(new PushSettingsResponse(
+            device.NewsScope,
+            device.GetEnabledAlerts(),
+            new QuietHoursSettings(device.QuietHoursEnabled, device.QuietFromHour, device.QuietToHour)));
     }
 
     [HttpPost("unsubscribe")]
@@ -75,8 +113,12 @@ public class PushController(
             .Where(device => device.Endpoint == request.Endpoint)
             .ToListAsync(ct);
         var notification = new AppNotification("✅ Push funktioniert", "So kommen ab jetzt News und Alarme an.", Url: "news");
-        var delivered = await webPushService.SendAsync(devices, notification, ct);
+        var delivered = await pushDispatcher.SendAsync(devices, notification, ct, respectQuietHours: false);
 
         return Ok(new { delivered = delivered > 0 });
     }
+
+    // FCM-Tokens bestehen aus Buchstaben, Ziffern, '-', '_' und ':'.
+    [GeneratedRegex("^[A-Za-z0-9_:-]{20,1000}$")]
+    private static partial Regex FcmTokenPattern();
 }

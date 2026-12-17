@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace KickbaseAssistant.Infrastructure.Notifications;
 
-public class NewsPushService(WebPushService webPushService, AppDbContext dbContext)
+public class NewsPushService(PushDispatcher pushDispatcher, AppDbContext dbContext)
 {
     // Mehr neue News auf einmal gibt es praktisch nur nach einem Ausfall des Workers: dann kommt der
     // Rest als eine Sammelmeldung statt als Benachrichtigungs-Lawine.
@@ -14,7 +14,7 @@ public class NewsPushService(WebPushService webPushService, AppDbContext dbConte
 
     public async Task SendAsync(IReadOnlyList<LigaInsiderNewsItem> newItems, CancellationToken ct = default)
     {
-        if (!webPushService.IsConfigured)
+        if (!pushDispatcher.IsConfigured)
         {
             return;
         }
@@ -33,7 +33,7 @@ public class NewsPushService(WebPushService webPushService, AppDbContext dbConte
 
         foreach (var item in ownNews)
         {
-            await webPushService.SendAsync(devices, CreateNotification(item, isOwnPlayer: true), ct);
+            await pushDispatcher.SendAsync(devices, CreateNotification(item, isOwnPlayer: true), ct);
         }
 
         var allNewsDevices = devices.Where(device => device.NewsScope == NewsPushScope.All).ToList();
@@ -45,13 +45,13 @@ public class NewsPushService(WebPushService webPushService, AppDbContext dbConte
                 Url: "news",
                 Tag: "news-summary",
                 IsUrgent: false);
-            await webPushService.SendAsync(allNewsDevices, summary, ct);
+            await pushDispatcher.SendAsync(allNewsDevices, summary, ct);
             return;
         }
 
         foreach (var item in otherNews)
         {
-            await webPushService.SendAsync(allNewsDevices, CreateNotification(item, isOwnPlayer: false), ct);
+            await pushDispatcher.SendAsync(allNewsDevices, CreateNotification(item, isOwnPlayer: false), ct);
         }
 
         bool IsOwnPlayer(LigaInsiderNewsItem item) => item.PlayerId is not null && ownPlayerIds.Contains(item.PlayerId);

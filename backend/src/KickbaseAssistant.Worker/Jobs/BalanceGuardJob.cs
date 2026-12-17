@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
@@ -175,6 +176,7 @@ public class BalanceGuardJob(
         }
 
         await alertPushService.SendAsync(
+            kind: AlertKind.Balance,
             title: $"Deadline-Plan {league.Name} - vor dem 22-Uhr-Update verkaufen ⏰",
             message: message,
             tags: "hourglass_flowing_sand,money_with_wings",
@@ -203,6 +205,7 @@ public class BalanceGuardJob(
         var windowLabel = window == BalanceAlertWindow.TwentyFourHour ? "24 Stunden" : "3 Stunden";
         var statusLabel = status == BalanceStatus.Red ? "ROT" : "GELB";
         await alertPushService.SendAsync(
+            kind: AlertKind.Balance,
             title: $"Kontostand {statusLabel} - noch {windowLabel} bis Anpfiff ⚠️",
             message: $"{league.Name}: Kontostand {balance:+#,0 €;-#,0 €;0 €} - Anpfiff {kickoff:dd.MM. HH:mm} Uhr. Bei Minus zum Spieltagsbeginn gibt es 0 Punkte.",
             tags: "rotating_light,money_with_wings",

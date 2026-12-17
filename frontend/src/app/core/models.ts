@@ -813,9 +813,22 @@ export interface NewsItem {
 
 export type NewsPushScope = 'All' | 'Squad' | 'Off';
 
+export type AlertKind = 'Lineup' | 'SellAlert' | 'Balance' | 'LiveEvent' | 'LiveLead' | 'DailySummary';
+
+export const ALL_ALERT_KINDS: AlertKind[] = ['Lineup', 'SellAlert', 'Balance', 'LiveEvent', 'LiveLead', 'DailySummary'];
+
+export interface QuietHours {
+  enabled: boolean;
+  from: number;
+  to: number;
+}
+
+/** Nicht mitgeschickte Einstellungen lässt der Server unverändert. */
 export interface PushSettings {
   newsScope: NewsPushScope;
-  alertsEnabled: boolean;
+  /** Eingeschaltete Alarm-Arten; die Web-App schaltet nur alle oder keine. */
+  alerts: AlertKind[];
+  quietHours: QuietHours;
 }
 
 export interface PushSubscriptionRequest extends Partial<PushSettings> {

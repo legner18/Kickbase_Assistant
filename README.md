@@ -69,6 +69,12 @@ Web-Push an die eingerichteten Geräte.
 3. Datenbank migrieren (siehe oben), Api, Worker und Frontend neu ausliefern.
 4. Seite am Handy öffnen, unter „App & Push“ installieren und Benachrichtigungen einschalten.
 
+Für die **Android-App** (`mobile/`, siehe [mobile/README.md](mobile/README.md)) kommt Push über
+Firebase Cloud Messaging: den Dienstkonto-Schlüssel aus der Firebase-Konsole bei Api und Worker als
+`Firebase__CredentialsJson` (Inhalt) oder `Firebase__CredentialsPath` (Datei) setzen, mit Docker
+Compose über `FIREBASE_CREDENTIALS_JSON` in der `.env`. Alarm-Arten und Ruhezeit gelten für beide
+Wege gleich.
+
 Web-Push braucht HTTPS und den Produktions-Build, mit `ng serve` ist der Service Worker aus. Beim
 allerersten Lauf füllt der News-Job nur die Datenbank, Pushes kommen ab der nächsten neuen News.
 

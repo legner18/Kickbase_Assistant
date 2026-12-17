@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -9,7 +10,7 @@ namespace KickbaseAssistant.Infrastructure.Notifications;
 /// solange dort ein Topic konfiguriert ist.
 /// </summary>
 public class AlertPushService(
-    NtfyPushService ntfyPushService, WebPushService webPushService, AppDbContext dbContext, ILogger<AlertPushService> logger)
+    NtfyPushService ntfyPushService, PushDispatcher pushDispatcher, AppDbContext dbContext, ILogger<AlertPushService> logger)
 {
     // ntfy macht aus diesen Tags selbst Emojis vor dem Titel, für Web-Push muss das hier passieren.
     private static readonly Dictionary<string, string> EmojiByTag = new()
@@ -28,19 +29,24 @@ public class AlertPushService(
         ["yellow_square"] = "🟨",
     };
 
+    /// <param name="kind">Art des Alarms; Geräte, die diese Art abgeschaltet haben, bekommen ihn nicht.</param>
     /// <param name="route">Seite der App, die ein Tippen auf die Benachrichtigung öffnet, z. B. "kader".</param>
-    public async Task SendAsync(string title, string message, string tags, string route, CancellationToken ct = default)
+    public async Task SendAsync(
+        AlertKind kind, string title, string message, string tags, string route, CancellationToken ct = default)
     {
-        if (!ntfyPushService.IsConfigured && !webPushService.IsConfigured)
+        if (!ntfyPushService.IsConfigured && !pushDispatcher.IsConfigured)
         {
-            logger.LogWarning("Weder Web-Push noch ntfy ist konfiguriert - Push wird übersprungen: {Title}", title);
+            logger.LogWarning("Weder App-Push noch ntfy ist konfiguriert - Push wird übersprungen: {Title}", title);
             return;
         }
 
-        if (webPushService.IsConfigured)
+        if (pushDispatcher.IsConfigured)
         {
-            var devices = await dbContext.PushDevices.AsNoTracking().Where(device => device.AlertsEnabled).ToListAsync(ct);
-            await webPushService.SendAsync(devices, new AppNotification(WithEmoji(title, tags), message, route), ct);
+            // Die Bitmaske lässt sich nicht sinnvoll in SQL filtern; es sind ohnehin nur wenige Geräte.
+            var devices = (await dbContext.PushDevices.AsNoTracking().ToListAsync(ct))
+                .Where(device => device.IsAlertEnabled(kind))
+                .ToList();
+            await pushDispatcher.SendAsync(devices, new AppNotification(WithEmoji(title, tags), message, route), ct);
         }
 
         if (ntfyPushService.IsConfigured)

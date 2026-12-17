@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Notifications;
 using System.Text;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Notifications;
@@ -75,6 +76,7 @@ public class DailySummaryJob(
         }
 
         await alertPushService.SendAsync(
+            kind: AlertKind.DailySummary,
             title: "Tages-Update 📊",
             message: body.ToString().TrimEnd(),
             tags: "bar_chart",
