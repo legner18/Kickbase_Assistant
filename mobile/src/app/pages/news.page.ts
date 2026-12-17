@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import {
   IonContent,
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
@@ -11,10 +12,13 @@ import {
   IonSpinner,
   RefresherCustomEvent,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { newspaperOutline } from 'ionicons/icons';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { relativeTime } from '../core/format';
 import { NewsItem } from '../core/models';
+import { PlayerAvatarComponent } from './player-avatar.component';
 
 /** Tab 1: LigaInsider-News, auf Wunsch nur zu Spielern aus dem eigenen Kader. */
 @Component({
@@ -40,6 +44,11 @@ import { NewsItem } from '../core/models';
         <ion-list>
           @for (item of items(); track item.id) {
             <ion-item [href]="item.url" target="_blank" rel="noopener" detail="false">
+              @if (item.playerId || item.playerName) {
+                <app-player-avatar slot="start" class="lead" [playerId]="item.playerId" [name]="item.playerName" />
+              } @else {
+                <span slot="start" class="lead icon"><ion-icon name="newspaper-outline"></ion-icon></span>
+              }
               <ion-label class="ion-text-wrap">
                 <div class="meta">
                   @if (item.isOwnPlayer) {
@@ -65,6 +74,20 @@ import { NewsItem } from '../core/models';
     ion-segment {
       margin: 12px 16px 4px;
       width: auto;
+    }
+    .lead {
+      align-self: flex-start;
+      margin-top: 12px;
+    }
+    .icon {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--ion-color-medium);
+      font-size: 20px;
     }
     .meta {
       display: flex;
@@ -92,10 +115,12 @@ import { NewsItem } from '../core/models';
     IonRefresherContent,
     IonSegment,
     IonSegmentButton,
+    IonIcon,
     IonLabel,
     IonList,
     IonItem,
     IonSpinner,
+    PlayerAvatarComponent,
   ],
 })
 export class NewsPage {
@@ -108,6 +133,7 @@ export class NewsPage {
   protected readonly time = relativeTime;
 
   constructor() {
+    addIcons({ newspaperOutline });
     void this.load();
   }
 

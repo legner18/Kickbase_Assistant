@@ -29,6 +29,7 @@ import {
   simulate,
   usableCombinations,
 } from '../core/simulator';
+import { PlayerAvatarComponent } from './player-avatar.component';
 
 const dateTime = new Intl.DateTimeFormat('de-DE', {
   weekday: 'short',
@@ -119,6 +120,17 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
             @for (c of combinations(); track $index) {
               <ion-item lines="full">
                 <ion-label class="ion-text-wrap">
+                  <div class="faces">
+                    @for (id of c.playerIds; track id) {
+                      @let sp = squadById().get(id);
+                      <app-player-avatar
+                        [playerId]="id"
+                        [name]="sp?.playerName"
+                        [position]="sp?.position"
+                        [size]="28"
+                      />
+                    }
+                  </div>
                   <h3>{{ c.playerNames.join(', ') }}</h3>
                   <p class="num">
                     Erlös {{ money(c.proceeds) }} · danach {{ money(c.resultingBalance) }} · −{{
@@ -137,7 +149,13 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
         <ion-list>
           @for (p of d.squad; track p.playerId) {
             <ion-item lines="full" [class.selected]="isSold(p)">
-              <span slot="start" class="pill">{{ labels[p.position] ?? '–' }}</span>
+              <app-player-avatar
+                slot="start"
+                [playerId]="p.playerId"
+                [name]="p.playerName"
+                [position]="p.position"
+                [size]="40"
+              />
               <ion-toggle
                 [checked]="isSold(p)"
                 (ionChange)="toggleSale(p, $event.detail.checked)"
@@ -146,6 +164,7 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
               >
                 <div class="name">{{ p.playerName }}</div>
                 <div class="meta num">
+                  <span [class]="'pill mini pos-' + p.position">{{ labels[p.position] ?? '–' }}</span>
                   MW {{ money(p.marketValue) }}
                   @if (p.purchasePrice !== null) {
                     ·
@@ -219,7 +238,13 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
             <ion-list>
               @for (m of d.market; track m.playerId) {
                 <ion-item lines="full" [class.selected]="isBought(m)">
-                  <span slot="start" class="pill">{{ labels[m.position] ?? '–' }}</span>
+                  <app-player-avatar
+                    slot="start"
+                    [playerId]="m.playerId"
+                    [name]="m.playerName"
+                    [position]="m.position"
+                    [size]="40"
+                  />
                   <ion-toggle
                     [checked]="isBought(m)"
                     (ionChange)="togglePurchase(m, $event.detail.checked)"
@@ -232,7 +257,10 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                         <span class="pill primary">dein Gebot</span>
                       }
                     </div>
-                    <div class="meta num">MW {{ money(m.marketValue) }} · Preis {{ money(m.price) }}</div>
+                    <div class="meta num">
+                      <span [class]="'pill mini pos-' + m.position">{{ labels[m.position] ?? '–' }}</span>
+                      MW {{ money(m.marketValue) }} · Preis {{ money(m.price) }}
+                    </div>
                     <div class="meta">{{ m.ownerManagerName ?? 'Kickbase' }} · bis {{ kickoff(m.expiresAt) }}</div>
                   </ion-toggle>
                 </ion-item>
@@ -358,6 +386,12 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
       font-weight: 600;
       text-align: center;
     }
+    .summary,
+    .ledger {
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background: var(--ion-card-background);
+    }
     .summary {
       position: sticky;
       top: 0;
@@ -367,8 +401,6 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
       gap: 10px 12px;
       margin: 8px 12px 4px;
       padding: 12px;
-      border-radius: 12px;
-      background: var(--ion-card-background);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
     }
     .label {
@@ -441,6 +473,25 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
       min-width: 0;
       font-size: 10px;
     }
+    .mini {
+      min-width: 0;
+      margin-right: 2px;
+      padding: 0 5px;
+      font-size: 10px;
+      line-height: 15px;
+      vertical-align: 1px;
+    }
+    .faces {
+      display: flex;
+      margin-bottom: 4px;
+    }
+    .faces app-player-avatar {
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px var(--ion-item-background);
+    }
+    .faces app-player-avatar + app-player-avatar {
+      margin-left: -7px;
+    }
     .meta {
       color: var(--ion-color-medium);
       font-size: 12px;
@@ -473,8 +524,6 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
       gap: 6px;
       margin: 0 12px;
       padding: 12px;
-      border-radius: 12px;
-      background: var(--ion-card-background);
       font-size: 14px;
     }
     .ledger > div {
@@ -509,6 +558,7 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
     IonSpinner,
     IonToggle,
     RouterLink,
+    PlayerAvatarComponent,
   ],
 })
 export class SellSimulatorComponent {
@@ -527,6 +577,8 @@ export class SellSimulatorComponent {
   private planLeague: string | null = null;
 
   protected readonly data = computed(() => this.resource.value()?.data ?? null);
+  /** Kaderspieler nach Id, für die Bilder im Verkaufsvorschlag. */
+  protected readonly squadById = computed(() => new Map((this.data()?.squad ?? []).map((p) => [p.playerId, p])));
   protected readonly expectedPoints = computed(
     () => new Map((this.resource.value()?.plan?.candidates ?? []).map((c) => [c.playerId, c.expectedPoints])),
   );

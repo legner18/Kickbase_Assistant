@@ -67,7 +67,11 @@ import { euros } from '../core/market-actions';
   `,
   styles: `
     .editor {
-      padding-bottom: 4px;
+      margin: 8px 12px 0;
+      padding: 0 0 8px;
+      overflow: hidden;
+      border: 1px solid rgba(var(--ion-color-primary-rgb), 0.35);
+      border-radius: 14px;
     }
     .presets {
       display: flex;

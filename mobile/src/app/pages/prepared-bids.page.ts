@@ -7,6 +7,7 @@ import {
   IonButtons,
   IonContent,
   IonHeader,
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
@@ -17,6 +18,8 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { alertCircle, checkmarkCircle, timeOutline } from 'ionicons/icons';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../core/api.service';
@@ -27,6 +30,7 @@ import type { PricePreset } from '../core/market-actions';
 import { ActionDialogs, actionError, euros, marketValuePresets } from '../core/market-actions';
 import type { PreparedBid, PreparedBidStatus, PreparedBids } from '../core/models';
 
+import { PlayerAvatarComponent } from './player-avatar.component';
 import { PriceEditorComponent } from './price-editor.component';
 
 interface SendResultView {
@@ -103,6 +107,11 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
           <ion-list>
             @for (r of list; track r.id) {
               <ion-item>
+                <ion-icon
+                  slot="start"
+                  [name]="r.ok ? 'checkmark-circle' : 'alert-circle'"
+                  [color]="r.ok ? 'success' : 'danger'"
+                ></ion-icon>
                 <ion-label class="ion-text-wrap">
                   <h3>{{ r.name }}</h3>
                   <p [class.trend-up]="r.ok" [class.trend-down]="!r.ok">
@@ -135,28 +144,40 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
             </div>
           }
 
-          <ion-list>
-            @for (bid of b.items; track bid.id) {
-              <ion-item lines="none" class="bid">
-                <ion-label class="ion-text-wrap">
+          @for (bid of b.items; track bid.id) {
+            <div class="card">
+              <ion-item lines="none">
+                <app-player-avatar
+                  slot="start"
+                  [routerLink]="links.player(bid.playerId)"
+                  [queryParams]="{ name: bid.playerName }"
+                  [playerId]="bid.playerId"
+                  [name]="bid.playerName"
+                  [position]="bid.position"
+                />
+                <ion-label class="ion-text-nowrap">
                   <a class="name" [routerLink]="links.player(bid.playerId)" [queryParams]="{ name: bid.playerName }">
                     {{ bid.playerName }}
                   </a>
                   <p>
-                    <span class="pill">{{ labels[bid.position] ?? '–' }}</span>
+                    <span class="pill" [class]="posClass(bid.position)">{{ labels[bid.position] ?? '–' }}</span>
                     {{ bid.teamName ?? '–' }} · MW {{ money(bid.marketValue) }}
                   </p>
                   <p>
                     @if (bid.listed) {
                       @if (bid.expiresAt) {
-                        läuft noch {{ left(bid.expiresAt) }}
+                        <span class="chip" [class.trend-down]="endsSoon(bid.expiresAt)">
+                          <ion-icon name="time-outline"></ion-icon>läuft noch {{ left(bid.expiresAt) }}
+                        </span>
                       } @else {
-                        auf dem Markt
+                        <span class="chip">auf dem Markt</span>
                       }
                     } @else {
-                      <span class="trend-down">nicht mehr auf dem Markt</span>
+                      <span class="chip trend-down">nicht mehr auf dem Markt</span>
                     }
-                    · <span [class]="statusClass(bid.status)">{{ statusLabels[bid.status] }}</span>
+                    <span class="chip" [class]="statusClass(bid.status)" [class.primary]="bid.status === 'Prepared'">
+                      {{ statusLabels[bid.status] }}
+                    </span>
                   </p>
                   @if (bid.status === 'Failed' && bid.error) {
                     <p class="trend-down">{{ bid.error }}</p>
@@ -200,8 +221,8 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
                   }
                 </div>
               }
-            }
-          </ion-list>
+            </div>
+          }
         }
       }
     </ion-content>
@@ -210,11 +231,13 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
     .summary {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
+      gap: 12px;
       margin: 12px 16px 8px;
-      padding: 12px;
-      border-radius: 12px;
-      background: var(--ion-card-background);
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background:
+        linear-gradient(135deg, rgba(var(--ion-color-primary-rgb), 0.16), transparent 60%), var(--ion-card-background);
     }
     .label {
       color: var(--ion-color-medium);
@@ -241,11 +264,46 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
     .actions {
       padding: 8px 16px;
     }
+    .card {
+      margin: 0 12px 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background: var(--ion-card-background);
+    }
     .name {
+      display: block;
+      overflow: hidden;
       color: var(--ion-color-primary-tint);
       font-size: 16px;
       font-weight: 600;
       text-decoration: none;
+      text-overflow: ellipsis;
+    }
+    p {
+      white-space: normal;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin: 4px 4px 0 0;
+      padding: 0 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 18px;
+    }
+    .chip.trend-up {
+      background: rgba(34, 197, 94, 0.15);
+    }
+    .chip.trend-down {
+      background: rgba(239, 68, 68, 0.15);
+    }
+    .chip.primary {
+      background: rgba(var(--ion-color-primary-rgb), 0.16);
+      color: var(--ion-color-primary-tint);
     }
     .price {
       font-weight: 700;
@@ -254,9 +312,8 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
       display: flex;
       justify-content: flex-end;
       gap: 4px;
-      padding: 0 8px 6px;
-      border-bottom: 1px solid var(--ion-border-color);
-      background: var(--ion-item-background);
+      padding: 4px 8px 6px;
+      border-top: 1px solid var(--ion-border-color);
     }
     h3 {
       font-weight: 600 !important;
@@ -274,10 +331,12 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
     IonRefresherContent,
     IonList,
     IonItem,
+    IonIcon,
     IonLabel,
     IonNote,
     IonButton,
     IonSpinner,
+    PlayerAvatarComponent,
     PriceEditorComponent,
   ],
 })
@@ -307,6 +366,7 @@ export class PreparedBidsPage {
   protected readonly left = remaining;
 
   constructor() {
+    addIcons({ alertCircle, checkmarkCircle, timeOutline });
     effect(() => {
       const leagueId = this.leagues.selectedId();
       untracked(() => {
@@ -356,6 +416,16 @@ export class PreparedBidsPage {
 
   protected statusClass(status: PreparedBidStatus): string {
     return status === 'Sent' ? 'trend-up' : status === 'Failed' ? 'trend-down' : '';
+  }
+
+  /** Farbe der Position (global.scss), unbekannte grau. */
+  protected posClass(position: number): string {
+    return `pos-${POSITION_LABELS[position] ? position : 0}`;
+  }
+
+  /** Weniger als eine Stunde übrig: Zeit rot. */
+  protected endsSoon(iso: string): boolean {
+    return new Date(iso).getTime() - Date.now() < 3_600_000;
   }
 
   protected presets(bid: PreparedBid): PricePreset[] {

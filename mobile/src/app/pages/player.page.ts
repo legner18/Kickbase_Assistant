@@ -29,9 +29,20 @@ import type { MatchdayRow } from '../core/player-detail';
 import type { ChartBar, ChartPoint } from './charts';
 import { BarChartComponent, LineChartComponent, changeSince } from './charts';
 import { MarketActionsComponent } from './market-actions.component';
+import { PlayerAvatarComponent } from './player-avatar.component';
 import { TeamCrestComponent } from './team-crest.component';
 
 type Section = 'overview' | 'performance' | 'value' | 'transfers';
+
+/** Farbe eines Abzeichens (Status, Schwierigkeit, Ergebnis, Punkte). */
+type Tone = 'good' | 'bad' | 'warn' | 'flat';
+
+/** Gegner an einem Spieltag fürs Wappen: Adresse vom Server, sonst Vereins-Id; Kürzel als Ersatz. */
+interface Opponent {
+  url: string | null;
+  teamId: string | null;
+  symbol: string | null;
+}
 
 const LINEUP_LABELS: Record<string, string> = {
   Starting: 'Startelf',
@@ -39,6 +50,8 @@ const LINEUP_LABELS: Record<string, string> = {
   Bench: 'Bank',
   Out: 'Fällt aus',
 };
+
+const LINEUP_TONES: Record<string, Tone> = { Starting: 'good', Doubtful: 'warn', Out: 'bad' };
 
 const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 'mittel', 4: 'schwer', 5: 'sehr schwer' };
 
@@ -64,18 +77,34 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
       } @else if (player.error()) {
         <div class="state">{{ player.error() }}</div>
       } @else if (player.value(); as p) {
-        <div class="hero">
-          <div class="who">
-            <span class="pill primary">{{ labels[p.position] ?? '–' }}</span>
-            <span>{{ p.teamName ?? '–' }}</span>
-            <span class="pill" [class.bad]="p.statusCode !== 0">{{ statusLabel(p.statusCode) }}</span>
+        <div class="hero" [class]="'pos-' + p.position">
+          <app-team-crest class="watermark" aria-hidden="true" [teamId]="p.teamId" [name]="p.teamName" [size]="150" />
+          <div class="identity">
+            <app-player-avatar
+              [playerId]="p.id"
+              [name]="p.name"
+              [position]="p.position"
+              [size]="88"
+              [alwaysPhoto]="true"
+            />
+            <div class="who">
+              <h1>{{ p.name }}</h1>
+              <div class="club">
+                <app-team-crest [teamId]="p.teamId" [name]="p.teamName" [size]="18" />
+                <span class="ellipsis">{{ p.teamName ?? '–' }}</span>
+              </div>
+              <div class="tags">
+                <span class="pill" [class]="'pos-' + p.position">{{ labels[p.position] ?? '–' }}</span>
+                <span class="status" [attr.data-tone]="statusTone(p.statusCode)">{{ statusLabel(p.statusCode) }}</span>
+              </div>
+            </div>
           </div>
           <div class="figures">
             <div>
               <div class="label">Marktwert</div>
-              <div class="value num">{{ money(p.marketValue) }}</div>
+              <div class="value mv num">{{ money(p.marketValue) }}</div>
               @if (dayChange() !== null) {
-                <div class="small num" [class]="trend(dayChange())">{{ signed(dayChange()) }} heute</div>
+                <div class="change num" [class]="trend(dayChange())">{{ signed(dayChange()) }} heute</div>
               }
             </div>
             <div>
@@ -115,10 +144,13 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
         </ion-segment>
 
         @if (section() === 'overview') {
-          <div class="grid">
+          <div class="grid two">
             <div><div class="label">Startelf-Quote</div><div class="num">{{ percent(p.startingXiQuota) }}</div></div>
             <div><div class="label">Median</div><div class="num">{{ p.medianPoints ?? '–' }}</div></div>
-            <div><div class="label">LigaInsider</div><div>{{ lineupLabel() }}</div></div>
+            <div>
+              <div class="label">LigaInsider</div>
+              <span [attr.data-tone]="lineupTone()">{{ lineupLabel() }}</span>
+            </div>
             <div>
               <div class="label">MW-Prognose</div>
               <div class="num" [class]="trend(p.predictedNextValue - p.marketValue)">
@@ -139,48 +171,69 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
         @switch (section()) {
           @case ('overview') {
             @if (p.nextMatch; as match) {
+              @let opponent = opponents().get(match.matchdayNumber);
               <div class="section-title">Nächstes Spiel · {{ match.matchdayNumber }}. Spieltag</div>
-              <ion-list>
-                <ion-item>
-                  <ion-label>
-                    <h3 class="match">
-                      <app-team-crest
-                        [url]="crestFor(match.matchdayNumber)"
-                        [name]="match.opponentTeamName"
-                        [symbol]="$any(match).opponentTeamSymbol"
-                        [size]="22"
-                      ></app-team-crest>
-                      {{ match.isHome ? 'gegen' : 'bei' }} {{ match.opponentTeamName ?? '–' }}
-                    </h3>
-                    <p>{{ kickoff(match.kickoffAt) }}</p>
-                    @if (match.odds; as odds) {
-                      <div class="odds">
-                        <span class="win" [style.flex-grow]="match.isHome ? odds.homeWinProbability : odds.awayWinProbability"></span>
-                        <span class="draw" [style.flex-grow]="odds.drawProbability"></span>
-                        <span class="loss" [style.flex-grow]="match.isHome ? odds.awayWinProbability : odds.homeWinProbability"></span>
-                      </div>
-                      <p class="odds-text">
-                        Sieg {{ percent(match.isHome ? odds.homeWinProbability : odds.awayWinProbability) }} ·
-                        Remis {{ percent(odds.drawProbability) }} ·
-                        Niederlage {{ percent(match.isHome ? odds.awayWinProbability : odds.homeWinProbability) }}
-                      </p>
-                    }
-                  </ion-label>
-                </ion-item>
-              </ion-list>
+              <div class="card">
+                <div class="fixture">
+                  <div class="side">
+                    <app-team-crest [teamId]="p.teamId" [name]="p.teamName" [size]="44" />
+                    <span class="ellipsis">{{ p.teamName ?? '–' }}</span>
+                  </div>
+                  <div class="kickoff">
+                    <span class="vs">{{ match.isHome ? 'gegen' : 'bei' }}</span>
+                    <strong class="num">{{ clock(match.kickoffAt) }}</strong>
+                    <span class="num">{{ weekday(match.kickoffAt) }}</span>
+                  </div>
+                  <div class="side">
+                    <app-team-crest
+                      [url]="opponent?.url"
+                      [teamId]="opponent?.teamId"
+                      [name]="match.opponentTeamName"
+                      [symbol]="opponent?.symbol ?? $any(match).opponentTeamSymbol"
+                      [size]="44"
+                    />
+                    <span class="ellipsis">{{ match.opponentTeamName ?? '–' }}</span>
+                  </div>
+                </div>
+                @if (match.odds; as odds) {
+                  @let win = match.isHome ? odds.homeWinProbability : odds.awayWinProbability;
+                  @let loss = match.isHome ? odds.awayWinProbability : odds.homeWinProbability;
+                  <div class="odds">
+                    <span class="win" [style.flex-grow]="win"></span>
+                    <span class="draw" [style.flex-grow]="odds.drawProbability"></span>
+                    <span class="loss" [style.flex-grow]="loss"></span>
+                  </div>
+                  <div class="odds-text">
+                    <span class="trend-up">Sieg {{ percent(win) }}</span>
+                    <span class="trend-flat">Remis {{ percent(odds.drawProbability) }}</span>
+                    <span class="trend-down">Niederlage {{ percent(loss) }}</span>
+                  </div>
+                }
+              </div>
             }
 
             @if (p.upcomingFixtures.length > 0) {
               <div class="section-title">Nächste Gegner</div>
               <ion-list>
                 @for (f of p.upcomingFixtures; track f.matchdayNumber) {
+                  @let opponent = opponents().get(f.matchdayNumber);
                   <ion-item>
                     <span slot="start" class="pill">{{ f.matchdayNumber }}.</span>
                     <ion-label class="match">
-                      <app-team-crest [url]="crestFor(f.matchdayNumber)" [name]="f.opponentTeamName" [size]="22"></app-team-crest>
-                      {{ f.isHome ? 'gegen' : 'bei' }} {{ f.opponentTeamName ?? f.opponentTeamId }}
+                      <app-team-crest
+                        [url]="opponent?.url"
+                        [teamId]="f.opponentTeamId"
+                        [name]="f.opponentTeamName"
+                        [symbol]="opponent?.symbol"
+                        [size]="26"
+                      />
+                      <span class="ellipsis">
+                        {{ f.isHome ? 'gegen' : 'bei' }} {{ f.opponentTeamName ?? f.opponentTeamId }}
+                      </span>
                     </ion-label>
-                    <span slot="end" class="tier" [attr.data-tier]="f.difficultyTier">{{ tierLabel(f.difficultyTier) }}</span>
+                    <span slot="end" [attr.data-tone]="tierTone(f.difficultyTier)">
+                      {{ tierLabel(f.difficultyTier) }}
+                    </span>
                   </ion-item>
                 }
               </ion-list>
@@ -210,7 +263,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
                 <div><div class="label">Startelf</div><div class="num">{{ starts() }}</div></div>
                 <div><div class="label">Beste Punkte</div><div class="num">{{ best() ?? '–' }}</div></div>
               </div>
-              <app-bar-chart [bars]="bars()"></app-bar-chart>
+              <div class="card chart"><app-bar-chart [bars]="bars()"></app-bar-chart></div>
               <div class="section-title">Punkte je Spieltag</div>
               <ion-list>
                 @for (m of rows(); track m.matchdayNumber) {
@@ -221,19 +274,22 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
                         <span class="venue" [title]="f.isHome ? 'Heimspiel' : 'Auswärtsspiel'">{{ f.isHome ? 'H' : 'A' }}</span>
                         <app-team-crest
                           [url]="f.opponentCrestUrl"
+                          [teamId]="f.opponentTeamId"
                           [name]="f.opponentTeamName"
                           [symbol]="f.opponentSymbol"
-                          [size]="22"
-                        ></app-team-crest>
+                          [size]="24"
+                        />
                         @if (f.goalsFor !== null && f.goalsAgainst !== null) {
-                          <span class="result num" [attr.data-outcome]="m.outcome">{{ f.goalsFor }}:{{ f.goalsAgainst }}</span>
+                          <span class="result num" [attr.data-tone]="outcomeTone(m.outcome)">
+                            {{ f.goalsFor }}:{{ f.goalsAgainst }}
+                          </span>
                         }
                       }
-                      <span class="minutes">
+                      <span class="minutes ellipsis">
                         {{ m.minutesPlayed > 0 ? m.minutesPlayed + ' Min.' : 'kein Einsatz' }}{{ m.startedInLineup ? ' · S11' : '' }}
                       </span>
                     </ion-label>
-                    <span slot="end" class="num points" [class]="trend(m.points)">{{ m.points }}</span>
+                    <span slot="end" class="points num" [attr.data-tone]="pointsTone(m.points)">{{ m.points }}</span>
                   </ion-item>
                 }
               </ion-list>
@@ -249,12 +305,14 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
                 <div><div class="label">30 Tage</div><div class="num" [class]="trend(change(30))">{{ signed(change(30)) }}</div></div>
                 <div><div class="label">3 Monate</div><div class="num" [class]="trend(change(92))">{{ signed(change(92)) }}</div></div>
               </div>
-              <app-line-chart
-                [points]="valuePoints()"
-                label="Marktwert-Verlauf"
-                [reference]="details.value()?.purchase?.price ?? null"
-                referenceLabel="Kaufpreis"
-              ></app-line-chart>
+              <div class="card chart">
+                <app-line-chart
+                  [points]="valuePoints()"
+                  label="Marktwert-Verlauf"
+                  [reference]="details.value()?.purchase?.price ?? null"
+                  referenceLabel="Kaufpreis"
+                ></app-line-chart>
+              </div>
               @if (valueDays().length > 0) {
                 <div class="section-title">Letzte 7 Tage</div>
                 <ion-list>
@@ -301,33 +359,103 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
   `,
   styles: `
     .hero {
-      margin: 12px 16px 8px;
-      padding: 12px;
-      border-radius: 12px;
-      background: var(--ion-card-background);
+      position: relative;
+      margin: 12px 12px 8px;
+      padding: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background-color: var(--ion-card-background);
+      background-image: linear-gradient(150deg, rgba(var(--pos-color, var(--pos-0-rgb)), 0.32), transparent 62%);
     }
-    .who {
+    .watermark {
+      position: absolute;
+      top: -22px;
+      right: -26px;
+      opacity: 0.08;
+      filter: grayscale(1);
+      pointer-events: none;
+    }
+    .identity,
+    .figures,
+    .balance {
+      position: relative;
+    }
+    .identity {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 14px;
+    }
+    .who {
+      min-width: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .club,
+    .tags {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .club {
       color: var(--ion-color-medium-tint);
       font-size: 14px;
     }
-    .pill.bad {
-      background: rgba(239, 68, 68, 0.2);
-      color: var(--ion-color-danger);
+    .ellipsis,
+    .owner {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .figures,
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 12px;
-    }
-    .grid {
-      grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-      margin: 12px 16px 4px;
+    [data-tone] {
+      --c: var(--ion-color-medium-rgb);
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(var(--c), 0.14);
+      color: rgb(var(--c));
+      font-size: 12px;
       font-weight: 600;
+      white-space: nowrap;
+    }
+    [data-tone='good'] {
+      --c: var(--ion-color-success-rgb);
+    }
+    [data-tone='bad'] {
+      --c: var(--ion-color-danger-rgb);
+    }
+    [data-tone='warn'] {
+      --c: var(--ion-color-warning-rgb);
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+    }
+    .status::before {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      content: '';
+    }
+    .figures {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.22);
     }
     .label {
       color: var(--ion-color-medium);
@@ -341,17 +469,30 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
       font-size: 17px;
       font-weight: 700;
     }
+    .mv {
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .change {
+      font-size: 12px;
+      font-weight: 600;
+    }
     .owner {
       display: block;
-      overflow: hidden;
       color: var(--ion-color-primary-tint);
       text-decoration: none;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .small {
       color: var(--ion-color-medium);
       font-size: 12px;
+    }
+    .balance {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 6px;
+      margin-top: 10px;
+      font-size: 14px;
     }
     ion-segment {
       margin: 4px 12px 0;
@@ -365,55 +506,101 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
       letter-spacing: 0;
       text-transform: none;
     }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 12px 4px;
+    }
+    .two {
+      grid-template-columns: 1fr 1fr;
+    }
+    .grid > div,
+    .card,
+    ion-list {
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background: var(--ion-card-background);
+    }
+    .grid > div {
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .card {
+      margin: 0 12px;
+      padding: 14px;
+    }
+    .chart {
+      margin-top: 8px;
+      padding: 4px 0;
+    }
+    ion-list {
+      margin: 0 12px;
+      padding: 0;
+      overflow: hidden;
+    }
+    ion-item:last-child {
+      --border-width: 0;
+      --inner-border-width: 0;
+    }
     h3 {
       font-weight: 600 !important;
+    }
+    .fixture {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+    .side {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .kickoff {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      color: var(--ion-color-medium);
+      font-size: 12px;
+    }
+    .kickoff strong {
+      color: var(--ion-text-color);
+      font-size: 19px;
+    }
+    .vs {
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
     }
     .odds {
       display: flex;
       gap: 2px;
       height: 6px;
-      margin: 8px 0 4px;
+      margin: 14px 0 6px;
       overflow: hidden;
       border-radius: 3px;
     }
-    .odds .win {
+    .win {
       background: var(--ion-color-success);
     }
-    .odds .draw {
+    .draw {
       background: var(--ion-color-medium);
     }
-    .odds .loss {
+    .loss {
       background: var(--ion-color-danger);
     }
     .odds-text {
-      font-size: 12px !important;
-    }
-    .tier {
-      font-size: 12px;
-    }
-    .tier[data-tier='1'],
-    .tier[data-tier='2'] {
-      color: var(--ion-color-success);
-    }
-    .tier[data-tier='3'] {
-      color: var(--ion-color-warning);
-    }
-    .tier[data-tier='4'],
-    .tier[data-tier='5'] {
-      color: var(--ion-color-danger);
-    }
-    .points {
-      font-weight: 700;
-    }
-    .balance {
       display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 4px 6px;
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px solid var(--ion-border-color);
-      font-size: 14px;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
     }
     .match {
       display: flex !important;
@@ -428,21 +615,22 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
       text-align: center;
     }
     .result {
+      padding: 1px 6px;
+      border-radius: 6px;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
     }
-    .result[data-outcome='win'] {
-      color: var(--ion-color-success);
-    }
-    .result[data-outcome='loss'] {
-      color: var(--ion-color-danger);
+    .points {
+      min-width: 44px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 800;
+      text-align: center;
     }
     .minutes {
-      overflow: hidden;
       color: var(--ion-color-medium);
       font-size: 13px;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .day {
       display: flex;
@@ -474,6 +662,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     LineChartComponent,
     BarChartComponent,
     MarketActionsComponent,
+    PlayerAvatarComponent,
     TeamCrestComponent,
   ],
 })
@@ -521,12 +710,26 @@ export class PlayerPage {
     const played = this.rows().filter((m) => m.minutesPlayed > 0);
     return played.length ? Math.max(...played.map((m) => m.points)) : null;
   });
-  private readonly crests = computed(() => new Map((this.fixtures.value() ?? []).map((f) => [f.matchdayNumber, f.opponentCrestUrl])));
 
-  protected readonly lineupLabel = computed(() => {
-    const latest = this.player.value()?.lineupHistory[0];
-    return latest ? (LINEUP_LABELS[latest.status] ?? latest.status) : '–';
+  /** Gegner je Spieltag aus den nächsten Gegnern und dem Spielplan (der hat auch Wappen und Kürzel). */
+  protected readonly opponents = computed(() => {
+    const opponents = new Map<number, Opponent>();
+    for (const f of this.player.value()?.upcomingFixtures ?? []) {
+      opponents.set(f.matchdayNumber, { url: null, teamId: f.opponentTeamId, symbol: null });
+    }
+    for (const f of this.fixtures.value() ?? []) {
+      opponents.set(f.matchdayNumber, { url: f.opponentCrestUrl, teamId: f.opponentTeamId, symbol: f.opponentSymbol });
+    }
+    return opponents;
   });
+
+  /** Letzte Meldung von LigaInsider (Starting, Doubtful, …) oder null. */
+  private readonly lineupStatus = computed(() => this.player.value()?.lineupHistory[0]?.status ?? null);
+  protected readonly lineupLabel = computed(() => {
+    const status = this.lineupStatus();
+    return status === null ? '–' : (LINEUP_LABELS[status] ?? status);
+  });
+  protected readonly lineupTone = computed<Tone>(() => LINEUP_TONES[this.lineupStatus() ?? ''] ?? 'flat');
 
   protected readonly labels = POSITION_LABELS;
   protected readonly money = money;
@@ -537,11 +740,6 @@ export class PlayerPage {
   /** Änderung des Marktwerts über die letzten Tage, aus dem Verlauf. */
   protected change(days: number): number | null {
     return changeSince(this.valuePoints(), days);
-  }
-
-  /** Wappen des Gegners an einem Spieltag, aus dem Spielplan. */
-  protected crestFor(matchdayNumber: number): string | null {
-    return this.crests().get(matchdayNumber) ?? null;
   }
 
   protected rowLabel(m: MatchdayRow): string {
@@ -557,8 +755,25 @@ export class PlayerPage {
     return code === 0 ? 'Fit' : code === 2 ? 'Verletzt' : 'Angeschlagen?';
   }
 
+  protected statusTone(code: number): Tone {
+    return code === 0 ? 'good' : code === 2 ? 'bad' : 'warn';
+  }
+
   protected tierLabel(tier: number): string {
     return TIER_LABELS[tier] ?? '–';
+  }
+
+  /** 1–2 leicht (grün), 3 mittel, 4–5 schwer (rot). */
+  protected tierTone(tier: number): Tone {
+    return tier >= 4 ? 'bad' : tier === 3 ? 'warn' : tier >= 1 ? 'good' : 'flat';
+  }
+
+  protected outcomeTone(outcome: MatchdayRow['outcome']): Tone {
+    return outcome === 'win' ? 'good' : outcome === 'loss' ? 'bad' : 'flat';
+  }
+
+  protected pointsTone(points: number): Tone {
+    return points > 0 ? 'good' : points < 0 ? 'bad' : 'flat';
   }
 
   protected percent(value: number | null | undefined): string {
@@ -577,14 +792,9 @@ export class PlayerPage {
     return new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
   }
 
-  protected kickoff(iso: string): string {
-    return new Date(iso).toLocaleString('de-DE', {
-      weekday: 'short',
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  /** Anstoßzeit, z. B. "15:30". */
+  protected clock(iso: string): string {
+    return new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {

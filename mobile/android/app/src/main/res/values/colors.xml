@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Wie in src/global.scss: Akzent und Hintergrund der App. -->
+    <color name="brand_orange">#FF5A1F</color>
+    <color name="app_background">#0F1115</color>
+</resources>

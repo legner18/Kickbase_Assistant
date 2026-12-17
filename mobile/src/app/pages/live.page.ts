@@ -24,6 +24,7 @@ import {
   playerStateLabel,
 } from '../core/live-projection';
 import { LiveMatchesComponent } from './live-matches.component';
+import { PlayerAvatarComponent } from './player-avatar.component';
 
 /** Alle so viele Sekunden neu laden, solange der Tab offen ist. */
 const REFRESH_SECONDS = 30;
@@ -92,7 +93,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                 [attr.aria-expanded]="isExpanded(m)"
               >
                 <div slot="start" class="rank">
-                  <span class="num">{{ rankOf(m) }}</span>
+                  <span class="badge num" [attr.data-rank]="rankOf(m) <= 3 ? rankOf(m) : null">{{ rankOf(m) }}</span>
                   @if (shiftOf(m); as shift) {
                     <span class="shift num" [class.trend-up]="shift > 0" [class.trend-down]="shift < 0">
                       {{ shift > 0 ? '▲' : '▼' }}{{ abs(shift) }}
@@ -136,10 +137,18 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                   </div>
                   @for (p of m.players; track p.playerId) {
                     <div class="prow" [class.link]="p.hasDetail" (click)="openPlayer(p)">
-                      <span class="pill">{{ p.position ? labels[p.position] : '–' }}</span>
+                      <app-player-avatar
+                        [playerId]="p.playerId"
+                        [name]="p.playerName"
+                        [position]="p.position"
+                        [size]="32"
+                      />
                       <div class="pname">
                         <div class="name">{{ p.playerName }}</div>
                         <div class="pstate">
+                          @if (p.position && labels[p.position]; as pos) {
+                            <span [class]="'pill mini pos-' + p.position">{{ pos }}</span>
+                          }
                           <span [class]="'sdot ' + p.state"></span>
                           {{ stateLabel(p) }}{{ matchInfo(p) }}
                         </div>
@@ -206,14 +215,41 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
       display: flex;
       flex-direction: column;
       align-items: center;
-      width: 26px;
+      gap: 2px;
+      width: 30px;
       margin-inline-end: 12px;
-      color: var(--ion-color-medium);
-      font-weight: 700;
+    }
+    .badge {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--ion-color-medium-tint);
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .badge[data-rank='1'] {
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      color: #422006;
+    }
+    .badge[data-rank='2'] {
+      background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+      color: #1e293b;
+    }
+    .badge[data-rank='3'] {
+      background: linear-gradient(135deg, #fdba74, #c2410c);
+      color: #431407;
+    }
+    ion-item.me .badge:not([data-rank]) {
+      background: rgba(var(--ion-color-primary-rgb), 0.25);
+      color: var(--ion-color-primary-tint);
     }
     .shift {
       font-size: 10px;
       font-weight: 600;
+      line-height: 1;
     }
     h3 {
       font-weight: 600 !important;
@@ -264,9 +300,16 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     .detail-head,
     .prow {
       display: grid;
-      grid-template-columns: 38px minmax(0, 1fr) 40px 56px;
+      grid-template-columns: 32px minmax(0, 1fr) 40px 56px;
       align-items: center;
-      column-gap: 8px;
+      column-gap: 10px;
+    }
+    .mini {
+      min-width: 0;
+      margin-right: 4px;
+      padding: 0 5px;
+      font-size: 10px;
+      line-height: 15px;
     }
     .detail-head {
       padding: 6px 0 4px;
@@ -373,6 +416,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     IonSpinner,
     RouterLink,
     LiveMatchesComponent,
+    PlayerAvatarComponent,
   ],
 })
 export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {

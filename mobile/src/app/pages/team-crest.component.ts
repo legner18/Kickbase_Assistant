@@ -1,17 +1,19 @@
 import { Component, computed, input, linkedSignal } from '@angular/core';
 
+import { teamCrestUrl } from '../core/images';
 import { teamAbbreviation } from '../core/player-detail';
 
 /**
- * Vereinswappen in fester Größe. Ohne Bild-Adresse oder wenn das Bild nicht lädt, ein neutraler
- * Kreis mit Kürzel (von Kickbase, sonst drei Buchstaben aus dem Namen).
+ * Vereinswappen in fester Größe, über die Vereins-Id von Kickbases Bilder-CDN (oder eine
+ * mitgegebene Adresse). Ohne Bild oder wenn es nicht lädt, ein neutraler Kreis mit Kürzel (von
+ * Kickbase, sonst drei Buchstaben aus dem Namen).
  */
 @Component({
   selector: 'app-team-crest',
   template: `
-    @if (url() && !failed()) {
+    @if (src() && !failed()) {
       <img
-        [src]="url()"
+        [src]="src()"
         [alt]="name() ?? ''"
         [title]="name() ?? ''"
         [width]="size()"
@@ -59,14 +61,17 @@ import { teamAbbreviation } from '../core/player-detail';
   host: { '[style.--crest-size.px]': 'size()' },
 })
 export class TeamCrestComponent {
-  /** Absolute Bild-Adresse oder null. */
+  /** Absolute Bild-Adresse; ohne sie wird das Wappen aus der Vereins-Id gebildet. */
   readonly url = input<string | null | undefined>(null);
+  /** Kickbases Vereins-Id ("tid"). */
+  readonly teamId = input<string | number | null | undefined>(null);
   readonly name = input<string | null | undefined>(null);
   /** Kürzel wie "BVB"; sonst aus dem Namen. */
   readonly symbol = input<string | null | undefined>(null);
   readonly size = input(24);
 
+  protected readonly src = computed(() => this.url() || teamCrestUrl(this.teamId()));
   /** Bild lädt nicht; bei neuer Adresse neuer Versuch. */
-  protected readonly failed = linkedSignal({ source: this.url, computation: () => false });
+  protected readonly failed = linkedSignal({ source: this.src, computation: () => false });
   protected readonly abbreviation = computed(() => this.symbol()?.trim() || teamAbbreviation(this.name()));
 }

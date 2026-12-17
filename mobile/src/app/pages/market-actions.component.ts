@@ -31,7 +31,7 @@ type Editor = 'bid' | 'prepare' | 'list';
         <ion-list>
           <ion-item>
             <ion-label>
-              <h3 class="num">{{ money(listing.price) }}</h3>
+              <h3 class="num price">{{ money(listing.price) }}</h3>
               <p>
                 läuft noch {{ left(listing.expiresAt) }}
                 @if (listing.offerCount > 0) {
@@ -51,7 +51,7 @@ type Editor = 'bid' | 'prepare' | 'list';
         @if (s.listed) {
           <ion-item>
             <ion-label>
-              <h3 class="num">{{ s.isMine ? 'Dein Angebot: ' : '' }}{{ euros(s.askingPrice ?? 0) }}</h3>
+              <h3 class="num price">{{ s.isMine ? 'Dein Angebot: ' : '' }}{{ euros(s.askingPrice ?? 0) }}</h3>
               <p>
                 @if (s.expiresAt) {
                   läuft noch {{ left(s.expiresAt) }} ·
@@ -190,8 +190,23 @@ type Editor = 'bid' | 'prepare' | 'list';
       padding: 8px 8px 0 16px;
       font-size: 14px;
     }
+    ion-list {
+      margin: 0 12px;
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+    }
+    ion-item:last-child {
+      --border-width: 0;
+      --inner-border-width: 0;
+    }
     h3 {
       font-weight: 600 !important;
+    }
+    .price {
+      font-size: 18px !important;
+      font-weight: 800 !important;
     }
     .mine {
       color: var(--ion-color-primary-tint);

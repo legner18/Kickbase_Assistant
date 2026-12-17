@@ -14,13 +14,13 @@ namespace KickbaseAssistant.Api.Controllers;
 [Route("api")]
 public class TeamsController(AppDbContext dbContext) : ControllerBase
 {
-    /// <summary>Alle bekannten Vereine; imageUrl ist absolut oder null.</summary>
+    /// <summary>Alle bekannten Vereine; imageUrl ist absolut (aus der Tabelle, sonst über die Id).</summary>
     [HttpGet("teams")]
     public async Task<ActionResult> GetTeams(CancellationToken ct)
     {
         var teams = await dbContext.Teams
             .OrderBy(t => t.Name)
-            .Select(t => new { id = t.Id, competitionId = t.CompetitionId, name = t.Name, imageUrl = t.ImageUrl })
+            .Select(t => new { id = t.Id, competitionId = t.CompetitionId, name = t.Name, imageUrl = t.ImageUrl ?? TeamCrestUrl.ForTeam(t.Id) })
             .ToListAsync(ct);
         return Ok(teams);
     }
@@ -65,7 +65,7 @@ public class TeamsController(AppDbContext dbContext) : ControllerBase
                 opponentTeamId = opponentId,
                 opponentTeamName = (isHome ? m.AwayTeamName : m.HomeTeamName) ?? opponent?.Name,
                 opponentSymbol = isHome ? m.AwayTeamSymbol : m.HomeTeamSymbol,
-                opponentCrestUrl = opponent?.ImageUrl,
+                opponentCrestUrl = opponent?.ImageUrl ?? TeamCrestUrl.ForTeam(opponentId),
                 goalsFor = isHome ? m.HomeGoals : m.AwayGoals,
                 goalsAgainst = isHome ? m.AwayGoals : m.HomeGoals,
             };

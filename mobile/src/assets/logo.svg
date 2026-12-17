@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" role="img" aria-label="Kickbase Assistant">
+  <!-- Logo der App: ein K, dessen oberer Arm als Pfeil steigt. Gleiche Maße wie das Android-Symbol
+       (android/app/src/main/res/drawable/ic_launcher_*.xml, Raster 108, sichtbar 18–90). -->
+  <defs>
+    <linearGradient id="kb-logo-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8a3d" />
+      <stop offset="1" stop-color="#e8440d" />
+    </linearGradient>
+  </defs>
+  <rect x="18" y="18" width="72" height="72" rx="18" fill="url(#kb-logo-bg)" />
+  <path d="M41 37V71M45 59L67 37M56 37H67V48M52.5 51.5L67 71" fill="none" stroke="#fff" stroke-width="9"
+    stroke-linecap="round" stroke-linejoin="round" />
+</svg>

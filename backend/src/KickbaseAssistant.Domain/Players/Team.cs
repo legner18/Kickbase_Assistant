@@ -14,12 +14,25 @@ public class Team
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>Macht aus Kickbases Bildpfad ("content/file/….png") eine absolute Adresse.</summary>
+/// <summary>Adressen der Vereinswappen auf Kickbases Bilder-CDN.</summary>
 public static class TeamCrestUrl
 {
     /// <summary>Kickbases CDN für Bilder (Wappen, Spielerfotos) laut Community-Doku.</summary>
     public const string CdnBase = "https://kickbase.b-cdn.net/";
 
+    /// <summary>
+    /// Wappen über die Vereins-Id: "pool/teams/{tid}.png" liegt für alle Vereine auf dem CDN (geprüft
+    /// 12/2026). Statische Datei, kein Api-Aufruf. Null für Ids, die keine Kickbase-Zahl sind.
+    /// </summary>
+    public static string? ForTeam(string? teamId)
+    {
+        var id = teamId?.Trim();
+        return !string.IsNullOrEmpty(id) && id.Length <= 10 && id.All(char.IsAsciiDigit)
+            ? $"{CdnBase}pool/teams/{id}.png"
+            : null;
+    }
+
+    /// <summary>Macht aus Kickbases Bildpfad ("content/file/….png") eine absolute Adresse.</summary>
     public static string? From(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))

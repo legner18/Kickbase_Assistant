@@ -134,6 +134,18 @@ interface AlertOption {
         </div>
       }
 
+      <div class="section-title">Darstellung</div>
+      <ion-list>
+        <ion-item>
+          <ion-toggle [checked]="settings.playerPhotos()" (ionChange)="settings.setPlayerPhotos($event.detail.checked)">
+            <ion-label class="ion-text-wrap">
+              Spielerfotos in Listen
+              <p>Fotos und Wappen kommen von Kickbases Bilder-Server, ein Foto hat rund 120 kB und bleibt danach auf dem Handy. Auf der Spielerseite ist das Foto immer zu sehen.</p>
+            </ion-label>
+          </ion-toggle>
+        </ion-item>
+      </ion-list>
+
       <div class="section-title">Anmeldung</div>
       <ion-list>
         <ion-item>

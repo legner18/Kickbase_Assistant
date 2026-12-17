@@ -35,6 +35,9 @@ import { POSITIONS, type Position, isPosition, parseFormation, shortName } from 
 import { detailLinks } from '../core/links';
 import { actionError } from '../core/market-actions';
 
+import { PitchComponent, PitchTokenComponent } from './lineup-pitch.component';
+import { PlayerAvatarComponent } from './player-avatar.component';
+
 type Slots = Record<Position, (DreamTeamPlayer | null)[]>;
 
 interface PitchSlot {
@@ -198,47 +201,37 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
           <ion-note class="hint" color="warning">Plan nicht gespeichert: {{ saveError() }}</ion-note>
         }
 
-        <div class="pitch">
-          <div class="mark outline"></div>
-          <div class="mark half"></div>
-          <div class="mark circle"></div>
-          <div class="mark box top"></div>
-          <div class="mark box bottom"></div>
-
+        <app-pitch>
           @for (row of rows(); track row.position) {
             <div class="row">
               @for (slot of row.slots; track slot.index) {
                 <button
                   type="button"
                   class="slot"
-                  [class.empty]="!slot.player"
-                  [class.mine]="slot.player?.ownedByMe"
                   [attr.aria-label]="slotLabel(row.position, slot)"
                   (click)="openPicker(row.position, slot)"
                 >
                   @if (slot.player; as p) {
-                    <span class="token num">
-                      {{ round(p.expectedPoints) }}
-                      @if (p.status !== 0) {
-                        <span class="marker" [class.injured]="p.status === 2">{{ p.status === 2 ? '+' : '!' }}</span>
-                      }
-                      @if (p.ownedByMe) {
-                        <span class="owned" title="Mein Kader">✓</span>
-                      }
-                    </span>
-                    <span class="name">{{ short(p.name) }}</span>
-                    <span class="team num">{{ money(p.marketValue) }}</span>
+                    <app-pitch-token
+                      [playerId]="p.playerId"
+                      [name]="p.name"
+                      [position]="p.position"
+                      [value]="round(p.expectedPoints)"
+                      [label]="short(p.name)"
+                      [sub]="money(p.marketValue)"
+                      [status]="p.status"
+                      [owned]="p.ownedByMe"
+                    />
                   } @else {
-                    <span class="token">+</span>
-                    <span class="name">{{ labels[row.position] }}</span>
+                    <app-pitch-token [label]="labels[row.position]" />
                   }
                 </button>
               }
             </div>
           }
-        </div>
+        </app-pitch>
         <div class="legend">
-          Zahl im Kreis: erwartete Punkte · <span class="owned-dot">✓</span> mein Kader · Platz antippen zum Tauschen
+          Zahl am Spieler: erwartete Punkte · <span class="owned-dot">✓</span> mein Kader · Platz antippen zum Tauschen
         </div>
 
         @if ((dirty() && t.players.length > 0) || hasPlan()) {
@@ -264,10 +257,17 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
                 detail="false"
                 [class.me]="p.ownedByMe"
               >
-                <span slot="start" class="pill">{{ labels[p.position] ?? '–' }}</span>
+                <app-player-avatar
+                  slot="start"
+                  [playerId]="p.playerId"
+                  [name]="p.name"
+                  [position]="p.position"
+                  [size]="40"
+                />
                 <ion-label>
                   <h3>{{ p.name }}</h3>
                   <p>
+                    <span [class]="'pill mini pos-' + p.position">{{ labels[p.position] ?? '–' }}</span>
                     {{ p.teamName ?? '–' }}
                     @if (p.ownedByMe) {
                       · <span class="mine-text">mein Kader</span>
@@ -315,7 +315,13 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
           <ion-content>
             @if (picking()?.current; as current) {
               <div class="current">
-                <div>
+                <app-player-avatar
+                  [playerId]="current.playerId"
+                  [name]="current.name"
+                  [position]="current.position"
+                  [size]="40"
+                />
+                <div class="now">
                   <div class="label">Jetzt</div>
                   <div class="strong">{{ current.name }}</div>
                   <div class="small num">
@@ -338,6 +344,13 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
               <ion-list>
                 @for (c of filteredCandidates(); track c.playerId) {
                   <ion-item button detail="false" [disabled]="inTeam(c)" [class.me]="c.ownedByMe" (click)="put(c)">
+                    <app-player-avatar
+                      slot="start"
+                      [playerId]="c.playerId"
+                      [name]="c.name"
+                      [position]="c.position"
+                      [size]="40"
+                    />
                     <ion-label>
                       <h3>{{ c.name }}</h3>
                       <p>
@@ -396,13 +409,15 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     .save-state.warn {
       color: var(--ion-color-warning);
     }
-    .controls {
+    .controls,
+    .summary {
       display: grid;
       grid-template-columns: auto 1fr;
       gap: 10px;
       margin: 12px 12px 4px;
       padding: 10px 12px;
-      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
       background: var(--ion-card-background);
     }
     .formation ion-select {
@@ -449,13 +464,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       font-weight: 600;
     }
     .summary {
-      display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      margin: 8px 12px 4px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: var(--ion-card-background);
+      margin-top: 8px;
     }
     .label {
       color: var(--ion-color-medium);
@@ -491,142 +502,27 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       font-size: 13px;
     }
 
-    .pitch {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-      min-height: 440px;
-      margin: 10px 12px 4px;
-      padding: 22px 2px;
-      overflow: hidden;
-      border-radius: 12px;
-      background: repeating-linear-gradient(180deg, #2e7d3a 0, #2e7d3a 44px, #29723a 44px, #29723a 88px);
-    }
-    .mark {
-      position: absolute;
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      pointer-events: none;
-    }
-    .outline {
-      inset: 8px;
-      border-radius: 4px;
-    }
-    .half {
-      top: 50%;
-      left: 8px;
-      right: 8px;
-      height: 0;
-      border-width: 2px 0 0;
-    }
-    .circle {
-      top: 50%;
-      left: 50%;
-      width: 76px;
-      height: 76px;
-      border-radius: 50%;
-      transform: translate(-50%, -50%);
-    }
-    .box {
-      left: 26%;
-      right: 26%;
-      height: 11%;
-    }
-    .box.top {
-      top: 8px;
-      border-top: 0;
-    }
-    .box.bottom {
-      bottom: 8px;
-      border-bottom: 0;
-    }
     .row {
       position: relative;
-      z-index: 1;
       display: flex;
       justify-content: space-evenly;
     }
     .slot {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
       width: 19%;
       max-width: 78px;
       padding: 0;
       border: 0;
       background: none;
-      color: #fff;
       font: inherit;
       cursor: pointer;
     }
-    .token {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 40px;
-      height: 40px;
-      border: 2px solid var(--ion-color-primary);
-      border-radius: 50%;
-      background: rgba(15, 17, 21, 0.88);
-      font-size: 14px;
-      font-weight: 700;
-    }
-    .slot.mine .token {
-      border-color: var(--ion-color-success);
-    }
-    .slot.empty .token {
-      border: 2px dashed rgba(255, 255, 255, 0.75);
-      background: rgba(255, 255, 255, 0.12);
-      font-size: 22px;
-      font-weight: 400;
-    }
-    .marker,
-    .owned {
-      position: absolute;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      font-size: 11px;
-      font-weight: 800;
-      line-height: 1;
-    }
-    .marker {
-      top: -4px;
-      right: -6px;
-      background: #f59e0b;
-      color: #111;
-    }
-    .marker.injured {
-      background: var(--ion-color-danger);
-      color: #fff;
-    }
-    .owned {
-      top: -4px;
-      left: -6px;
-      background: var(--ion-color-success);
-      color: #fff;
-    }
-    .name,
-    .team {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-    }
-    .name {
-      margin-top: 3px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .team {
-      font-size: 9.5px;
-      opacity: 0.85;
+    .mini {
+      min-width: 0;
+      margin-right: 2px;
+      padding: 0 5px;
+      font-size: 10px;
+      line-height: 16px;
+      vertical-align: 1px;
     }
     .legend {
       padding: 4px 16px 0;
@@ -661,12 +557,16 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     .current {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      gap: 12px;
       margin: 10px 12px 4px;
       padding: 10px 12px;
-      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
       background: var(--ion-card-background);
+    }
+    .now {
+      flex: 1;
+      min-width: 0;
     }
     .current-actions {
       display: flex;
@@ -700,6 +600,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     IonIcon,
     IonModal,
     IonSearchbar,
+    PitchComponent,
+    PitchTokenComponent,
+    PlayerAvatarComponent,
   ],
 })
 export class DreamTeamPage implements OnDestroy {

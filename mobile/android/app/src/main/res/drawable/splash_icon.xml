@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Symbol des Startbildschirms: orangener Kreis mit dem K-Pfeil. Der Kreis füllt genau die
+     2/3-Maske, die Android für Startbildschirm-Symbole ohne eigenen Hintergrund vorsieht. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,18a36,36 0,1 1,0 72a36,36 0,1 1,0 -72z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="18"
+                android:startY="18"
+                android:endX="90"
+                android:endY="90">
+                <item android:offset="0" android:color="#FFFF8A3D" />
+                <item android:offset="1" android:color="#FFE8440D" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M41,37V71M45,59L67,37M56,37H67V48M52.5,51.5L67,71"
+        android:strokeWidth="9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

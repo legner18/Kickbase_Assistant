@@ -37,7 +37,7 @@ interface MainTab {
       <div slot="top" class="top">
         <ion-toolbar>
           <div class="brand" slot="start">
-            <span class="logo">KA</span>
+            <img class="logo" src="assets/logo.svg" alt="" />
             <span class="name">Kickbase Assistant</span>
           </div>
           @if (leagues.leagues().length > 1) {
@@ -84,15 +84,10 @@ interface MainTab {
       font-weight: 700;
     }
     .logo {
-      display: grid;
-      place-items: center;
       width: 28px;
       height: 28px;
-      border-radius: 8px;
-      background: var(--ion-color-primary);
-      color: var(--ion-color-primary-contrast);
-      font-size: 12px;
-      letter-spacing: 0.5px;
+      border-radius: 7px;
+      box-shadow: 0 2px 8px rgba(var(--ion-color-primary-rgb), 0.35);
     }
     .name {
       font-size: 16px;

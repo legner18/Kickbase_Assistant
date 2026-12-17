@@ -19,9 +19,10 @@ import {
   pointChanges,
   pointsByKey,
   summarizeEvents,
-  teamBadge,
   teamKey,
 } from '../core/live-matches';
+import { PlayerAvatarComponent } from './player-avatar.component';
+import { TeamCrestComponent } from './team-crest.component';
 
 interface TeamPanel {
   loading: boolean;
@@ -92,7 +93,7 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
               [attr.aria-expanded]="isSelected(match, team)"
               (click)="toggle(match, team)"
             >
-              <span class="crest">{{ badge(team) }}</span>
+              <app-team-crest [teamId]="team.teamId" [name]="team.name" [symbol]="team.symbol" [size]="30" />
               <span class="tname">
                 <span class="name">{{ team.name ?? team.symbol ?? team.teamId }}</span>
                 @if (team.ownPlayerCount > 0) {
@@ -118,12 +119,20 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
               } @else if (panel.data; as team) {
                 @for (p of team.players; track p.playerId) {
                   <div class="prow" [class.me]="p.isMine" [class.link]="p.hasDetail" (click)="openPlayer(p)">
-                    <span class="pill">{{ p.position ? labels[p.position] : '–' }}</span>
+                    <app-player-avatar
+                      [playerId]="p.playerId"
+                      [name]="p.playerName"
+                      [position]="p.position"
+                      [size]="32"
+                    />
                     <div class="pname">
                       <div class="name">{{ p.playerName }}</div>
                       <div class="pmeta">
+                        @if (p.position && labels[p.position]; as pos) {
+                          <span [class]="'pill mini pos-' + p.position">{{ pos }}</span>
+                        }
                         @if (p.isMine) {
-                          <span class="pill primary">Ich</span>
+                          <span class="pill mini primary">Ich</span>
                         } @else if (p.ownerManagerName) {
                           <span>{{ p.ownerManagerName }}</span>
                         }
@@ -158,42 +167,41 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
     .live-tag{color:var(--ion-color-danger);font-size:12px}
     .dot{display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:50%;background:var(--ion-color-danger);animation:pulse 1.4s infinite}
     @keyframes pulse{50%{opacity:.3}}
-    .match{margin:0 12px 10px;padding:8px 4px 4px;border:1px solid var(--ion-border-color);border-radius:12px;background:var(--ion-card-background)}
-    .match.live{border-color:rgba(var(--ion-color-danger-rgb),.4)}
+    .match{margin:0 12px 10px;padding:8px 4px 4px;border:1px solid rgba(255,255,255,.06);border-radius:14px;background:var(--ion-card-background)}
+    .match.live{border-color:rgba(var(--ion-color-danger-rgb),.35);background:linear-gradient(180deg,rgba(var(--ion-color-danger-rgb),.08),transparent 56px),var(--ion-card-background)}
     .meta{display:flex;justify-content:space-between;align-items:center;padding:0 8px 4px;min-height:22px}
     .status{display:inline-flex;align-items:center;gap:4px;color:var(--ion-color-medium);font-size:12px;font-weight:600}
     .status.Live{color:var(--ion-color-danger)}
-    .meta .pill{min-width:0}
+    .meta .pill,.mini{min-width:0}
+    .mini{padding:0 5px;font-size:10px;line-height:15px}
     .pill.warn{background:rgba(var(--ion-color-warning-rgb),.18);color:var(--ion-color-warning);font-size:10px}
     .cols{display:flex;color:var(--ion-color-medium);font-size:10px;text-transform:uppercase}
     .cols span{width:44px;text-align:right}
     .cols span+span{width:30px}
-    .team{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left}
+    .team{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left}
     .team.sel{background:rgba(var(--ion-color-primary-rgb),.12)}
     .team:disabled{opacity:1}
-    .crest{display:grid;flex:none;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.08);font-size:9px;font-weight:800;letter-spacing:.02em}
     .tname{display:flex;flex:1;flex-direction:column;min-width:0}
     .name{overflow:hidden;font-size:14px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
     .own{color:var(--ion-color-success);font-size:11px}
     .delta{color:var(--ion-color-success);font-size:11px;font-weight:700}
     .delta.down,.neg{color:var(--ion-color-danger)}
     .tpts{width:44px;color:var(--ion-color-medium-tint);font-size:14px;text-align:right}
-    .goals{width:30px;font-size:18px;font-weight:800;text-align:right}
+    .goals{width:30px;font-size:20px;font-weight:800;text-align:right}
     .panel{margin:4px 4px 2px;border-top:1px solid var(--ion-border-color)}
     .pstate,.pfoot{padding:10px 8px;color:var(--ion-color-medium);font-size:12px;text-align:center}
     .pfoot{padding:6px 8px 2px;text-align:right;font-size:11px}
-    .prow{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;column-gap:8px;padding:6px 6px;border-bottom:1px solid var(--ion-border-color)}
+    .prow{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;column-gap:10px;padding:6px;border-bottom:1px solid var(--ion-border-color)}
     .prow.me{background:rgba(var(--ion-color-primary-rgb),.1)}
     .prow.link{cursor:pointer}
-    .prow>.pill{white-space:nowrap}
-    .pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:var(--ion-color-medium);font-size:11px}
+    .pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:1px;color:var(--ion-color-medium);font-size:11px}
     .ev{padding:0 5px;border-radius:5px;background:rgba(255,255,255,.08);font-size:10px}
     .ev.good{color:var(--ion-color-success)}
     .ev.bad{color:var(--ion-color-danger)}
     .ev.warn{color:var(--ion-color-warning)}
     .ppts{display:flex;align-items:baseline;gap:6px;font-size:15px;font-weight:700}
   `,
-  imports: [IonSpinner],
+  imports: [IonSpinner, PlayerAvatarComponent, TeamCrestComponent],
 })
 export class LiveMatchesComponent {
   private readonly service = inject(LiveMatchesService);
@@ -222,7 +230,6 @@ export class LiveMatchesComponent {
 
   protected readonly statusLabel = matchStatusLabel;
   protected readonly canOpen = canOpenMatch;
-  protected readonly badge = teamBadge;
   protected readonly events = (p: LiveTeamPlayer) => summarizeEvents(p.eventKeys);
 
   constructor() {

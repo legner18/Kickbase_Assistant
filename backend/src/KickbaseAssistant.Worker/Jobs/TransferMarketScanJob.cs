@@ -268,7 +268,7 @@ public class TransferMarketScanJob(
                 existing[entry.Id] = team;
             }
 
-            var imageUrl = TeamCrestUrl.From(entry.ImagePath);
+            var imageUrl = TeamCrestUrl.From(entry.ImagePath) ?? TeamCrestUrl.ForTeam(entry.Id);
             team.CompetitionId = competitionId;
             team.Name = entry.Name;
             team.ImageUrl = imageUrl ?? team.ImageUrl;
@@ -288,7 +288,7 @@ public class TransferMarketScanJob(
                 .Concat(sample.OtherFields?.Keys ?? Enumerable.Empty<string>());
             logger.Log(
                 withCrest == table.Count ? LogLevel.Information : LogLevel.Warning,
-                "Wappen: {WithCrest} von {Count} Vereinen mit lesbarem Bild (Beispiel tim = {ImagePath}), Felder der Tabelle: {Fields}",
+                "Wappen: {WithCrest} von {Count} Vereinen mit Bild (Beispiel tim = {ImagePath}, sonst über die Id), Felder der Tabelle: {Fields}",
                 withCrest, table.Count, sample.ImagePath ?? "fehlt", string.Join(", ", fields));
         }
     }

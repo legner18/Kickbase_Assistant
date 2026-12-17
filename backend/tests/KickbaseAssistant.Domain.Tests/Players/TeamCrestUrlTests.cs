@@ -13,6 +13,21 @@ public class TeamCrestUrlTests
         Assert.Equal(expected, TeamCrestUrl.From(raw));
 
     [Theory]
+    [InlineData("2", "https://kickbase.b-cdn.net/pool/teams/2.png")]
+    [InlineData(" 40 ", "https://kickbase.b-cdn.net/pool/teams/40.png")]
+    public void Builds_crest_url_from_team_id(string teamId, string expected) =>
+        Assert.Equal(expected, TeamCrestUrl.ForTeam(teamId));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("t1")]
+    [InlineData("../2")]
+    [InlineData("12345678901")]
+    public void Rejects_team_ids_that_are_no_kickbase_numbers(string? teamId) =>
+        Assert.Null(TeamCrestUrl.ForTeam(teamId));
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
