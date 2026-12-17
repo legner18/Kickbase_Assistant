@@ -23,10 +23,13 @@ import { ApiService } from '../core/api.service';
 import { POSITION_LABELS, money, relativeTime, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
 import { detailLinks } from '../core/links';
+import { matchdayRows, recentValueDays } from '../core/player-detail';
+import type { MatchdayRow } from '../core/player-detail';
 
 import type { ChartBar, ChartPoint } from './charts';
 import { BarChartComponent, LineChartComponent, changeSince } from './charts';
 import { MarketActionsComponent } from './market-actions.component';
+import { TeamCrestComponent } from './team-crest.component';
 
 type Section = 'overview' | 'performance' | 'value' | 'transfers';
 
@@ -91,6 +94,17 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
               }
             </div>
           </div>
+          @if (details.value()?.owner; as owner) {
+            <div class="balance">
+              <span>{{ owner.isMe ? 'Deine Bilanz' : 'Bilanz ' + owner.managerName }}:</span>
+              @if (details.value()?.purchase; as purchase) {
+                <strong class="num" [class]="trend(purchase.profit)">{{ signed(purchase.profit) }}</strong>
+                <span class="small">(gekauft für {{ money(purchase.price) }} am {{ shortDay(purchase.boughtAt) }})</span>
+              } @else {
+                <span class="small">Kaufpreis unbekannt</span>
+              }
+            </div>
+          }
         </div>
 
         <ion-segment [value]="section()" (ionChange)="section.set($any($event.detail.value))">
@@ -129,7 +143,15 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
               <ion-list>
                 <ion-item>
                   <ion-label>
-                    <h3>{{ match.isHome ? 'gegen' : 'bei' }} {{ match.opponentTeamName ?? '–' }}</h3>
+                    <h3 class="match">
+                      <app-team-crest
+                        [url]="crestFor(match.matchdayNumber)"
+                        [name]="match.opponentTeamName"
+                        [symbol]="$any(match).opponentTeamSymbol"
+                        [size]="22"
+                      ></app-team-crest>
+                      {{ match.isHome ? 'gegen' : 'bei' }} {{ match.opponentTeamName ?? '–' }}
+                    </h3>
                     <p>{{ kickoff(match.kickoffAt) }}</p>
                     @if (match.odds; as odds) {
                       <div class="odds">
@@ -154,7 +176,10 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
                 @for (f of p.upcomingFixtures; track f.matchdayNumber) {
                   <ion-item>
                     <span slot="start" class="pill">{{ f.matchdayNumber }}.</span>
-                    <ion-label>{{ f.isHome ? 'gegen' : 'bei' }} {{ f.opponentTeamName ?? f.opponentTeamId }}</ion-label>
+                    <ion-label class="match">
+                      <app-team-crest [url]="crestFor(f.matchdayNumber)" [name]="f.opponentTeamName" [size]="22"></app-team-crest>
+                      {{ f.isHome ? 'gegen' : 'bei' }} {{ f.opponentTeamName ?? f.opponentTeamId }}
+                    </ion-label>
                     <span slot="end" class="tier" [attr.data-tier]="f.difficultyTier">{{ tierLabel(f.difficultyTier) }}</span>
                   </ion-item>
                 }
@@ -181,17 +206,32 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
               <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
             } @else {
               <div class="grid">
-                <div><div class="label">Einsätze</div><div class="num">{{ appearances() }} / {{ matchdays().length }}</div></div>
+                <div><div class="label">Einsätze</div><div class="num">{{ appearances() }} / {{ rows().length }}</div></div>
                 <div><div class="label">Startelf</div><div class="num">{{ starts() }}</div></div>
                 <div><div class="label">Beste Punkte</div><div class="num">{{ best() ?? '–' }}</div></div>
               </div>
               <app-bar-chart [bars]="bars()"></app-bar-chart>
+              <div class="section-title">Punkte je Spieltag</div>
               <ion-list>
-                @for (m of matchdaysDesc(); track m.matchdayNumber) {
-                  <ion-item>
+                @for (m of rows(); track m.matchdayNumber) {
+                  <ion-item [attr.aria-label]="rowLabel(m)">
                     <span slot="start" class="pill">{{ m.matchdayNumber }}.</span>
-                    <ion-label>
-                      <p>{{ m.minutesPlayed > 0 ? m.minutesPlayed + ' Min.' : 'kein Einsatz' }}{{ m.startedInLineup ? ' · Startelf' : '' }}</p>
+                    <ion-label class="match">
+                      @if (m.fixture; as f) {
+                        <span class="venue" [title]="f.isHome ? 'Heimspiel' : 'Auswärtsspiel'">{{ f.isHome ? 'H' : 'A' }}</span>
+                        <app-team-crest
+                          [url]="f.opponentCrestUrl"
+                          [name]="f.opponentTeamName"
+                          [symbol]="f.opponentSymbol"
+                          [size]="22"
+                        ></app-team-crest>
+                        @if (f.goalsFor !== null && f.goalsAgainst !== null) {
+                          <span class="result num" [attr.data-outcome]="m.outcome">{{ f.goalsFor }}:{{ f.goalsAgainst }}</span>
+                        }
+                      }
+                      <span class="minutes">
+                        {{ m.minutesPlayed > 0 ? m.minutesPlayed + ' Min.' : 'kein Einsatz' }}{{ m.startedInLineup ? ' · S11' : '' }}
+                      </span>
                     </ion-label>
                     <span slot="end" class="num points" [class]="trend(m.points)">{{ m.points }}</span>
                   </ion-item>
@@ -215,15 +255,18 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
                 [reference]="details.value()?.purchase?.price ?? null"
                 referenceLabel="Kaufpreis"
               ></app-line-chart>
-              @if (details.value()?.purchase; as purchase) {
+              @if (valueDays().length > 0) {
+                <div class="section-title">Letzte 7 Tage</div>
                 <ion-list>
-                  <ion-item>
-                    <ion-label>
-                      <h3>Gekauft für {{ money(purchase.price) }}</h3>
-                      <p>am {{ day(purchase.boughtAt) }} von {{ details.value()!.owner?.isMe ? 'dir' : details.value()!.owner?.managerName }}</p>
-                    </ion-label>
-                    <div slot="end" class="num profit" [class]="trend(purchase.profit)">{{ signed(purchase.profit) }}</div>
-                  </ion-item>
+                  @for (d of valueDays(); track d.date) {
+                    <ion-item>
+                      <ion-label>{{ weekday(d.date) }}</ion-label>
+                      <div slot="end" class="day">
+                        <span class="num">{{ money(d.value) }}</span>
+                        <span class="num day-change" [class]="trend(d.change)">{{ d.change === null ? '–' : signed(d.change) }}</span>
+                      </div>
+                    </ion-item>
+                  }
                 </ion-list>
               }
             }
@@ -359,9 +402,56 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     .tier[data-tier='5'] {
       color: var(--ion-color-danger);
     }
-    .points,
-    .profit {
+    .points {
       font-weight: 700;
+    }
+    .balance {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 6px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ion-border-color);
+      font-size: 14px;
+    }
+    .match {
+      display: flex !important;
+      align-items: center;
+      gap: 8px;
+    }
+    .venue {
+      width: 14px;
+      color: var(--ion-color-medium);
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .result {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .result[data-outcome='win'] {
+      color: var(--ion-color-success);
+    }
+    .result[data-outcome='loss'] {
+      color: var(--ion-color-danger);
+    }
+    .minutes {
+      overflow: hidden;
+      color: var(--ion-color-medium);
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .day {
+      display: flex;
+      gap: 12px;
+      font-size: 14px;
+    }
+    .day-change {
+      min-width: 72px;
+      text-align: right;
     }
   `,
   imports: [
@@ -384,6 +474,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     LineChartComponent,
     BarChartComponent,
     MarketActionsComponent,
+    TeamCrestComponent,
   ],
 })
 export class PlayerPage {
@@ -407,22 +498,30 @@ export class PlayerPage {
     'Details konnten nicht geladen werden.',
   );
 
+  /** Spielplan des Vereins (Gegner, Wappen, Ergebnis); fehlt er, bleiben nur die Punkte. */
+  protected readonly fixtures = leagueResource(
+    () => this.api.getPlayerFixtures(this.playerId()),
+    'Spielplan konnte nicht geladen werden.',
+  );
+
   protected readonly valuePoints = computed<ChartPoint[]>(() =>
     (this.details.value()?.marketValueHistory ?? []).map((d) => ({ date: d.date, value: d.marketValue })),
   );
   protected readonly dayChange = computed(() => this.change(1));
+  protected readonly valueDays = computed(() => recentValueDays(this.valuePoints(), 7));
 
-  protected readonly matchdays = computed(() => this.details.value()?.performance ?? []);
-  protected readonly matchdaysDesc = computed(() => [...this.matchdays()].reverse());
+  /** Gespielte Spieltage, neueste zuerst, mit Gegner. */
+  protected readonly rows = computed(() => matchdayRows(this.details.value()?.performance ?? [], this.fixtures.value() ?? []));
   protected readonly bars = computed<ChartBar[]>(() =>
-    this.matchdays().map((m) => ({ label: `${m.matchdayNumber}.`, value: m.points, muted: m.minutesPlayed === 0 })),
+    [...this.rows()].reverse().map((m) => ({ label: `${m.matchdayNumber}.`, value: m.points, muted: m.minutesPlayed === 0 })),
   );
-  protected readonly appearances = computed(() => this.matchdays().filter((m) => m.minutesPlayed > 0).length);
-  protected readonly starts = computed(() => this.matchdays().filter((m) => m.startedInLineup).length);
+  protected readonly appearances = computed(() => this.rows().filter((m) => m.minutesPlayed > 0).length);
+  protected readonly starts = computed(() => this.rows().filter((m) => m.startedInLineup).length);
   protected readonly best = computed(() => {
-    const played = this.matchdays().filter((m) => m.minutesPlayed > 0);
+    const played = this.rows().filter((m) => m.minutesPlayed > 0);
     return played.length ? Math.max(...played.map((m) => m.points)) : null;
   });
+  private readonly crests = computed(() => new Map((this.fixtures.value() ?? []).map((f) => [f.matchdayNumber, f.opponentCrestUrl])));
 
   protected readonly lineupLabel = computed(() => {
     const latest = this.player.value()?.lineupHistory[0];
@@ -438,6 +537,20 @@ export class PlayerPage {
   /** Änderung des Marktwerts über die letzten Tage, aus dem Verlauf. */
   protected change(days: number): number | null {
     return changeSince(this.valuePoints(), days);
+  }
+
+  /** Wappen des Gegners an einem Spieltag, aus dem Spielplan. */
+  protected crestFor(matchdayNumber: number): string | null {
+    return this.crests().get(matchdayNumber) ?? null;
+  }
+
+  protected rowLabel(m: MatchdayRow): string {
+    const f = m.fixture;
+    const result = f && f.goalsFor !== null && f.goalsAgainst !== null ? `, ${f.goalsFor}:${f.goalsAgainst}` : '';
+    const match = f
+      ? `${f.isHome ? 'Heimspiel gegen' : 'Auswärtsspiel bei'} ${f.opponentTeamName ?? f.opponentSymbol ?? 'unbekannt'}${result}, `
+      : '';
+    return `${m.matchdayNumber}. Spieltag, ${match}${m.points} Punkte`;
   }
 
   protected statusLabel(code: number): string {
@@ -456,6 +569,14 @@ export class PlayerPage {
     return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
   }
 
+  protected shortDay(iso: string): string {
+    return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+  }
+
+  protected weekday(iso: string): string {
+    return new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  }
+
   protected kickoff(iso: string): string {
     return new Date(iso).toLocaleString('de-DE', {
       weekday: 'short',
@@ -467,7 +588,7 @@ export class PlayerPage {
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
-    await Promise.all([this.player.reload(), this.details.reload(), this.marketCard()?.reload()]);
+    await Promise.all([this.player.reload(), this.details.reload(), this.fixtures.reload(), this.marketCard()?.reload()]);
     await event.target.complete();
   }
 }

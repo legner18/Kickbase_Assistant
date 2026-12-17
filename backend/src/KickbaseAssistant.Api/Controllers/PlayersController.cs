@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -60,20 +61,48 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
                     .Where(r => r.LeagueId == leagueId && r.UserId == userId && r.PlayerId == p.Id)
                     .Select(r => (double?)r.FixtureScore)
                     .FirstOrDefault(),
-                // Umbauplan: Kaufpreis darf als Info angezeigt werden, darf aber nirgends in eine
-                // Entscheidung (Sortierung, Verkaufsplaner-Ziel) einfließen - reiner Anzeigewert.
-                // Letzter bekannter Kauf dieses Managers für diesen Spieler; null, wenn der Spieler
-                // vor Beginn des Transfer-Trackings da war oder zugelost wurde (kein Buy-Eintrag).
-                purchasePrice = dbContext.LeagueTransfers
-                    .Where(t => t.LeagueId == leagueId && t.ManagerId == effectiveManagerId && t.PlayerId == p.Id && t.Type == TransferType.Buy)
-                    .OrderByDescending(t => t.OccurredAt)
-                    .Select(t => (int?)t.Price)
-                    .FirstOrDefault(),
             })
             .ToListAsync(ct);
 
-        return Ok(players);
+        // Umbauplan: Kaufpreis darf als Info angezeigt werden, darf aber nirgends in eine
+        // Entscheidung (Sortierung, Verkaufsplaner-Ziel) einfließen - reiner Anzeigewert.
+        // Gilt nur der Kauf, der zum heutigen Besitz gehört (TransferLedger.FindAcquisitions):
+        // nach Verkauf und Rückkauf nicht der alte Preis. purchasePrice bleibt der reine Kaufpreis,
+        // acquisitionValue/profit zählen auch den Startwert zugeloster Spieler.
+        var acquisitions = await dbContext.LoadAcquisitionsAsync(leagueId, effectiveManagerId, players.Select(p => p.id).ToList(), ct);
+
+        return Ok(players.Select(p =>
+        {
+            var acquisition = acquisitions.GetValueOrDefault(p.id, new Acquisition(AcquisitionKind.Unknown, null, null));
+            return new
+            {
+                p.id,
+                p.name,
+                p.teamId,
+                p.teamName,
+                p.position,
+                p.marketValue,
+                p.totalPoints,
+                p.averagePoints,
+                p.statusCode,
+                p.lastSeenAt,
+                p.latestLineupStatus,
+                p.latestMarketValueChange,
+                p.sellScore,
+                p.sellMomentumScore,
+                p.sellLineupScore,
+                p.sellFixtureScore,
+                purchasePrice = acquisition.Kind == AcquisitionKind.Bought ? (int?)acquisition.Value : null,
+                acquisitionValue = acquisition.Value,
+                acquiredAt = acquisition.AcquiredAt,
+                acquisitionKind = AcquisitionKindName(acquisition.Kind),
+                profit = acquisition.ProfitAt(p.marketValue),
+            };
+        }).ToList());
     }
+
+    /// <summary>"bought", "assigned", "unknown" oder "sold" - siehe <see cref="AcquisitionKind"/>.</summary>
+    internal static string AcquisitionKindName(AcquisitionKind kind) => kind.ToString().ToLowerInvariant();
 
     [HttpGet("players/search")]
     public async Task<ActionResult> Search([FromQuery] string q, CancellationToken ct)

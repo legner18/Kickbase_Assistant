@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -34,11 +35,10 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
 
         // Nur Anzeige (siehe GetSquad-Kommentar) - nie Teil der Optimierer-Eingabe (SellCandidate),
         // damit Kaufpreis/Gewinn-Verlust gar nicht erst in die Zielfunktion gelangen kann.
-        var purchasePrices = await dbContext.LeagueTransfers
-            .Where(t => t.LeagueId == leagueId && t.ManagerId == userId && t.Type == TransferType.Buy)
-            .GroupBy(t => t.PlayerId)
-            .Select(g => new { PlayerId = g.Key, Price = g.OrderByDescending(t => t.OccurredAt).First().Price })
-            .ToDictionaryAsync(x => x.PlayerId, x => x.Price, ct);
+        // Nur der Kauf, der zum heutigen Besitz gehört - nach Verkauf und Rückkauf nicht der alte.
+        var purchasePrices = (await dbContext.LoadAcquisitionsAsync(leagueId, userId, squadPlayers.Select(p => p.Id).ToList(), ct))
+            .Where(a => a.Value.Kind == AcquisitionKind.Bought)
+            .ToDictionary(a => a.Key, a => (int)a.Value.Value!.Value);
 
         var candidates = new List<SellCandidate>();
         foreach (var player in squadPlayers)

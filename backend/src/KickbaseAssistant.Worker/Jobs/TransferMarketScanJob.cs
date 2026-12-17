@@ -92,6 +92,7 @@ public class TransferMarketScanJob(
                     teamNames = table.ToDictionary(t => t.Id, t => t.Name);
                     placementsByCompetition[league.CompetitionId] = placements;
                     teamNamesByCompetition[league.CompetitionId] = teamNames;
+                    await UpsertTeamsAsync(league.CompetitionId, table, ct);
                 }
 
                 if (!matchdaysByCompetition.TryGetValue(league.CompetitionId, out matchdays!))
@@ -242,6 +243,54 @@ public class TransferMarketScanJob(
             LineupStatus.Out => 0,
             _ => 50,
         };
+    }
+
+    /// <summary>Einmal je Prozess: Ergebnis und Felder der Tabelle loggen.</summary>
+    private static int _teamFieldsLogged;
+
+    /// <summary>
+    /// Vereine mit Wappen aus der ohnehin geladenen Tabelle (kein zusätzlicher Kickbase-Aufruf).
+    /// Liefert Kickbase das Feld nicht, bleibt ImageUrl null und die Feldnamen landen einmal im Log.
+    /// </summary>
+    private async Task UpsertTeamsAsync(string competitionId, IReadOnlyList<KickbaseTeamDto> table, CancellationToken ct)
+    {
+        var ids = table.Select(t => t.Id).ToList();
+        var existing = await dbContext.Teams.Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
+        var now = DateTimeOffset.UtcNow;
+        var withCrest = 0;
+
+        foreach (var entry in table)
+        {
+            if (!existing.TryGetValue(entry.Id, out var team))
+            {
+                team = new Team { Id = entry.Id, CompetitionId = competitionId, Name = entry.Name };
+                dbContext.Teams.Add(team);
+                existing[entry.Id] = team;
+            }
+
+            var imageUrl = TeamCrestUrl.From(entry.ImagePath);
+            team.CompetitionId = competitionId;
+            team.Name = entry.Name;
+            team.ImageUrl = imageUrl ?? team.ImageUrl;
+            team.UpdatedAt = now;
+            if (imageUrl is not null)
+            {
+                withCrest++;
+            }
+        }
+
+        // Einmal je Prozess, damit sich nach dem Deploy prüfen lässt, ob "tim" wirklich kommt.
+        if (table.Count > 0 && Interlocked.Exchange(ref _teamFieldsLogged, 1) == 0)
+        {
+            var sample = table.FirstOrDefault(t => TeamCrestUrl.From(t.ImagePath) is null) ?? table[0];
+            var fields = new[] { "tid", "tn", "cpl" }
+                .Concat(sample.ImagePath is null ? [] : ["tim"])
+                .Concat(sample.OtherFields?.Keys ?? Enumerable.Empty<string>());
+            logger.Log(
+                withCrest == table.Count ? LogLevel.Information : LogLevel.Warning,
+                "Wappen: {WithCrest} von {Count} Vereinen mit lesbarem Bild (Beispiel tim = {ImagePath}), Felder der Tabelle: {Fields}",
+                withCrest, table.Count, sample.ImagePath ?? "fehlt", string.Join(", ", fields));
+        }
     }
 
     private async Task WriteTeamFixturesAsync(

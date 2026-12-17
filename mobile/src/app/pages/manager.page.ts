@@ -85,7 +85,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
           } @else if (squad.error()) {
             <div class="state">{{ squad.error() }}</div>
           } @else if (squad.value(); as players) {
-            <app-player-list [players]="players" [showProfit]="details.value()?.isMe ?? false"></app-player-list>
+            <app-player-list [players]="players"></app-player-list>
           }
         }
         @default {
@@ -122,14 +122,30 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
                 <div class="grid">
                   <div><div class="label">Transfers</div><div class="num">{{ m.transferCount }}</div></div>
                   <div>
-                    <div class="label">Bilanz</div>
-                    <div class="num" [class]="trend(m.transferBalance)">{{ signed(m.transferBalance) }}</div>
+                    <div class="label">Gewinn</div>
+                    @if (m.realizedProfit !== undefined) {
+                      <div class="num" [class]="trend(m.realizedProfit)">{{ signed(m.realizedProfit) }}</div>
+                    } @else {
+                      <div class="num">–</div>
+                    }
                   </div>
                   <div>
                     <div class="label">Ø Aufpreis</div>
                     <div class="num">{{ m.averageOverpayPercent === null ? '–' : (m.averageOverpayPercent.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %') }}</div>
                   </div>
                 </div>
+                @if (m.salesCount !== undefined) {
+                  <p class="note">
+                    Gewinn = Verkaufspreis minus Kaufpreis (bei Startspielern Startwert) aus
+                    {{ m.salesCount }} {{ m.salesCount === 1 ? 'Verkauf' : 'Verkäufen' }}, davon
+                    {{ m.profitableSalesCount ?? 0 }} mit Plus.
+                    @if ((m.salesWithoutPurchaseCount ?? 0) > 0) {
+                      {{ m.salesWithoutPurchaseCount }}
+                      {{ m.salesWithoutPurchaseCount === 1 ? 'Verkauf' : 'Verkäufe' }} ohne bekannten Kaufpreis
+                      {{ m.salesWithoutPurchaseCount === 1 ? 'zählt' : 'zählen' }} nicht mit.
+                    }
+                  </p>
+                }
                 @if (m.transfers.length === 0) {
                   <div class="state">Noch keine Transfers.</div>
                 } @else {
@@ -141,7 +157,16 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
                           <h3>{{ t.playerName }}</h3>
                           <p>{{ day(t.occurredAt) }} · {{ t.type === 'Buy' ? 'von' : 'an' }} {{ t.otherManagerName ?? 'Kickbase' }}</p>
                         </ion-label>
-                        <div slot="end" class="num">{{ money(t.price) }}</div>
+                        <div slot="end" class="price">
+                          <div class="num">{{ money(t.price) }}</div>
+                          @if (t.type === 'Sell') {
+                            @if (t.profit !== undefined && t.profit !== null) {
+                              <div class="num small-profit" [class]="trend(t.profit)">{{ signed(t.profit) }}</div>
+                            } @else if (t.profit === null) {
+                              <div class="small">Kauf unbekannt</div>
+                            }
+                          }
+                        </div>
                       </ion-item>
                     }
                   </ion-list>
@@ -208,6 +233,13 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
     }
     .strong {
       font-weight: 700;
+    }
+    .price {
+      text-align: right;
+    }
+    .small-profit {
+      font-size: 12px;
+      font-weight: 500;
     }
   `,
   imports: [

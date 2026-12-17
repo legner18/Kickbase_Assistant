@@ -196,3 +196,46 @@ INSERT INTO "DreamTeamPlans" ("UserId", "LeagueId", "Formation", "Budget", "UseO
   ('u1', 't1', '4-4-2', 200000000, false, false,
    ARRAY['d2', 'd6', 'd7', 'd8', '', 'd15', 'd16', 'd17', 'd18', 'd25', 'd99'], now())
 ON CONFLICT ("LeagueId", "UserId") DO NOTHING;
+
+-- Wappen: Vereine der Beispiel-Competition. ImageUrl bleibt NULL, damit die App lokal den
+-- Ersatz (Kreis mit Kürzel) zeigt; auf dem Server füllt TransferMarketScanJob die Bilder.
+INSERT INTO "Teams" ("Id", "CompetitionId", "Name", "ImageUrl", "UpdatedAt") VALUES
+  ('2', '1', 'Team Nord', NULL, now()),
+  ('3', '1', 'Team Süd', NULL, now()),
+  ('4', '1', 'Team West', NULL, now()),
+  ('5', '1', 'Team Ost', NULL, now()),
+  ('6', '1', 'Team Mitte', NULL, now()),
+  ('7', '1', 'Team Hafen', NULL, now());
+
+-- Beendete Spiele der Spieltage 1-13, damit die Spieltagspunkte auf der Spielerseite einen
+-- Gegner mit Wappen, Heim/Auswärts und Ergebnis haben. Drei Paarungsmuster im Wechsel.
+WITH t(id, name, sym) AS (VALUES
+  ('2', 'Team Nord', 'NOR'), ('3', 'Team Süd', 'SÜD'), ('4', 'Team West', 'WES'),
+  ('5', 'Team Ost', 'OST'), ('6', 'Team Mitte', 'MIT'), ('7', 'Team Hafen', 'HAF'))
+INSERT INTO "LiveMatches" ("Id", "CompetitionId", "MatchdayNumber", "KickoffAt", "HomeTeamId", "HomeTeamName", "HomeTeamSymbol", "AwayTeamId", "AwayTeamName", "AwayTeamSymbol", "HomeGoals", "AwayGoals", "Status", "Minute", "HomeTeamPoints", "AwayTeamPoints", "PointsUpdatedAt", "FinishedAt")
+SELECT 'lp-s' || md || '-' || pr.n, '1', md, now() - (14 - md) * interval '7 days',
+       h.id, h.name, h.sym, a.id, a.name, a.sym,
+       (md * 3 + pr.n) % 4, (md + pr.n * 2) % 3, 'Finished', NULL, NULL, NULL, NULL,
+       now() - (14 - md) * interval '7 days' + interval '2 hours'
+FROM generate_series(1, 13) md
+CROSS JOIN (VALUES (0, 1, '2', '3'), (0, 2, '4', '5'), (0, 3, '6', '7'),
+                   (1, 1, '2', '4'), (1, 2, '3', '6'), (1, 3, '5', '7'),
+                   (2, 1, '2', '5'), (2, 2, '3', '7'), (2, 3, '4', '6')) pr(k, n, t1, t2)
+JOIN t h ON h.id = CASE WHEN md % 2 = 0 THEN pr.t1 ELSE pr.t2 END
+JOIN t a ON a.id = CASE WHEN md % 2 = 0 THEN pr.t2 ELSE pr.t1 END
+WHERE pr.k = md % 3;
+
+-- Transfers Bilanz: Einstand je Kaderspieler (TransferLedger.FindAcquisitions) und Gewinn je
+-- Verkauf auf der Managerseite. u1/p8: gekauft und verkauft, der Rückkauf ist noch nicht erfasst
+-- -> "Kaufpreis unbekannt" statt alter Kaufpreis. u1/p1: Startspieler mit Startwert. Anna: ein
+-- Verkauf mit Gewinn, Chris: ein gehaltener Kauf (Bilanz auch bei anderen Managern).
+INSERT INTO "LeagueTransfers" ("LeagueId", "ManagerId", "ManagerName", "PlayerId", "PlayerName", "Type", "Price", "OtherManagerName", "MarketValueAtTransfer", "OverpayPercent", "OccurredAt") VALUES
+  ('t1', 'u1', 'Owner Test', 'p8', 'Nico Links', 'Buy', 3000000, NULL, NULL, NULL, now() - interval '20 days'),
+  ('t1', 'u1', 'Owner Test', 'p8', 'Nico Links', 'Sell', 4000000, NULL, NULL, NULL, now() - interval '5 days'),
+  ('t1', 'm2', 'Anna', 'd28', 'Xaver Joker', 'Buy', 6000000, NULL, NULL, NULL, now() - interval '30 days'),
+  ('t1', 'm2', 'Anna', 'd28', 'Xaver Joker', 'Sell', 7500000, NULL, NULL, NULL, now() - interval '12 days'),
+  ('t1', 'm3', 'Chris', 'd5', 'Arne Turm', 'Buy', 1000000, NULL, NULL, NULL, now() - interval '10 days');
+
+INSERT INTO "AssignedPlayerValues" ("LeagueId", "ManagerId", "PlayerId", "AssignedAt", "MarketValue") VALUES
+  ('t1', 'u1', 'p1', now() - interval '90 days', 5000000)
+ON CONFLICT ("LeagueId", "ManagerId", "PlayerId") DO NOTHING;

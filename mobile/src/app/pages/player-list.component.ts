@@ -4,6 +4,7 @@ import { IonItem, IonLabel, IonList, IonSelect, IonSelectOption } from '@ionic/a
 import { POSITION_LABELS, money, signedMoney, trendClass } from '../core/format';
 import { detailLinks } from '../core/links';
 import { Player } from '../core/models';
+import { playerProfit, profitSummary } from '../core/profit';
 
 type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
 
@@ -20,10 +21,13 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
         <div class="label">MW heute</div>
         <div class="value num" [class]="trend(totalChange())">{{ signed(totalChange()) }}</div>
       </div>
-      @if (showProfit() && totalProfit() !== null) {
+      @if (showProfit() && profits().total !== null) {
         <div>
           <div class="label">Bilanz</div>
-          <div class="value num" [class]="trend(totalProfit())">{{ signed(totalProfit()) }}</div>
+          <div class="value num" [class]="trend(profits().total)">{{ signed(profits().total) }}</div>
+          @if (profits().missing > 0) {
+            <div class="note">ohne {{ profits().missing }}</div>
+          }
         </div>
       }
       <div>
@@ -61,10 +65,15 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
             <div class="num small" [class]="trend(p.latestMarketValueChange)">
               {{ signed(p.latestMarketValueChange) }}
             </div>
-            @if (showProfit() && p.purchasePrice) {
-              <div class="num small" [class]="trend(p.marketValue - p.purchasePrice)">
-                Bilanz {{ signed(p.marketValue - p.purchasePrice) }}
-              </div>
+            @if (showProfit()) {
+              @let value = profit(p);
+              @if (value !== null) {
+                <div class="num small" [class]="trend(value)">
+                  Bilanz {{ signed(value) }}{{ p.acquisitionKind === 'assigned' ? ' (Start)' : '' }}
+                </div>
+              } @else {
+                <div class="note">Kaufpreis unbekannt</div>
+              }
             }
           </div>
         </ion-item>
@@ -112,14 +121,22 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
       font-size: 12px;
       font-weight: 500;
     }
+    .note {
+      color: var(--ion-color-medium);
+      font-size: 11px;
+      font-weight: 500;
+    }
   `,
   imports: [IonList, IonItem, IonLabel, IonSelect, IonSelectOption, RouterLink],
 })
 export class PlayerListComponent {
   protected readonly links = detailLinks();
   readonly players = input.required<Player[]>();
-  /** Kaufpreis-Bilanz nur beim eigenen Kader; bei anderen kennt der Server den Kaufpreis nicht sicher. */
-  readonly showProfit = input(false);
+  /**
+   * Bilanz (Marktwert minus Kaufpreis bzw. Startwert) je Spieler und gesamt - für den eigenen Kader
+   * und den anderer Manager. Spieler ohne bekannten Einstand zählen nicht mit.
+   */
+  readonly showProfit = input(true);
 
   protected readonly sort = signal<SortKey>('position');
 
@@ -128,12 +145,10 @@ export class PlayerListComponent {
   protected readonly totalChange = computed(() =>
     this.players().reduce((sum, p) => sum + (p.latestMarketValueChange ?? 0), 0),
   );
-  protected readonly totalProfit = computed(() => {
-    const bought = this.players().filter((p) => p.purchasePrice);
-    return bought.length === 0 ? null : bought.reduce((sum, p) => sum + p.marketValue - (p.purchasePrice ?? 0), 0);
-  });
+  protected readonly profits = computed(() => profitSummary(this.players()));
 
   protected readonly labels = POSITION_LABELS;
+  protected readonly profit = playerProfit;
   protected readonly money = money;
   protected readonly signed = signedMoney;
   protected readonly trend = trendClass;

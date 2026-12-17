@@ -73,8 +73,18 @@ export interface Player {
   latestLineupStatus: string | null;
   latestMarketValueChange: number | null;
   sellScore: number | null;
+  /** Reiner Kaufpreis des Kaufs, der zum heutigen Besitz gehört; null bei Startspielern. */
   purchasePrice: number | null;
+  /** Kaufpreis oder Startwert (zugeloster Spieler); null, wenn unbekannt. */
+  acquisitionValue?: number | null;
+  acquiredAt?: string | null;
+  /** sold: letzter Transfer ist ein Verkauf (Kader noch nicht abgeglichen oder Kauf noch nicht erfasst). */
+  acquisitionKind?: AcquisitionKind;
+  /** Marktwert minus acquisitionValue. */
+  profit?: number | null;
 }
+
+export type AcquisitionKind = 'bought' | 'assigned' | 'unknown' | 'sold';
 
 export interface LiveManagerStanding {
   managerId: string;
@@ -245,7 +255,19 @@ export interface MarketValueDay {
 /** GET api/leagues/{leagueId}/players/{id}/details: alles zu dem Spieler in dieser Liga. */
 export interface PlayerLeagueDetails {
   owner: { managerId: string; managerName: string; isMe: boolean } | null;
-  purchase: { price: number; boughtAt: string; profit: number } | null;
+  /**
+   * Einstand des heutigen Besitzers (auch anderer Manager): Kaufpreis bzw. bei isAssigned der
+   * Startwert, boughtAt = Kauf- bzw. Zuteilungsdatum, profit = Marktwert minus price.
+   */
+  purchase: {
+    price: number;
+    boughtAt: string;
+    profit: number;
+    managerId?: string;
+    managerName?: string;
+    isMe?: boolean;
+    isAssigned?: boolean;
+  } | null;
   listing: { price: number; expiresAt: string; offerCount: number } | null;
   marketValueHistory: MarketValueDay[];
   performance: MatchdayPoints[];
@@ -261,6 +283,10 @@ export interface ManagerTransfer {
   otherManagerName: string | null;
   overpayPercent: number | null;
   occurredAt: string;
+  /** Nur bei Verkäufen mit bekanntem Kauf bzw. Startwert davor. */
+  acquisitionValue?: number | null;
+  /** Verkaufspreis minus acquisitionValue. */
+  profit?: number | null;
 }
 
 /** GET api/leagues/{leagueId}/managers/{managerId}/details */
@@ -275,7 +301,18 @@ export interface ManagerDetails {
   /** Beim eigenen Konto exakt, sonst geschätzt. */
   balance: { amount: number; isExact: boolean; updatedAt: string } | null;
   transferCount: number;
+  /** Verkäufe minus Käufe (Geldfluss, kein Gewinn). */
   transferBalance: number;
+  /** Summe Verkaufspreis minus Kaufpreis (bzw. Startwert) aller Verkäufe mit bekanntem Einstand. */
+  realizedProfit?: number;
+  salesCount?: number;
+  profitableSalesCount?: number;
+  /** Verkäufe ohne bekannten Kaufpreis (z. B. Startspieler anderer Manager); nicht im Gewinn. */
+  salesWithoutPurchaseCount?: number;
+  /** Marktwert minus Einstand der Kaderspieler mit bekanntem Einstand. */
+  unrealizedProfit?: number;
+  openPositionsCount?: number;
+  squadWithoutPurchaseCount?: number;
   averageOverpayPercent: number | null;
   teamValueHistory: { date: string; teamValue: number; playerCount: number; missingPlayers: number }[];
   matchdays: { matchdayNumber: number; points: number; rank: number }[];
@@ -386,4 +423,28 @@ export interface Lineup {
   isLocked: boolean;
   /** Vorschlag des Optimierers, falls berechenbar */
   suggestion: { formation: string; playerIds: string[]; expectedPoints: number } | null;
+}
+
+/** GET api/players/{id}/fixtures – Spiele des Vereins eines Spielers in der laufenden Saison. */
+export interface PlayerFixture {
+  matchdayNumber: number;
+  kickoffAt: string;
+  status: 'NotStarted' | 'Live' | 'Finished';
+  isHome: boolean;
+  opponentTeamId: string;
+  opponentTeamName: string | null;
+  /** Kürzel von Kickbase, z. B. "BVB". */
+  opponentSymbol: string | null;
+  /** Absolute Adresse des Wappens oder null. */
+  opponentCrestUrl: string | null;
+  goalsFor: number | null;
+  goalsAgainst: number | null;
+}
+
+/** GET api/teams – Vereine mit Wappen. */
+export interface TeamInfo {
+  id: string;
+  competitionId: string;
+  name: string;
+  imageUrl: string | null;
 }

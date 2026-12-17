@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace KickbaseAssistant.Infrastructure.Kickbase.Dtos;
@@ -18,6 +19,18 @@ public class KickbaseTeamDto
     /// <summary>Current league placement (1 = top of the table = toughest opponent).</summary>
     [JsonPropertyName("cpl")]
     public int CurrentPlacement { get; set; }
+
+    /// <summary>
+    /// Wappen - NICHT live verifiziert. Laut Community-Doku ein relativer Pfad wie
+    /// "content/file/….png" (CDN siehe TeamCrestUrl); fehlt das Feld, bleibt es null.
+    /// </summary>
+    [JsonPropertyName("tim")]
+    [JsonConverter(typeof(LenientStringConverter))]
+    public string? ImagePath { get; set; }
+
+    /// <summary>Alle übrigen Felder, nur damit sie einmal ins Log geschrieben werden können.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? OtherFields { get; set; }
 }
 
 public class KickbaseTableResponseDto

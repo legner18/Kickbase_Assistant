@@ -25,6 +25,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<BalanceAlertSent> BalanceAlertsSent => Set<BalanceAlertSent>();
     public DbSet<LeagueBalanceStatus> LeagueBalanceStatuses => Set<LeagueBalanceStatus>();
     public DbSet<TeamFixture> TeamFixtures => Set<TeamFixture>();
+    public DbSet<Team> Teams => Set<Team>();
     public DbSet<PlayerSaleLock> PlayerSaleLocks => Set<PlayerSaleLock>();
     public DbSet<MarketListingHistory> MarketListingHistories => Set<MarketListingHistory>();
     public DbSet<PlayerMarking> PlayerMarkings => Set<PlayerMarking>();
@@ -244,6 +245,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             f.Property(x => x.OpponentTeamName).HasMaxLength(200);
 
             f.HasIndex(x => new { x.CompetitionId, x.TeamId, x.MatchdayNumber }).IsUnique();
+        });
+
+        builder.Entity<Team>(t =>
+        {
+            t.Property(x => x.Id).HasMaxLength(50);
+            t.Property(x => x.CompetitionId).IsRequired().HasMaxLength(50);
+            t.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            t.Property(x => x.ImageUrl).HasMaxLength(500);
         });
 
         builder.Entity<PlayerSaleLock>(l =>

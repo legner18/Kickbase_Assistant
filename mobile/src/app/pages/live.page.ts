@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonContent,
@@ -23,11 +23,13 @@ import {
   LiveProjectionService,
   playerStateLabel,
 } from '../core/live-projection';
+import { LiveMatchesComponent } from './live-matches.component';
 
 /** Alle so viele Sekunden neu laden, solange der Tab offen ist. */
 const REFRESH_SECONDS = 30;
 
 type RankingMode = 'matchday' | 'season';
+type LiveView = 'managers' | 'matches';
 
 const whole = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -35,6 +37,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
 /**
  * Tab 5: Live-Punkte des Spieltags mit Hochrechnung bis Spielende, als Rangliste für Spieltag
  * oder Gesamt. Ein Manager klappt auf und zeigt seine Elf mit Stand, Punkten und Prognose.
+ * Umschaltbar auf die einzelnen Spiele des Spieltags ({@link LiveMatchesComponent}).
  */
 @Component({
   selector: 'app-live',
@@ -44,7 +47,14 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
         <ion-refresher-content></ion-refresher-content>
       </ion-refresher>
 
-      @if (live.loading()) {
+      <ion-segment class="view" [value]="view()" (ionChange)="setView($event.detail.value)">
+        <ion-segment-button value="managers"><ion-label>Manager</ion-label></ion-segment-button>
+        <ion-segment-button value="matches"><ion-label>Spiele</ion-label></ion-segment-button>
+      </ion-segment>
+
+      @if (view() === 'matches') {
+        <app-live-matches />
+      } @else if (live.loading()) {
         <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
       } @else if (live.error()) {
         <div class="state">{{ live.error() }}</div>
@@ -158,6 +168,10 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     </ion-content>
   `,
   styles: `
+    .view {
+      margin: 10px 16px 0;
+      width: auto;
+    }
     .head {
       display: flex;
       justify-content: space-between;
@@ -358,6 +372,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     IonSegmentButton,
     IonSpinner,
     RouterLink,
+    LiveMatchesComponent,
   ],
 })
 export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
@@ -373,6 +388,9 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   );
 
   protected readonly mode = signal<RankingMode>('matchday');
+  /** Manager-Hochrechnung (Standard) oder die einzelnen Spiele des Spieltags. */
+  protected readonly view = signal<LiveView>('managers');
+  private readonly matchesView = viewChild(LiveMatchesComponent);
   /** Aufgeklappte Manager; bleibt beim automatischen Neuladen erhalten. */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
 
@@ -388,9 +406,9 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   protected readonly abs = Math.abs;
 
   ionViewDidEnter(): void {
-    void this.live.reload();
+    void this.reloadView();
     clearInterval(this.timer);
-    this.timer = setInterval(() => void this.live.reload(), REFRESH_SECONDS * 1000);
+    this.timer = setInterval(() => void this.reloadView(), REFRESH_SECONDS * 1000);
   }
 
   ionViewDidLeave(): void {
@@ -402,8 +420,27 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
-    await this.live.reload();
+    await this.reloadView();
     await event.target.complete();
+  }
+
+  /** Lädt nur die sichtbare Ansicht neu; die Spiele laden beim ersten Anzeigen selbst. */
+  private async reloadView(): Promise<void> {
+    if (this.view() === 'matches') {
+      await this.matchesView()?.reload();
+    } else {
+      await this.live.reload();
+    }
+  }
+
+  protected setView(value: unknown): void {
+    const view: LiveView = value === 'matches' ? 'matches' : 'managers';
+    if (view !== this.view()) {
+      this.view.set(view);
+      if (view === 'managers') {
+        void this.live.reload();
+      }
+    }
   }
 
   protected setMode(value: unknown): void {

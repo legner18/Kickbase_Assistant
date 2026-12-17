@@ -1,5 +1,6 @@
-import { Component, computed, input } from '@angular/core';
-import { money } from '../core/format';
+import { Component, computed, input, linkedSignal } from '@angular/core';
+import { money, signedMoney, trendClass } from '../core/format';
+import { nearestIndex } from '../core/player-detail';
 
 export interface ChartPoint {
   /** Datum als ISO-Text (yyyy-mm-dd). */
@@ -29,7 +30,14 @@ function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 }
 
-/** Verlaufskurve (Marktwert, Teamwert) mit Höchst- und Tiefstwert; optional eine Bezugslinie. */
+function longDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' });
+}
+
+/**
+ * Verlaufskurve (Marktwert, Teamwert) mit Höchst- und Tiefstwert; optional eine Bezugslinie.
+ * Antippen oder Ziehen (Finger, Maus, Pfeiltasten) zeigt Datum und Wert des nächsten Punkts.
+ */
 @Component({
   selector: 'app-line-chart',
   template: `
@@ -37,16 +45,42 @@ function shortDate(iso: string): string {
       <div class="empty">Noch kein Verlauf vorhanden.</div>
     } @else {
       <div class="range">
-        <span>Hoch <strong class="num">{{ money(max()) }}</strong></span>
-        <span>Tief <strong class="num">{{ money(min()) }}</strong></span>
-      </div>
-      <svg [attr.viewBox]="'0 0 ' + width + ' ' + height" preserveAspectRatio="none" role="img" [attr.aria-label]="label()">
-        <path class="area" [attr.d]="area()" />
-        @if (referenceY(); as y) {
-          <line class="reference" x1="0" [attr.x2]="width" [attr.y1]="y" [attr.y2]="y" />
+        @if (selected(); as sel) {
+          <span class="tip" [style.left.%]="sel.left" [style.transform]="'translateX(-' + sel.left + '%)'" aria-live="polite">
+            {{ sel.date }} · <strong class="num">{{ money(sel.value) }}</strong>
+            @if (sel.change !== null) {
+              <span class="num" [class]="trend(sel.change)">{{ signed(sel.change) }}</span>
+            }
+          </span>
+        } @else {
+          <span>Hoch <strong class="num">{{ money(max()) }}</strong></span>
+          <span>Tief <strong class="num">{{ money(min()) }}</strong></span>
         }
-        <path class="line" [class.down]="falling()" [attr.d]="line()" vector-effect="non-scaling-stroke" />
-      </svg>
+      </div>
+      <div
+        class="plot"
+        tabindex="0"
+        [attr.aria-label]="label() + ' – antippen oder mit den Pfeiltasten einen Tag wählen'"
+        (pointerdown)="pointer($event, 'down')"
+        (pointermove)="pointer($event, 'move')"
+        (pointerup)="pointer($event, 'up')"
+        (pointercancel)="pointer($event, 'up')"
+        (pointerleave)="pointer($event, 'leave')"
+        (keydown)="key($event)"
+        (blur)="active.set(null)"
+      >
+        <svg [attr.viewBox]="'0 0 ' + width + ' ' + height" preserveAspectRatio="none" role="img" [attr.aria-label]="label()">
+          <path class="area" [attr.d]="area()" />
+          @if (referenceY(); as y) {
+            <line class="reference" x1="0" [attr.x2]="width" [attr.y1]="y" [attr.y2]="y" />
+          }
+          <path class="line" [class.down]="falling()" [attr.d]="line()" vector-effect="non-scaling-stroke" />
+        </svg>
+        @if (selected(); as sel) {
+          <span class="cursor" [style.left.%]="sel.left"></span>
+          <span class="dot" [style.left.%]="sel.left" [style.top.%]="sel.top"></span>
+        }
+      </div>
       <div class="axis">
         <span>{{ first() }}</span>
         @if (reference() !== null) {
@@ -61,11 +95,42 @@ function shortDate(iso: string): string {
       display: block;
       padding: 8px 16px 4px;
     }
+    .plot {
+      position: relative;
+      height: 140px;
+      outline: none;
+      cursor: crosshair;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
     svg {
       display: block;
       width: 100%;
-      height: 140px;
+      height: 100%;
       overflow: visible;
+    }
+    .cursor,
+    .dot {
+      position: absolute;
+      pointer-events: none;
+    }
+    .cursor {
+      top: 0;
+      bottom: 0;
+      border-left: 1px dashed var(--ion-color-medium);
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      border: 2px solid var(--ion-background-color, #000);
+      border-radius: 50%;
+      background: var(--ion-color-primary);
+    }
+    .tip {
+      position: absolute;
+      white-space: nowrap;
     }
     .line {
       fill: none;
@@ -91,6 +156,8 @@ function shortDate(iso: string): string {
       font-size: 12px;
     }
     .range {
+      position: relative;
+      height: 18px;
       margin-bottom: 6px;
     }
     .range strong {
@@ -116,6 +183,12 @@ export class LineChartComponent {
   protected readonly width = WIDTH;
   protected readonly height = HEIGHT;
   protected readonly money = money;
+  protected readonly signed = signedMoney;
+  protected readonly trend = trendClass;
+
+  /** Gewählter Punkt (Index); neue Daten heben die Auswahl auf. */
+  protected readonly active = linkedSignal<ChartPoint[], number | null>({ source: this.points, computation: () => null });
+  private pressed = false;
 
   protected readonly min = computed(() => Math.min(...this.points().map((p) => p.value)));
   protected readonly max = computed(() => Math.max(...this.points().map((p) => p.value)));
@@ -151,6 +224,59 @@ export class LineChartComponent {
     const ref = this.reference();
     return ref === null ? null : this.scale()(ref);
   });
+
+  protected readonly selected = computed(() => {
+    const index = this.active();
+    const points = this.points();
+    if (index === null || index >= points.length) {
+      return null;
+    }
+    const [x, y] = this.coords()[index];
+    return {
+      date: longDate(points[index].date),
+      value: points[index].value,
+      change: index > 0 ? points[index].value - points[index - 1].value : null,
+      left: (x / WIDTH) * 100,
+      top: (y / HEIGHT) * 100,
+    };
+  });
+
+  /** Finger: Antippen und waagrecht Ziehen; Maus: Überfahren. Senkrecht scrollt die Seite weiter. */
+  protected pointer(event: PointerEvent, kind: 'down' | 'move' | 'up' | 'leave'): void {
+    const mouse = event.pointerType === 'mouse';
+    if (kind === 'up' || kind === 'leave') {
+      this.pressed = false;
+      if (kind === 'leave' && mouse) {
+        this.active.set(null);
+      }
+      return;
+    }
+    if (kind === 'down') {
+      this.pressed = true;
+    } else if (!mouse && !this.pressed) {
+      return;
+    }
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const index = nearestIndex(this.points().length, (event.clientX - rect.left) / rect.width);
+    if (index !== null) {
+      this.active.set(index);
+    }
+  }
+
+  /** Pfeiltasten wählen den vorigen/nächsten Tag, Escape hebt die Auswahl auf. */
+  protected key(event: KeyboardEvent): void {
+    const last = this.points().length - 1;
+    const current = this.active() ?? last;
+    if (event.key === 'Escape') {
+      this.active.set(null);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const next = current + (event.key === 'ArrowLeft' ? -1 : 1);
+      this.active.set(Math.min(last, Math.max(0, next)));
+    } else {
+      return;
+    }
+    event.preventDefault();
+  }
 }
 
 export interface ChartBar {
