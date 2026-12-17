@@ -22,7 +22,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// </summary>
 public class BalanceGuardJob(
     KickbaseApiClient kickbaseApiClient,
-    NtfyPushService ntfyPushService,
+    AlertPushService alertPushService,
     PlayerMetricsService playerMetricsService,
     AppDbContext dbContext,
     ILogger<BalanceGuardJob> logger) : IJob
@@ -174,10 +174,11 @@ public class BalanceGuardJob(
             message = $"Verkaufe {names} ({best.Proceeds:+#,0 €;-#,0 €;0 €}) -> Kontostand danach {best.ResultingBalance:+#,0 €;-#,0 €;0 €}, {best.LostExpectedPoints:0.#} erwartete Punkte weniger.";
         }
 
-        await ntfyPushService.SendAsync(
+        await alertPushService.SendAsync(
             title: $"Deadline-Plan {league.Name} - vor dem 22-Uhr-Update verkaufen ⏰",
             message: message,
             tags: "hourglass_flowing_sand,money_with_wings",
+            route: "verkaufsplaner",
             ct: ct);
     }
 
@@ -201,10 +202,11 @@ public class BalanceGuardJob(
 
         var windowLabel = window == BalanceAlertWindow.TwentyFourHour ? "24 Stunden" : "3 Stunden";
         var statusLabel = status == BalanceStatus.Red ? "ROT" : "GELB";
-        await ntfyPushService.SendAsync(
+        await alertPushService.SendAsync(
             title: $"Kontostand {statusLabel} - noch {windowLabel} bis Anpfiff ⚠️",
             message: $"{league.Name}: Kontostand {balance:+#,0 €;-#,0 €;0 €} - Anpfiff {kickoff:dd.MM. HH:mm} Uhr. Bei Minus zum Spieltagsbeginn gibt es 0 Punkte.",
             tags: "rotating_light,money_with_wings",
+            route: "verkaufsplaner",
             ct: ct);
     }
 }

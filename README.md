@@ -56,6 +56,22 @@ bleiben serverseitig im Worker.
 2. `docker compose up --build`.
 3. Api erreichbar unter `http://localhost:5080`.
 
+## Handy-App und Push
+
+Das Frontend ist eine installierbare Web-App (PWA). Der Worker holt alle 5 Minuten die
+LigaInsider-Übersicht (`LigaInsiderNewsJob`) und schickt neue News sowie alle Kickbase-Alarme per
+Web-Push an die eingerichteten Geräte.
+
+1. Schlüsselpaar einmalig erzeugen: `npx web-push generate-vapid-keys`
+2. Denselben Satz bei **Api und Worker** setzen (Umgebungsvariablen oder User Secrets):
+   `WebPush__PublicKey`, `WebPush__PrivateKey`, `WebPush__Subject` (z. B. `mailto:du@example.com`).
+   Mit Docker Compose reichen die `WEB_PUSH_*`-Werte in der `.env`.
+3. Datenbank migrieren (siehe oben), Api, Worker und Frontend neu ausliefern.
+4. Seite am Handy öffnen, unter „App & Push“ installieren und Benachrichtigungen einschalten.
+
+Web-Push braucht HTTPS und den Produktions-Build, mit `ng serve` ist der Service Worker aus. Beim
+allerersten Lauf füllt der News-Job nur die Datenbank, Pushes kommen ab der nächsten neuen News.
+
 ## Stand / offene Punkte
 
 Dies ist das **Grundgerüst (Phase 1)**: Solution-Struktur, DB-Schema, Kickbase-Login mit

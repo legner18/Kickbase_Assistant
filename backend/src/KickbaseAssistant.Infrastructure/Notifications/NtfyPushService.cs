@@ -13,10 +13,12 @@ namespace KickbaseAssistant.Infrastructure.Notifications;
 /// </summary>
 public class NtfyPushService(HttpClient httpClient, IOptions<NtfyOptions> options, ILogger<NtfyPushService> logger)
 {
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.Topic);
+
     public async Task SendAsync(string title, string message, string? tags = null, CancellationToken ct = default)
     {
         var topic = options.Value.Topic;
-        if (string.IsNullOrWhiteSpace(topic))
+        if (!IsConfigured)
         {
             logger.LogWarning("Ntfy:Topic ist nicht konfiguriert - Push wird übersprungen: {Title}", title);
             return;

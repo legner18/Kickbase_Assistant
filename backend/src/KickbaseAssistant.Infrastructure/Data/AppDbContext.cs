@@ -1,4 +1,6 @@
 using KickbaseAssistant.Domain.Leagues;
+using KickbaseAssistant.Domain.News;
+using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Players;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +34,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OwnMarketOffer> OwnMarketOffers => Set<OwnMarketOffer>();
     public DbSet<ManagerMatchdayResult> ManagerMatchdayResults => Set<ManagerMatchdayResult>();
     public DbSet<MatchOdds> MatchOdds => Set<MatchOdds>();
+    public DbSet<LigaInsiderNewsItem> LigaInsiderNews => Set<LigaInsiderNewsItem>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -44,6 +48,29 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             assigned.Property(entity => entity.PlayerId).IsRequired().HasMaxLength(50);
 
             assigned.HasIndex(entity => new { entity.LeagueId, entity.ManagerId, entity.PlayerId }).IsUnique();
+        });
+
+        builder.Entity<LigaInsiderNewsItem>(news =>
+        {
+            news.Property(entity => entity.Id).ValueGeneratedNever();
+            news.Property(entity => entity.Title).IsRequired().HasMaxLength(500);
+            news.Property(entity => entity.Url).IsRequired().HasMaxLength(500);
+            news.Property(entity => entity.PlayerName).HasMaxLength(200);
+            news.Property(entity => entity.TeamName).HasMaxLength(200);
+            news.Property(entity => entity.Category).HasMaxLength(100);
+            news.Property(entity => entity.PlayerId).HasMaxLength(50);
+
+            news.HasIndex(entity => entity.FirstSeenAt);
+        });
+
+        builder.Entity<PushDevice>(device =>
+        {
+            device.Property(entity => entity.Endpoint).IsRequired().HasMaxLength(1000);
+            device.Property(entity => entity.P256dh).IsRequired().HasMaxLength(200);
+            device.Property(entity => entity.Auth).IsRequired().HasMaxLength(100);
+            device.Property(entity => entity.NewsScope).HasConversion<string>().HasMaxLength(10);
+
+            device.HasIndex(entity => entity.Endpoint).IsUnique();
         });
 
         builder.Entity<MatchOdds>(odds =>

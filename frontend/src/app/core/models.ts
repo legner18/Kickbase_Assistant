@@ -798,3 +798,28 @@ export const LINEUP_STATUS_LABELS: Record<string, string> = {
   Bench: 'Bank',
   Out: 'Fehlt',
 };
+
+export interface NewsItem {
+  id: number;
+  title: string;
+  url: string;
+  playerId: string | null;
+  playerName: string | null;
+  teamName: string | null;
+  category: string | null;
+  firstSeenAt: string;
+  isOwnPlayer: boolean;
+}
+
+export type NewsPushScope = 'All' | 'Squad' | 'Off';
+
+export interface PushSettings {
+  newsScope: NewsPushScope;
+  alertsEnabled: boolean;
+}
+
+export interface PushSubscriptionRequest extends Partial<PushSettings> {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}

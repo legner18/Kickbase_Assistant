@@ -16,7 +16,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// movement is reported per league since squad composition differs per league.
 /// </summary>
 public class DailySummaryJob(
-    NtfyPushService ntfyPushService,
+    AlertPushService alertPushService,
     AppDbContext dbContext,
     ILogger<DailySummaryJob> logger) : IJob
 {
@@ -74,10 +74,11 @@ public class DailySummaryJob(
             }
         }
 
-        await ntfyPushService.SendAsync(
+        await alertPushService.SendAsync(
             title: "Tages-Update 📊",
             message: body.ToString().TrimEnd(),
             tags: "bar_chart",
+            route: "",
             ct: ct);
 
         logger.LogInformation(

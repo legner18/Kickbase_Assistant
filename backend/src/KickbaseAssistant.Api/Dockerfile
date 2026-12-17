@@ -1,7 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY KickbaseAssistant.sln .
+COPY KickbaseAssistant.slnx .
 COPY src/KickbaseAssistant.Domain/*.csproj src/KickbaseAssistant.Domain/
 COPY src/KickbaseAssistant.Infrastructure/*.csproj src/KickbaseAssistant.Infrastructure/
 COPY src/KickbaseAssistant.Api/*.csproj src/KickbaseAssistant.Api/

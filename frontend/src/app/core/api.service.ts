@@ -22,11 +22,14 @@ import {
   ManagerStat,
   MarketScanEntry,
   MarketValueHistoryPoint,
+  NewsItem,
   PlayerMarking,
   Player,
   PlayerComparables,
   PlayerDetail,
   PlayerSearchResult,
+  PushSettings,
+  PushSubscriptionRequest,
   SellAlert,
   SellPlan,
   SetMarkingRequest,
@@ -193,5 +196,25 @@ export class ApiService {
 
   getLiveManager(leagueId: string, managerId: string): Observable<LiveManagerDetail> {
     return this.http.get<LiveManagerDetail>(`${this.base}/api/leagues/${leagueId}/live-managers/${managerId}`);
+  }
+
+  getNews(onlySquad: boolean): Observable<NewsItem[]> {
+    return this.http.get<NewsItem[]>(`${this.base}/api/news`, { params: { onlySquad } });
+  }
+
+  getPushPublicKey(): Observable<{ publicKey: string | null }> {
+    return this.http.get<{ publicKey: string | null }>(`${this.base}/api/push/public-key`);
+  }
+
+  savePushSubscription(request: PushSubscriptionRequest): Observable<PushSettings> {
+    return this.http.put<PushSettings>(`${this.base}/api/push/subscription`, request);
+  }
+
+  deletePushSubscription(endpoint: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/api/push/unsubscribe`, { endpoint });
+  }
+
+  sendPushTest(endpoint: string): Observable<{ delivered: boolean }> {
+    return this.http.post<{ delivered: boolean }>(`${this.base}/api/push/test`, { endpoint });
   }
 }

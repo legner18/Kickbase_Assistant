@@ -140,39 +140,3 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-
-.segmented {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 10px;
-  background: var(--fill);
-}
-
-.segmented button {
-  border: none;
-  border-radius: 8px;
-  padding: 0.3rem 0.85rem;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.segmented button:hover {
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.segmented button:active {
-  transform: none;
-}
-
-.segmented .segmented-active,
-.segmented .segmented-active:hover {
-  background: var(--surface-segment);
-  color: var(--text-primary);
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.1),
-    0 0 0 0.5px rgba(0, 0, 0, 0.04);
-}

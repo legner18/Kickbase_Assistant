@@ -615,6 +615,42 @@ input[type='checkbox'] {
   flex-shrink: 0;
 }
 
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+
+.segmented button {
+  border: none;
+  border-radius: 8px;
+  padding: 0.3rem 0.85rem;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.segmented button:hover {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.segmented button:active {
+  transform: none;
+}
+
+.segmented .segmented-active,
+.segmented .segmented-active:hover {
+  background: var(--surface-segment);
+  color: var(--text-primary);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
 .empty-state {
   color: var(--text-muted);
   padding: 2.5rem 1rem;
@@ -873,6 +909,17 @@ input[type='checkbox'] {
 
 .content > :not(router-outlet) {
   display: block;
+}
+
+.content > .update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  padding: 0.6rem 0.75rem 0.6rem 1.1rem;
+  border-radius: var(--radius);
+  background: var(--primary-soft);
 }
 
 @media (prefers-reduced-motion: no-preference) {

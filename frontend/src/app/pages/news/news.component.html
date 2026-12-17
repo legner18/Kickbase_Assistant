@@ -1,0 +1,49 @@
+<div class="card-header page-header">
+  <div>
+    <h1>News</h1>
+    <p class="hint">Quelle: LigaInsider</p>
+  </div>
+  <div class="toolbar">
+    <div class="segmented" role="group" aria-label="Filter">
+      <button type="button" [class.segmented-active]="!onlySquad()" [attr.aria-pressed]="!onlySquad()" (click)="onFilterClick(false)">Alle</button>
+      <button type="button" [class.segmented-active]="onlySquad()" [attr.aria-pressed]="onlySquad()" (click)="onFilterClick(true)">Mein Kader</button>
+    </div>
+  </div>
+</div>
+
+@if (push.isSupported && !push.isActive()) {
+  <p><a routerLink="/app">Als Benachrichtigung aufs Handy holen</a></p>
+}
+
+@if (loading()) {
+  <div class="card"><div class="skeleton" style="height: 320px"></div></div>
+} @else if (failed()) {
+  <p class="empty-state">News konnten nicht geladen werden. <button type="button" (click)="load()">Nochmal</button></p>
+} @else if (news().length === 0) {
+  <p class="empty-state">{{ onlySquad() ? 'Keine aktuellen News zu deinem Kader.' : 'Noch keine News geladen.' }}</p>
+} @else {
+  <div class="card news-list">
+    @for (item of news(); track item.id) {
+      <article class="news-item" [class.own-row]="item.isOwnPlayer">
+        <div class="news-meta">
+          <time class="muted" [attr.datetime]="item.firstSeenAt">{{ item.firstSeenAt | date: 'dd.MM. HH:mm' }}</time>
+          @if (item.playerId) {
+            <a class="news-player" [routerLink]="['/spieler', item.playerId]">{{ item.playerName }}</a>
+          } @else {
+            <span class="news-player">{{ item.playerName ?? 'LigaInsider' }}</span>
+          }
+          @if (item.teamName) {
+            <span class="muted">{{ item.teamName }}</span>
+          }
+          @if (item.isOwnPlayer) {
+            <span class="badge badge-neutral">Kader</span>
+          }
+          @if (item.category && categoryBadge(item.category); as badge) {
+            <span class="badge" [class]="badge">{{ item.category }}</span>
+          }
+        </div>
+        <a class="news-title" [href]="item.url" target="_blank" rel="noopener">{{ item.title }}</a>
+      </article>
+    }
+  </div>
+}

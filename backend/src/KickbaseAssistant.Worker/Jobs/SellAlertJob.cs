@@ -28,7 +28,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// </summary>
 public class SellAlertJob(
     KickbaseApiClient kickbaseApiClient,
-    NtfyPushService ntfyPushService,
+    AlertPushService alertPushService,
     AppDbContext dbContext,
     ILogger<SellAlertJob> logger) : IJob
 {
@@ -193,10 +193,11 @@ public class SellAlertJob(
             body.AppendLine($"{player.Name}: {reason}");
         }
 
-        await ntfyPushService.SendAsync(
+        await alertPushService.SendAsync(
             title: "Verkaufs-Alarm 💰",
             message: body.ToString().TrimEnd(),
             tags: "money_with_wings,warning",
+            route: "verkaufs-alarm",
             ct: ct);
     }
 
