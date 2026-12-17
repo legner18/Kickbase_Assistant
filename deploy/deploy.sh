@@ -47,8 +47,8 @@ upload() {
 
 main() {
   step "Stand"
-  git -C "$REPO" log --oneline -1
-  git -C "$REPO" status --porcelain | grep -q . && echo "(mit nicht committeten Änderungen)" || true
+  git -c safe.directory="$REPO" -C "$REPO" log --oneline -1
+  git -c safe.directory="$REPO" -C "$REPO" status --porcelain | grep -q . && echo "(mit nicht committeten Änderungen)" || true
 
   local dir
   dir="$(backend_dir)"
