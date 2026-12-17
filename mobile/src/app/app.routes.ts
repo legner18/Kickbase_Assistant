@@ -1,13 +1,15 @@
 import { inject } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
+import { AuthService } from './core/auth.service';
 import { SettingsService } from './core/settings.service';
 
-/** Ohne Serveradresse geht es zuerst auf "Verbinden". */
+/** Ohne Serveradresse oder Anmeldung geht es zuerst auf "Verbinden". */
 const requireServer = async () => {
   const settings = inject(SettingsService);
+  const auth = inject(AuthService);
   const router = inject(Router);
-  await settings.load();
-  return settings.serverUrl() ? true : router.parseUrl('/verbinden');
+  await Promise.all([settings.load(), auth.load()]);
+  return settings.serverUrl() && auth.token() ? true : router.parseUrl('/verbinden');
 };
 
 export const routes: Routes = [

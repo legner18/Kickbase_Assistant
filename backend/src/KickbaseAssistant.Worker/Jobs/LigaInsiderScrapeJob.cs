@@ -36,7 +36,8 @@ public class LigaInsiderScrapeJob(
         var ct = context.CancellationToken;
         var now = DateTimeOffset.UtcNow;
 
-        var ownPlayerIds = dbContext.OwnSquadPlayerIds();
+        var ownersByPlayer = await dbContext.SquadOwnersByPlayerAsync(ct);
+        var ownPlayerIds = ownersByPlayer.Keys.ToList();
         var squadPlayers = await dbContext.Players.Where(p => ownPlayerIds.Contains(p.Id)).ToListAsync(ct);
         var playersByTeam = squadPlayers.GroupBy(p => p.TeamId).ToList();
 
@@ -56,7 +57,7 @@ public class LigaInsiderScrapeJob(
         }
 
         var changedPlayers = new List<(Player Player, LineupStatus NewStatus, string? RawLabel)>();
-        var newSellAlerts = new List<(Player Player, string Reason)>();
+        var newSellAlerts = new List<(string UserId, Player Player, string Reason)>();
 
         foreach (var group in playersByTeam)
         {
@@ -129,9 +130,12 @@ public class LigaInsiderScrapeJob(
                 {
                     var label = string.IsNullOrEmpty(rawLabel) ? StatusLabel(newStatus) : rawLabel;
                     var reason = $"Laut LigaInsider nicht mehr in der Startelf ({label})";
-                    if (await SellAlertHelper.TryCreateAsync(dbContext, player.Id, SellAlertSignal.LineupDowngrade, reason, ct))
+                    foreach (var userId in ownersByPlayer[player.Id])
                     {
-                        newSellAlerts.Add((player, reason));
+                        if (await SellAlertHelper.TryCreateAsync(dbContext, userId, player.Id, SellAlertSignal.LineupDowngrade, reason, ct))
+                        {
+                            newSellAlerts.Add((userId, player, reason));
+                        }
                     }
                 }
             }
@@ -141,12 +145,22 @@ public class LigaInsiderScrapeJob(
 
         if (changedPlayers.Count > 0)
         {
-            await PushChangesAsync(changedPlayers, ct);
+            foreach (var userId in ownersByPlayer.Values.SelectMany(ids => ids).Distinct())
+            {
+                var userChanges = changedPlayers.Where(change => ownersByPlayer[change.Player.Id].Contains(userId)).ToList();
+                if (userChanges.Count > 0)
+                {
+                    await PushChangesAsync(userId, userChanges, ct);
+                }
+            }
         }
 
         if (newSellAlerts.Count > 0)
         {
-            await PushSellAlertsAsync(newSellAlerts, ct);
+            foreach (var userAlerts in newSellAlerts.GroupBy(alert => alert.UserId))
+            {
+                await PushSellAlertsAsync(userAlerts.Key, userAlerts.Select(alert => (alert.Player, alert.Reason)).ToList(), ct);
+            }
         }
 
         logger.LogInformation(
@@ -154,7 +168,7 @@ public class LigaInsiderScrapeJob(
             playersByTeam.Count, squadPlayers.Count, changedPlayers.Count, newSellAlerts.Count);
     }
 
-    private async Task PushSellAlertsAsync(List<(Player Player, string Reason)> alerts, CancellationToken ct)
+    private async Task PushSellAlertsAsync(string userId, List<(Player Player, string Reason)> alerts, CancellationToken ct)
     {
         var body = new StringBuilder();
         foreach (var (player, reason) in alerts)
@@ -163,6 +177,7 @@ public class LigaInsiderScrapeJob(
         }
 
         await alertPushService.SendAsync(
+            userId: userId,
             kind: AlertKind.SellAlert,
             title: "Verkaufs-Alarm 💰",
             message: body.ToString().TrimEnd(),
@@ -172,7 +187,7 @@ public class LigaInsiderScrapeJob(
     }
 
     private async Task PushChangesAsync(
-        List<(Player Player, LineupStatus NewStatus, string? RawLabel)> changedPlayers, CancellationToken ct)
+        string userId, List<(Player Player, LineupStatus NewStatus, string? RawLabel)> changedPlayers, CancellationToken ct)
     {
         var body = new StringBuilder();
         foreach (var (player, status, rawLabel) in changedPlayers)
@@ -182,6 +197,7 @@ public class LigaInsiderScrapeJob(
         }
 
         await alertPushService.SendAsync(
+            userId: userId,
             kind: AlertKind.Lineup,
             title: "Aufstellungs-Wächter",
             message: body.ToString().TrimEnd(),

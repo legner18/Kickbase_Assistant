@@ -19,6 +19,9 @@ public enum BalanceAlertWindow
 public class BalanceAlertSent
 {
     public long Id { get; set; }
+
+    /// <summary>Benutzer (Kickbase-User-Id), dem die Zeile gehört.</summary>
+    public required string UserId { get; set; }
     public required string LeagueId { get; set; }
     public int MatchdayNumber { get; set; }
     public BalanceAlertWindow Window { get; set; }

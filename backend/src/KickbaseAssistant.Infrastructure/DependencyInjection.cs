@@ -6,6 +6,7 @@ using KickbaseAssistant.Infrastructure.Odds;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Realtime;
+using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,8 +30,8 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Registers the Kickbase HTTP client. Only the Worker talks to Kickbase directly -
-    /// the Api never forwards Kickbase credentials or calls to the frontend.
+    /// Registers the Kickbase HTTP client with one token per account (see KickbaseTokenProvider).
+    /// The Worker loads all data; the Api only uses it to check credentials at sign-in.
     /// </summary>
     public static IServiceCollection AddKickbaseAssistantKickbaseClient(
         this IServiceCollection services, IConfiguration configuration)
@@ -44,7 +45,11 @@ public static class DependencyInjection
         });
 
         services.AddTransient<KickbaseAuthHandler>();
-        services.AddSingleton<KickbaseAuthService>();
+        services.Configure<AccountOptions>(configuration.GetSection(AccountOptions.SectionName));
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<CredentialProtector>();
+        services.AddSingleton<KickbaseLoginClient>();
+        services.AddSingleton<KickbaseTokenProvider>();
 
         services.AddHttpClient(KickbaseHttpClientNames.Authenticated, (sp, client) =>
         {
@@ -55,8 +60,7 @@ public static class DependencyInjection
         services.AddScoped<KickbaseApiClient>();
         services.AddScoped<LeagueSyncService>();
         services.AddScoped<OwnSquadSyncService>();
-        services.AddScoped<LiveLeagueSyncService>();
-        services.AddScoped<LiveTimelineSyncService>();
+        services.AddScoped<KickbaseSignInService>();
 
         return services;
     }
@@ -77,10 +81,6 @@ public static class DependencyInjection
         });
         services.AddScoped<LigaInsiderClient>();
 
-        services.Configure<NtfyOptions>(configuration.GetSection(NtfyOptions.SectionName));
-        services.AddHttpClient<NtfyPushService>();
-        services.AddScoped<AlertPushService>();
-        services.AddScoped<NewsPushService>();
 
         return services;
     }
@@ -98,6 +98,10 @@ public static class DependencyInjection
         services.AddHttpClient<WebPushService>();
         services.AddScoped<FcmPushService>();
         services.AddScoped<PushDispatcher>();
+        services.Configure<NtfyOptions>(configuration.GetSection(NtfyOptions.SectionName));
+        services.AddHttpClient<NtfyPushService>();
+        services.AddScoped<AlertPushService>();
+        services.AddScoped<NewsPushService>();
 
         return services;
     }
@@ -123,6 +127,8 @@ public static class DependencyInjection
         services.AddSingleton<LiveMarketStateCache>();
         services.AddSingleton<LiveMatchStateCache>();
         services.AddScoped<LiveNotificationService>();
+        services.AddScoped<LiveLeagueSyncService>();
+        services.AddScoped<LiveTimelineSyncService>();
 
         return services;
     }

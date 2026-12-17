@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
+using KickbaseAssistant.Api.Auth;
+using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Realtime;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace KickbaseAssistant.Api.Realtime;
@@ -9,12 +12,13 @@ namespace KickbaseAssistant.Api.Realtime;
 /// <summary>
 /// Live-Punkte push channel (Phase 6). The Worker connects as a privileged SignalR client (it's
 /// the only thing with Kickbase credentials) and calls the Publish* methods whenever it polls a
-/// live update; this hub then re-broadcasts it to every other connected client (the frontend).
+/// live update; this hub then re-broadcasts it: Bundesliga-wide updates to every client, league
+/// updates only to the members of that league (one SignalR group per league).
 ///
 /// The browser reaches this hub through the public reverse proxy, so the Publish* methods only
 /// accept connections that presented LiveHub:PublishKey in the X-Live-Publish-Key header.
 /// </summary>
-public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore statusStore) : Hub
+public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore statusStore, AppDbContext dbContext) : Hub
 {
     private const string IsPublisherItem = "IsPublisher";
 
@@ -23,6 +27,18 @@ public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore sta
         var presentedKey = Context.GetHttpContext()?.Request.Headers[LiveHubOptions.PublishKeyHeader].ToString();
         var isPublisher = IsValidPublishKey(presentedKey);
         Context.Items[IsPublisherItem] = isPublisher;
+
+        if (!isPublisher && Context.User?.FindFirst(SessionAuthDefaults.UserIdClaim)?.Value is { } userId)
+        {
+            var leagueIds = await dbContext.LeagueMembers
+                .Where(member => member.UserId == userId && member.IsActive)
+                .Select(member => member.LeagueId)
+                .ToListAsync(Context.ConnectionAborted);
+            foreach (var leagueId in leagueIds)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, LeagueGroup(leagueId), Context.ConnectionAborted);
+            }
+        }
 
         if (!isPublisher && statusStore.Current is { } status)
         {
@@ -41,7 +57,7 @@ public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore sta
     public async Task PublishMarketUpdate(string leagueId, object payload)
     {
         EnsurePublisher();
-        await Clients.Others.SendAsync("MarketUpdated", leagueId, payload);
+        await Clients.Group(LeagueGroup(leagueId)).SendAsync("MarketUpdated", leagueId, payload);
     }
 
     /// <summary>
@@ -51,7 +67,7 @@ public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore sta
     public async Task PublishSquadUpdate(string leagueId)
     {
         EnsurePublisher();
-        await Clients.Others.SendAsync("SquadUpdated", leagueId);
+        await Clients.Group(LeagueGroup(leagueId)).SendAsync("SquadUpdated", leagueId);
     }
 
     public async Task PublishLiveMatchesUpdate(string competitionId)
@@ -66,6 +82,8 @@ public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore sta
         statusStore.Current = status;
         await Clients.Others.SendAsync("LiveStatusUpdated", status);
     }
+
+    private static string LeagueGroup(string leagueId) => $"league:{leagueId}";
 
     private void EnsurePublisher()
     {

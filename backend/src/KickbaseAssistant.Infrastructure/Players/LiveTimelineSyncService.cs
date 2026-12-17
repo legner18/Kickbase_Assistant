@@ -36,7 +36,12 @@ public class LiveTimelineSyncService(
     {
         var now = DateTimeOffset.UtcNow;
         var leagueIds = leagues.Select(league => league.Id).ToList();
-        var ownUserIds = leagues.Select(league => league.OwnUserId).ToList();
+        // "Eigene" Spieler: die aller Benutzer in diesen Ligen, die werden zuerst aktualisiert.
+        var ownUserIds = await dbContext.LeagueMembers
+            .Where(member => member.IsActive && leagueIds.Contains(member.LeagueId))
+            .Select(member => member.UserId)
+            .Distinct()
+            .ToListAsync(ct);
 
         var managedPlayers = await dbContext.LiveManagerPlayers
             .Where(player => player.Score!.MatchdayNumber == matchdayNumber && leagueIds.Contains(player.Score.LeagueId))

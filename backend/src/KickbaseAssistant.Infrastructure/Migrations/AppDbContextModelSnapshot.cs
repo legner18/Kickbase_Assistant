@@ -22,6 +22,53 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("KickbaseAssistant.Domain.Auth.AuthSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Client")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AuthSessions");
+                });
+
             modelBuilder.Entity("KickbaseAssistant.Domain.Leagues.AssignedPlayerValue", b =>
                 {
                     b.Property<long>("Id")
@@ -78,6 +125,11 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("SentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("Window")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -85,7 +137,7 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LeagueId", "MatchdayNumber", "Window")
+                    b.HasIndex("LeagueId", "UserId", "MatchdayNumber", "Window")
                         .IsUnique();
 
                     b.ToTable("BalanceAlertsSent");
@@ -109,11 +161,6 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
-
-                    b.Property<string>("OwnUserId")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
 
                     b.HasKey("Id");
 
@@ -157,9 +204,14 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("LeagueId")
+                    b.HasIndex("LeagueId", "UserId")
                         .IsUnique();
 
                     b.ToTable("LeagueBalanceStatuses");
@@ -221,6 +273,37 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("LeagueManagerStats");
+                });
+
+            modelBuilder.Entity("KickbaseAssistant.Domain.Leagues.LeagueMember", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LeagueId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("LeagueId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("LeagueMembers");
                 });
 
             modelBuilder.Entity("KickbaseAssistant.Domain.Leagues.LeagueTransfer", b =>
@@ -559,10 +642,17 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<int>("QuietToHour")
                         .HasColumnType("integer");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Endpoint")
                         .IsUnique();
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("PushDevices");
                 });
@@ -1001,9 +1091,14 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("LeagueId", "PlayerId")
+                    b.HasIndex("LeagueId", "UserId", "PlayerId")
                         .IsUnique();
 
                     b.ToTable("OwnMarketOffers");
@@ -1099,9 +1194,14 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("LeagueId", "PlayerId")
+                    b.HasIndex("LeagueId", "UserId", "PlayerId")
                         .IsUnique();
 
                     b.ToTable("PlayerMarkings");
@@ -1162,9 +1262,14 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("LeagueId", "PlayerId")
+                    b.HasIndex("LeagueId", "UserId", "PlayerId")
                         .IsUnique();
 
                     b.ToTable("PlayerSaleLocks");
@@ -1198,11 +1303,18 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Acknowledged");
 
-                    b.HasIndex("PlayerId", "Signal", "CreatedAt");
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("UserId", "PlayerId", "Signal", "CreatedAt");
 
                     b.ToTable("SellAlerts");
                 });
@@ -1245,11 +1357,16 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("ScannedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PlayerId");
 
-                    b.HasIndex("LeagueId", "OverallScore");
+                    b.HasIndex("LeagueId", "UserId", "OverallScore");
 
                     b.ToTable("SquadPlayerScores");
                 });
@@ -1296,6 +1413,51 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("TeamFixtures");
+                });
+
+            modelBuilder.Entity("KickbaseAssistant.Domain.Users.AppUser", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CredentialsRejectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("EncryptedPassword")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsAdmin")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email");
+
+                    b.ToTable("Users");
                 });
 
             modelBuilder.Entity("KickbaseAssistant.Domain.Leagues.LiveManagerPlayer", b =>

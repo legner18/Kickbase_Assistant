@@ -5,6 +5,7 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Players;
+using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -16,7 +17,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// und schreibt das Ergebnis in LeagueBalanceStatus, aus der die Api liest - der Worker ist die
 /// einzige Komponente, die Kickbase direkt anspricht.
 ///
-/// Pusht (ntfy) einmalig pro (Liga, Spieltag, Fenster), wenn der Status beim T-24h- bzw.
+/// Pusht einmalig pro (Benutzer, Liga, Spieltag, Fenster), wenn der Status beim T-24h- bzw.
 /// T-3h-Fenster vor Anpfiff nicht grün ist - siehe BalanceAlertSent für die Dedup-Logik. Am
 /// Vorabend des Spieltags (21 Uhr) trägt der Push zusätzlich eine Verkaufsplaner-Empfehlung
 /// ("Deadline-Plan"), damit noch vor dem 22-Uhr-MW-Update reagiert werden kann.
@@ -40,32 +41,33 @@ public class BalanceGuardJob(
     {
         var ct = context.CancellationToken;
         var now = DateTimeOffset.UtcNow;
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
+        var members = await dbContext.SyncMembersAsync(ct);
         var checkedCount = 0;
 
-        foreach (var league in activeLeagues)
+        foreach (var member in members)
         {
             try
             {
-                await ProcessLeagueAsync(league, now, ct);
+                using var account = KickbaseAccountContext.Use(member.UserId);
+                await ProcessLeagueAsync(member.League, member.UserId, now, ct);
                 checkedCount++;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Kontostand-Wächter: Liga {LeagueName} konnte nicht geprüft werden.", league.Name);
+                logger.LogWarning(ex, "Kontostand-Wächter: Liga {LeagueName} von {UserName} konnte nicht geprüft werden.", member.League.Name, member.UserName);
             }
         }
 
         await dbContext.SaveChangesAsync(ct);
 
-        logger.LogInformation("Kontostand-Wächter fertig: {Count}/{Total} Ligen geprüft.", checkedCount, activeLeagues.Count);
+        logger.LogInformation("Kontostand-Wächter fertig: {Count}/{Total} Kader geprüft.", checkedCount, members.Count);
     }
 
-    private async Task ProcessLeagueAsync(League league, DateTimeOffset now, CancellationToken ct)
+    private async Task ProcessLeagueAsync(League league, string userId, DateTimeOffset now, CancellationToken ct)
     {
         var budget = await kickbaseApiClient.GetMyBudgetAsync(league.Id, ct);
         var ranking = await kickbaseApiClient.GetRankingAsync(league.Id, ct);
-        var me = ranking.Users.FirstOrDefault(u => u.UserId == league.OwnUserId);
+        var me = ranking.Users.FirstOrDefault(u => u.UserId == userId);
         if (me is null)
         {
             return;
@@ -84,7 +86,7 @@ public class BalanceGuardJob(
         var kickoff = nextMatchday.Matches.Min(m => m.KickoffAt);
 
         var squadPlayers = await dbContext.SquadMemberships
-            .Where(m => m.LeagueId == league.Id && m.ManagerId == league.OwnUserId)
+            .Where(m => m.LeagueId == league.Id && m.ManagerId == userId)
             .Select(m => m.Player!)
             .ToListAsync(ct);
 
@@ -94,10 +96,10 @@ public class BalanceGuardJob(
         var status = BalanceGuardCalculator.GetStatus(budget.Budget, positiveBuffer);
         var gaps = RosterCheck.FindGaps(squadPlayers.Select(p => p.Position).ToList());
 
-        var statusRow = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == league.Id, ct);
+        var statusRow = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == league.Id && s.UserId == userId, ct);
         if (statusRow is null)
         {
-            statusRow = new LeagueBalanceStatus { LeagueId = league.Id };
+            statusRow = new LeagueBalanceStatus { UserId = userId, LeagueId = league.Id };
             dbContext.LeagueBalanceStatuses.Add(statusRow);
         }
 
@@ -116,13 +118,13 @@ public class BalanceGuardJob(
             {
                 if (timeToKickoff <= threshold)
                 {
-                    await TrySendAlertAsync(league, nextMatchday.Day, window, status, budget.Budget, kickoff, ct);
+                    await TrySendAlertAsync(league, userId, nextMatchday.Day, window, status, budget.Budget, kickoff, ct);
                 }
             }
 
             if (IsDeadlinePlanHour(now, kickoff))
             {
-                await TrySendDeadlinePlanAsync(league, nextMatchday.Day, squadPlayers, budget.Budget, kickoff, ct);
+                await TrySendDeadlinePlanAsync(league, userId, nextMatchday.Day, squadPlayers, budget.Budget, kickoff, ct);
             }
         }
     }
@@ -135,10 +137,10 @@ public class BalanceGuardJob(
     }
 
     private async Task TrySendDeadlinePlanAsync(
-        League league, int matchdayNumber, List<Player> squadPlayers, double balance, DateTimeOffset kickoff, CancellationToken ct)
+        League league, string userId, int matchdayNumber, List<Player> squadPlayers, double balance, DateTimeOffset kickoff, CancellationToken ct)
     {
         var alreadySent = await dbContext.BalanceAlertsSent.AnyAsync(
-            a => a.LeagueId == league.Id && a.MatchdayNumber == matchdayNumber && a.Window == BalanceAlertWindow.DeadlinePlan, ct);
+            a => a.LeagueId == league.Id && a.UserId == userId && a.MatchdayNumber == matchdayNumber && a.Window == BalanceAlertWindow.DeadlinePlan, ct);
         if (alreadySent)
         {
             return;
@@ -146,13 +148,14 @@ public class BalanceGuardJob(
 
         dbContext.BalanceAlertsSent.Add(new BalanceAlertSent
         {
+            UserId = userId,
             LeagueId = league.Id,
             MatchdayNumber = matchdayNumber,
             Window = BalanceAlertWindow.DeadlinePlan,
             SentAt = DateTimeOffset.UtcNow,
         });
 
-        var lockedIds = (await dbContext.PlayerSaleLocks.Where(l => l.LeagueId == league.Id).Select(l => l.PlayerId).ToListAsync(ct)).ToHashSet();
+        var lockedIds = (await dbContext.PlayerSaleLocks.Where(l => l.LeagueId == league.Id && l.UserId == userId).Select(l => l.PlayerId).ToListAsync(ct)).ToHashSet();
         var candidates = new List<SellCandidate>();
         foreach (var player in squadPlayers)
         {
@@ -176,6 +179,7 @@ public class BalanceGuardJob(
         }
 
         await alertPushService.SendAsync(
+            userId: userId,
             kind: AlertKind.Balance,
             title: $"Deadline-Plan {league.Name} - vor dem 22-Uhr-Update verkaufen ⏰",
             message: message,
@@ -185,10 +189,10 @@ public class BalanceGuardJob(
     }
 
     private async Task TrySendAlertAsync(
-        League league, int matchdayNumber, BalanceAlertWindow window, BalanceStatus status, double balance, DateTimeOffset kickoff, CancellationToken ct)
+        League league, string userId, int matchdayNumber, BalanceAlertWindow window, BalanceStatus status, double balance, DateTimeOffset kickoff, CancellationToken ct)
     {
         var alreadySent = await dbContext.BalanceAlertsSent.AnyAsync(
-            a => a.LeagueId == league.Id && a.MatchdayNumber == matchdayNumber && a.Window == window, ct);
+            a => a.LeagueId == league.Id && a.UserId == userId && a.MatchdayNumber == matchdayNumber && a.Window == window, ct);
         if (alreadySent)
         {
             return;
@@ -196,6 +200,7 @@ public class BalanceGuardJob(
 
         dbContext.BalanceAlertsSent.Add(new BalanceAlertSent
         {
+            UserId = userId,
             LeagueId = league.Id,
             MatchdayNumber = matchdayNumber,
             Window = window,
@@ -205,6 +210,7 @@ public class BalanceGuardJob(
         var windowLabel = window == BalanceAlertWindow.TwentyFourHour ? "24 Stunden" : "3 Stunden";
         var statusLabel = status == BalanceStatus.Red ? "ROT" : "GELB";
         await alertPushService.SendAsync(
+            userId: userId,
             kind: AlertKind.Balance,
             title: $"Kontostand {statusLabel} - noch {windowLabel} bis Anpfiff ⚠️",
             message: $"{league.Name}: Kontostand {balance:+#,0 €;-#,0 €;0 €} - Anpfiff {kickoff:dd.MM. HH:mm} Uhr. Bei Minus zum Spieltagsbeginn gibt es 0 Punkte.",

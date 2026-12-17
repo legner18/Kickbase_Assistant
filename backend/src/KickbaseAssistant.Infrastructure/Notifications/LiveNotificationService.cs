@@ -41,9 +41,12 @@ public class LiveNotificationService(
 
             foreach (var (change, eventKeys) in notableChanges)
             {
-                if (ownPlayers.TryGetValue((change.Match.MatchdayNumber, change.PlayerId), out var inLineup))
+                if (ownPlayers.TryGetValue((change.Match.MatchdayNumber, change.PlayerId), out var owners))
                 {
-                    await SendPlayerEventAsync(change, eventKeys, inLineup, ct);
+                    foreach (var (userId, inLineup) in owners)
+                    {
+                        await SendPlayerEventAsync(userId, change, eventKeys, inLineup, ct);
+                    }
                 }
             }
         }
@@ -86,9 +89,15 @@ public class LiveNotificationService(
 
             stateCache.MatchdayLeaderByLeague[stateKey] = leaderId;
 
-            if (leaderId == league.OwnUserId)
+            var memberIds = await dbContext.LeagueMembers
+                .Where(member => member.LeagueId == league.Id && member.IsActive)
+                .Select(member => member.UserId)
+                .ToListAsync(ct);
+
+            if (memberIds.Contains(leaderId))
             {
                 await alertPushService.SendAsync(
+                    userId: leaderId,
                     kind: AlertKind.LiveLead,
                     title: $"Du führst Spieltag {matchdayNumber} an",
                     message: $"{league.Name}: {leader.Points} Punkte, {leader.Points - runnerUp.Points} vor {runnerUp.ManagerName}.",
@@ -96,10 +105,12 @@ public class LiveNotificationService(
                     route: "live",
                     ct: ct);
             }
-            else if (previousLeaderId == league.OwnUserId)
+
+            if (previousLeaderId is not null && memberIds.Contains(previousLeaderId))
             {
-                var ownPoints = standings.FirstOrDefault(score => score.ManagerId == league.OwnUserId)?.Points;
+                var ownPoints = standings.FirstOrDefault(score => score.ManagerId == previousLeaderId)?.Points;
                 await alertPushService.SendAsync(
+                    userId: previousLeaderId,
                     kind: AlertKind.LiveLead,
                     title: $"{leader.ManagerName} hat dich überholt",
                     message: $"{league.Name}, Spieltag {matchdayNumber}: {leader.ManagerName} {leader.Points} Punkte, du {ownPoints} Punkte.",
@@ -114,26 +125,36 @@ public class LiveNotificationService(
         }
     }
 
-    private async Task<Dictionary<(int MatchdayNumber, string PlayerId), bool>> LoadOwnPlayersAsync(
+    /// <returns>Je Spieltag und Spieler: welche Benutzer ihn haben und ob er bei ihnen aufgestellt ist.</returns>
+    private async Task<Dictionary<(int MatchdayNumber, string PlayerId), List<(string UserId, bool InLineup)>>> LoadOwnPlayersAsync(
         IReadOnlyList<int> matchdayNumbers, IReadOnlyList<League> leagues, CancellationToken ct)
     {
         var leagueIds = leagues.Select(league => league.Id).ToList();
-        var ownUserIds = leagues.Select(league => league.OwnUserId).ToList();
+        var ownUserIds = await dbContext.LeagueMembers
+            .Where(member => member.IsActive && leagueIds.Contains(member.LeagueId))
+            .Select(member => member.UserId)
+            .Distinct()
+            .ToListAsync(ct);
 
         var ownPlayers = await dbContext.LiveManagerPlayers
             .AsNoTracking()
             .Where(player => matchdayNumbers.Contains(player.Score!.MatchdayNumber)
                 && leagueIds.Contains(player.Score.LeagueId)
                 && ownUserIds.Contains(player.Score.ManagerId))
-            .Select(player => new { player.Score!.MatchdayNumber, player.PlayerId, player.InLineup })
+            .Select(player => new { player.Score!.MatchdayNumber, player.Score.ManagerId, player.PlayerId, player.InLineup })
             .ToListAsync(ct);
 
         return ownPlayers
             .GroupBy(player => (player.MatchdayNumber, player.PlayerId))
-            .ToDictionary(group => group.Key, group => group.Any(player => player.InLineup));
+            .ToDictionary(
+                group => group.Key,
+                group => group.GroupBy(player => player.ManagerId)
+                    .Select(byUser => (byUser.Key, byUser.Any(player => player.InLineup)))
+                    .ToList());
     }
 
-    private Task SendPlayerEventAsync(LivePlayerEventChange change, IReadOnlyList<int> eventKeys, bool inLineup, CancellationToken ct)
+    private Task SendPlayerEventAsync(
+        string userId, LivePlayerEventChange change, IReadOnlyList<int> eventKeys, bool inLineup, CancellationToken ct)
     {
         var labels = eventKeys
             .GroupBy(eventKey => eventKey)
@@ -147,6 +168,7 @@ public class LiveNotificationService(
         var lineupNote = inLineup ? string.Empty : " - nicht aufgestellt, zählt nicht";
 
         return alertPushService.SendAsync(
+            userId: userId,
             kind: AlertKind.LiveEvent,
             title: $"{string.Join(" + ", labels)}: {change.PlayerName}",
             message: $"{scoreLine}. Jetzt {change.Points} Punkte{lineupNote}.",

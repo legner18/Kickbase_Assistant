@@ -22,12 +22,18 @@ public class NewsPushService(PushDispatcher pushDispatcher, AppDbContext dbConte
         var devices = await dbContext.PushDevices.AsNoTracking()
             .Where(device => device.NewsScope != NewsPushScope.Off)
             .ToListAsync(ct);
-        if (devices.Count == 0)
-        {
-            return;
-        }
 
-        var ownPlayerIds = (await dbContext.OwnSquadPlayerIds().ToListAsync(ct)).ToHashSet();
+        // Was "mein Spieler" ist, hängt am Benutzer - also pro Benutzer mit seinen Geräten.
+        foreach (var userDevices in devices.GroupBy(device => device.UserId))
+        {
+            var ownPlayerIds = (await dbContext.OwnSquadPlayerIds(userDevices.Key).ToListAsync(ct)).ToHashSet();
+            await SendToUserAsync(newItems, userDevices.ToList(), ownPlayerIds, ct);
+        }
+    }
+
+    private async Task SendToUserAsync(
+        IReadOnlyList<LigaInsiderNewsItem> newItems, List<PushDevice> devices, HashSet<string> ownPlayerIds, CancellationToken ct)
+    {
         var ownNews = newItems.Where(IsOwnPlayer).ToList();
         var otherNews = newItems.Where(item => !IsOwnPlayer(item)).ToList();
 

@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -13,23 +14,24 @@ public class TransferBalanceController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
         }
 
         var transfers = await dbContext.LeagueTransfers
-            .Where(transfer => transfer.LeagueId == leagueId && transfer.ManagerId == league.OwnUserId)
+            .Where(transfer => transfer.LeagueId == leagueId && transfer.ManagerId == userId)
             .Select(transfer => new LedgerTransfer(transfer.PlayerId, transfer.PlayerName, transfer.Type, transfer.Price, transfer.OccurredAt))
             .ToListAsync(ct);
 
         var squad = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == league.OwnUserId)
+            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == userId)
             .Select(membership => new LedgerSquadPlayer(membership.PlayerId, membership.Player!.Name, membership.Player.MarketValue))
             .ToListAsync(ct);
 
         var assignedValues = await dbContext.AssignedPlayerValues
-            .Where(assigned => assigned.LeagueId == leagueId && assigned.ManagerId == league.OwnUserId)
+            .Where(assigned => assigned.LeagueId == leagueId && assigned.ManagerId == userId)
             .ToDictionaryAsync(
                 assigned => assigned.PlayerId,
                 assigned => new AssignedValue(assigned.MarketValue, assigned.AssignedAt),
@@ -41,8 +43,8 @@ public class TransferBalanceController(AppDbContext dbContext) : ControllerBase
             .Where(transfer => transfer.LeagueId == leagueId && transfer.Type == TransferType.Buy && transfer.OverpayPercent != null)
             .Select(transfer => new { transfer.ManagerId, OverpayPercent = transfer.OverpayPercent!.Value })
             .ToListAsync(ct);
-        var ownOverpays = buysWithOverpay.Where(buy => buy.ManagerId == league.OwnUserId).Select(buy => buy.OverpayPercent).ToList();
-        var otherOverpays = buysWithOverpay.Where(buy => buy.ManagerId != league.OwnUserId).Select(buy => buy.OverpayPercent).ToList();
+        var ownOverpays = buysWithOverpay.Where(buy => buy.ManagerId == userId).Select(buy => buy.OverpayPercent).ToList();
+        var otherOverpays = buysWithOverpay.Where(buy => buy.ManagerId != userId).Select(buy => buy.OverpayPercent).ToList();
 
         var closedByProfit = ledger.Closed.OrderByDescending(position => position.Profit).ToList();
         var openByProfit = ledger.Open.OrderByDescending(position => position.Profit).ToList();

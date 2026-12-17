@@ -45,6 +45,9 @@ public class PushDevice
     private static readonly TimeZoneInfo GermanyTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
 
     public long Id { get; set; }
+
+    /// <summary>Benutzer (Kickbase-User-Id), dem die Zeile gehört.</summary>
+    public required string UserId { get; set; }
     public PushChannel Channel { get; set; } = PushChannel.WebPush;
 
     /// <summary>Web-Push: Adresse des Push-Dienstes. FCM: der Registrierungs-Token der App.</summary>

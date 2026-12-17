@@ -4,7 +4,7 @@ namespace KickbaseAssistant.Domain.Tests.Notifications;
 
 public class PushDeviceTests
 {
-    private static PushDevice NewDevice() => new() { Endpoint = "https://fcm.googleapis.com/fcm/send/x", P256dh = "p", Auth = "a" };
+    private static PushDevice NewDevice() => new() { UserId = "u1", Endpoint = "https://fcm.googleapis.com/fcm/send/x", P256dh = "p", Auth = "a" };
 
     [Fact]
     public void NewDevice_HasAllAlertsEnabled()

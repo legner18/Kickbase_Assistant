@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Players;
@@ -16,17 +17,18 @@ public class SquadForecastController(AppDbContext dbContext, PlayerMetricsServic
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
         }
 
         var squad = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == league.OwnUserId)
+            .Where(membership => membership.LeagueId == leagueId && membership.ManagerId == userId)
             .Select(membership => new { membership.PlayerId, membership.Player!.MarketValue })
             .ToListAsync(ct);
 
-        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(status => status.LeagueId == leagueId, ct);
+        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(status => status.LeagueId == leagueId && status.UserId == userId, ct);
         int? updatesUntilKickoff = balanceStatus is null
             ? null
             : MarketValuePredictor.CountUpdatesUntil(DateTimeOffset.UtcNow, balanceStatus.NextKickoffAt, GermanyTimeZone);

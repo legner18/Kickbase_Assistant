@@ -4,13 +4,14 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Leagues;
+using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
 /// <summary>
-/// Phase 2 (Marktwert-Tracker): syncs the user's leagues and their squads, then stores one
+/// Phase 2 (Marktwert-Tracker): loads the squad of every signed-in account per league, then stores one
 /// MarketValueSnapshot per player per day. Trigger fires every minute from 22:01 to 22:45 (see
 /// Program.cs) - Kickbase's own market value update runs at 22:00, and a single fixed-time run
 /// would regularly race it and lock in a false "no change" snapshot. A player is only snapshotted
@@ -18,14 +19,13 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// last run (22:45) is reached - whichever comes first. That also means later runs within the same
 /// window are cheap no-ops for players already snapshotted today.
 ///
-/// Also refreshes the user's own SquadMembership rows (via OwnSquadSyncService, shared with the
+/// Leagues themselves come from the hourly LeagueSyncJob. Also refreshes each user's SquadMembership rows (via OwnSquadSyncService, shared with the
 /// daytime OwnSquadSyncJob) - the only place that records *which* league a squad player actually
 /// belongs to, since Player.IsInSquad itself is a single global flag shared across all leagues a
 /// player happens to be owned in.
 /// </summary>
 public class MarketValueSnapshotJob(
     KickbaseApiClient kickbaseApiClient,
-    LeagueSyncService leagueSyncService,
     OwnSquadSyncService ownSquadSyncService,
     AppDbContext dbContext,
     ILogger<MarketValueSnapshotJob> logger) : IJob
@@ -40,25 +40,26 @@ public class MarketValueSnapshotJob(
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var isLastRunOfWindow = IsAtOrPastCutoff(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, GermanyTimeZone));
 
-        await leagueSyncService.SyncAsync(ct);
-
-        var me = await kickbaseApiClient.GetMeAsync(ct);
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
+        var members = await dbContext.SyncMembersAsync(ct);
         var snapshottedPlayerIds = new HashSet<string>();
         var teamNamesByCompetition = new Dictionary<string, Dictionary<string, string>>();
         var playersUpdated = 0;
         var snapshotsCreated = 0;
 
-        foreach (var league in activeLeagues)
+        foreach (var member in members)
         {
+            var league = member.League;
             IReadOnlyList<KickbaseSquadPlayerDto> squad;
             try
             {
-                squad = await kickbaseApiClient.GetSquadAsync(league.Id, ct);
+                using (KickbaseAccountContext.Use(member.UserId))
+                {
+                    squad = await kickbaseApiClient.GetSquadAsync(league.Id, ct);
+                }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Marktwert-Snapshot: Kader für Liga {LeagueName} konnte nicht geladen werden - übersprungen.", league.Name);
+                logger.LogWarning(ex, "Marktwert-Snapshot: Kader von {UserName} in Liga {LeagueName} konnte nicht geladen werden - übersprungen.", member.UserName, league.Name);
                 continue;
             }
 
@@ -78,7 +79,7 @@ public class MarketValueSnapshotJob(
                 teamNamesByCompetition[league.CompetitionId] = teamNames;
             }
 
-            await ownSquadSyncService.ApplyAsync(league, me.Name, squad, teamNames, ct);
+            await ownSquadSyncService.ApplyAsync(league, member.UserId, member.UserName, squad, teamNames, ct);
             playersUpdated += squad.Count;
 
             foreach (var remotePlayer in squad)
@@ -124,8 +125,8 @@ public class MarketValueSnapshotJob(
         await dbContext.SaveChangesAsync(ct);
 
         logger.LogInformation(
-            "Marktwert-Snapshot fertig: {LeagueCount} Ligen, {PlayerCount} Spieler aktualisiert, {SnapshotCount} neue Snapshots.",
-            activeLeagues.Count, playersUpdated, snapshotsCreated);
+            "Marktwert-Snapshot fertig: {MemberCount} Kader, {PlayerCount} Spieler aktualisiert, {SnapshotCount} neue Snapshots.",
+            members.Count, playersUpdated, snapshotsCreated);
     }
 
     private static bool IsAtOrPastCutoff(DateTimeOffset germanyLocalTime) =>

@@ -11,6 +11,9 @@ public enum SellAlertSignal
 public class SellAlert
 {
     public long Id { get; set; }
+
+    /// <summary>Benutzer (Kickbase-User-Id), dem die Zeile gehört.</summary>
+    public required string UserId { get; set; }
     public required string PlayerId { get; set; }
     public Player? Player { get; set; }
     public SellAlertSignal Signal { get; set; }

@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Leagues;
 using Microsoft.AspNetCore.Mvc;
@@ -15,7 +16,7 @@ public class NewsController(AppDbContext dbContext) : ControllerBase
     [HttpGet]
     public async Task<ActionResult> GetLatest([FromQuery] bool onlySquad, CancellationToken ct)
     {
-        var ownPlayerIds = dbContext.OwnSquadPlayerIds();
+        var ownPlayerIds = dbContext.OwnSquadPlayerIds(User.UserId());
         var news = await dbContext.LigaInsiderNews
             .Where(item => !onlySquad || (item.PlayerId != null && ownPlayerIds.Contains(item.PlayerId)))
             .OrderByDescending(item => item.FirstSeenAt)

@@ -10,7 +10,8 @@ public class LiveLeagueSyncService(KickbaseApiClient kickbaseApiClient, AppDbCon
 {
     private static readonly TimeSpan LineupSyncInterval = TimeSpan.FromMinutes(5);
 
-    public async Task<bool> SyncAsync(League league, int matchdayNumber, bool matchesRefreshed, CancellationToken ct)
+    /// <param name="memberUserId">Ein Benutzer in der Liga; die Aufrufe laufen über sein Kickbase-Konto.</param>
+    public async Task<bool> SyncAsync(League league, string memberUserId, int matchdayNumber, bool matchesRefreshed, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var scores = await dbContext.LiveManagerScores
@@ -27,11 +28,11 @@ public class LiveLeagueSyncService(KickbaseApiClient kickbaseApiClient, AppDbCon
 
         var ranking = await kickbaseApiClient.GetRankingAsync(league.Id, ct);
         var teamCenters = lineupsDue
-            ? await LoadTeamCentersAsync(league, matchdayNumber, ct)
+            ? await LoadTeamCentersAsync(league, memberUserId, matchdayNumber, ct)
             : new Dictionary<string, KickbaseManagerTeamCenterDto>();
 
         var scoresByManager = scores.ToDictionary(score => score.ManagerId);
-        if (teamCenters.TryGetValue(league.OwnUserId, out var ownTeamCenter))
+        if (teamCenters.TryGetValue(memberUserId, out var ownTeamCenter))
         {
             var managerIds = ownTeamCenter.Users.Select(user => user.Id).ToHashSet();
             foreach (var departed in scores.Where(score => !managerIds.Contains(score.ManagerId)))
@@ -81,12 +82,12 @@ public class LiveLeagueSyncService(KickbaseApiClient kickbaseApiClient, AppDbCon
     }
 
     private async Task<Dictionary<string, KickbaseManagerTeamCenterDto>> LoadTeamCentersAsync(
-        League league, int matchdayNumber, CancellationToken ct)
+        League league, string memberUserId, int matchdayNumber, CancellationToken ct)
     {
-        var ownTeamCenter = await kickbaseApiClient.GetManagerTeamCenterAsync(league.Id, league.OwnUserId, matchdayNumber, ct);
-        var teamCenters = new Dictionary<string, KickbaseManagerTeamCenterDto> { [league.OwnUserId] = ownTeamCenter };
+        var ownTeamCenter = await kickbaseApiClient.GetManagerTeamCenterAsync(league.Id, memberUserId, matchdayNumber, ct);
+        var teamCenters = new Dictionary<string, KickbaseManagerTeamCenterDto> { [memberUserId] = ownTeamCenter };
 
-        foreach (var user in ownTeamCenter.Users.Where(user => user.Id != league.OwnUserId))
+        foreach (var user in ownTeamCenter.Users.Where(user => user.Id != memberUserId))
         {
             teamCenters[user.Id] = await kickbaseApiClient.GetManagerTeamCenterAsync(league.Id, user.Id, matchdayNumber, ct);
         }

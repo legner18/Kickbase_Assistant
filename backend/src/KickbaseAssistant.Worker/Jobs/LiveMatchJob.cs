@@ -5,6 +5,7 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Leagues;
+using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Realtime;
@@ -24,6 +25,8 @@ public class LiveMatchJob(
     AppDbContext dbContext,
     ILogger<LiveMatchJob> logger) : IJob
 {
+    private Dictionary<string, string> _memberByLeague = [];
+
     private const int NotStartedStatus = 0;
     private const int FinishedStatus = 2;
     private const int MaxParallelTeamCenterFetches = 3;
@@ -54,7 +57,10 @@ public class LiveMatchJob(
             return;
         }
 
-        var activeLeagues = await dbContext.Leagues.Where(league => league.IsActive).ToListAsync(ct);
+        // Live-Daten der Liga über das Konto eines Mitglieds laden (Admin bevorzugt).
+        var leagueMembers = (await dbContext.SyncMembersAsync(ct)).OnePerLeague();
+        _memberByLeague = leagueMembers.ToDictionary(member => member.League.Id, member => member.UserId);
+        var activeLeagues = leagueMembers.Select(member => member.League).ToList();
         var publishStatus = fullSync;
 
         try
@@ -135,7 +141,12 @@ public class LiveMatchJob(
             {
                 try
                 {
-                    leagueDataChanged |= await liveLeagueSyncService.SyncAsync(league, currentMatchday.Value, refreshedCount > 0, ct);
+                    var memberUserId = _memberByLeague[league.Id];
+                    using (KickbaseAccountContext.Use(memberUserId))
+                    {
+                        leagueDataChanged |= await liveLeagueSyncService.SyncAsync(league, memberUserId, currentMatchday.Value, refreshedCount > 0, ct);
+                    }
+
                     await dbContext.SaveChangesAsync(ct);
                 }
                 catch (Exception ex) when (!KickbaseApiClient.IsBlockedResponse(ex))

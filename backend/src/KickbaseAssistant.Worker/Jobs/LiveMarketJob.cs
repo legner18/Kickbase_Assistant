@@ -1,6 +1,7 @@
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Realtime;
 using Microsoft.EntityFrameworkCore;
@@ -42,13 +43,17 @@ public class LiveMarketJob(
             return;
         }
 
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
+        // Markt und Aktivitäten sind für alle gleich: je Liga über ein Mitglied laden. Eigene
+        // Gebote sieht aber nur das jeweilige Konto - dafür den Markt pro weiterem Benutzer laden.
+        var members = await dbContext.SyncMembersAsync(ct);
         var pushCount = 0;
 
-        foreach (var league in activeLeagues)
+        foreach (var leagueMembers in members.GroupBy(m => m.League.Id))
         {
+            var league = leagueMembers.First().League;
             try
             {
+                using var account = KickbaseAccountContext.Use(leagueMembers.First().UserId);
                 var activities = await kickbaseApiClient.GetActivitiesFeedAsync(league.Id, ct);
                 var parsedTransfers = activities
                     .Where(a => a.Type == TransferActivityType)
@@ -57,7 +62,7 @@ public class LiveMarketJob(
                     .Select(t => t!)
                     .ToList();
 
-                if (await CheckMarketAsync(league.Id, league.Name, parsedTransfers, ct))
+                if (await CheckMarketAsync(league.Id, leagueMembers.First().UserId, league.Name, parsedTransfers, ct))
                 {
                     pushCount++;
                 }
@@ -71,6 +76,20 @@ public class LiveMarketJob(
             {
                 logger.LogWarning(ex, "Live-Markt-Check: Liga {LeagueName} konnte nicht geprüft werden.", league.Name);
             }
+
+            foreach (var other in leagueMembers.Skip(1))
+            {
+                try
+                {
+                    using var account = KickbaseAccountContext.Use(other.UserId);
+                    var listings = await kickbaseApiClient.GetMarketAsync(league.Id, ct);
+                    await RecordOwnOffersAsync(league.Id, other.UserId, listings, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Live-Markt-Check: Gebote von {UserName} in {LeagueName} konnten nicht geladen werden.", other.UserName, league.Name);
+                }
+            }
         }
 
         await dbContext.SaveChangesAsync(ct);
@@ -82,10 +101,10 @@ public class LiveMarketJob(
     }
 
     private async Task<bool> CheckMarketAsync(
-        string leagueId, string leagueName, List<ParsedTransferActivity> parsedTransfers, CancellationToken ct)
+        string leagueId, string userId, string leagueName, List<ParsedTransferActivity> parsedTransfers, CancellationToken ct)
     {
         var listings = await kickbaseApiClient.GetMarketAsync(leagueId, ct);
-        await RecordOwnOffersAsync(leagueId, listings, ct);
+        await RecordOwnOffersAsync(leagueId, userId, listings, ct);
 
         var current = listings.ToDictionary(
             p => p.Id,
@@ -127,14 +146,14 @@ public class LiveMarketJob(
     }
 
     private async Task RecordOwnOffersAsync(
-        string leagueId, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
+        string leagueId, string userId, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
     {
         var ownOffers = listings
             .Where(listing => listing.UserOfferPrice is > 0)
             .ToDictionary(listing => listing.Id);
 
         var existing = await dbContext.OwnMarketOffers
-            .Where(offer => offer.LeagueId == leagueId)
+            .Where(offer => offer.LeagueId == leagueId && offer.UserId == userId)
             .ToListAsync(ct);
 
         dbContext.OwnMarketOffers.RemoveRange(existing.Where(offer => !ownOffers.ContainsKey(offer.PlayerId)));
@@ -146,7 +165,7 @@ public class LiveMarketJob(
         {
             if (!existingByPlayerId.TryGetValue(listing.Id, out var offer))
             {
-                offer = new OwnMarketOffer { LeagueId = leagueId, PlayerId = listing.Id, PlayerName = listing.Name };
+                offer = new OwnMarketOffer { UserId = userId, LeagueId = leagueId, PlayerId = listing.Id, PlayerName = listing.Name };
                 dbContext.OwnMarketOffers.Add(offer);
             }
 

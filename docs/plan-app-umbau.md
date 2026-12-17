@@ -41,15 +41,26 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
 - Backend: Alarm-Arten und Ruhezeit je Gerät (Migration `PushAlertKindsAndQuietHours`),
   FCM-Versand (`FcmPushService`, Migration `AddPushChannel`)
 
-### Phase 2 – Login (klein, Pflicht vor Phase 4)
+### Phase 2 – Login ✅ gebaut
 
-Die Api hat heute keinen Login. Solange sie nur liest, ist das unschön; sobald die App bieten oder
-verkaufen kann, könnte jeder mit der Adresse deine Spieler verkaufen.
-
-- Ein App-Passwort aus der `.env` des Servers, danach ein langlebiges Cookie pro Gerät
-- In der App: Login-Feld auf der Verbinden-Seite, das Passwort speichert das Handy sicher
-  (Android-Keystore), damit man es nur einmal eingibt
-- Alle `/api`-Routen außer Health verlangen den Login, auch für die Web-App
+- Anmeldung mit dem Kickbase-Konto, jedes Kickbase-Konto kann mitmachen; jeder sieht nur seine
+  Ligen und Daten (Migration `MultiUserKickbaseLogin`: Tabellen `Users`, `LeagueMembers`,
+  `AuthSessions`, `UserId` an allen persönlichen Tabellen, bisherige Daten gehen an den bisherigen
+  Besitzer)
+- Kickbase-Passwörter AES-verschlüsselt auf dem Server (`Accounts__EncryptionKey`), der Worker
+  meldet sich je Konto selbst neu an; Jobs laufen je Konto bzw. je Liga über ein Mitglied
+- Neue Konten warten auf Freigabe durch den Admin (das bisherige Konto wird Admin)
+- Jede Anmeldung ist eine eigene Sitzung, 180 Tage gültig und bei Benutzung verlängert; einzelne
+  Geräte lassen sich abmelden
+- Web-App: Login-Seite, HttpOnly-Cookie (SameSite=Strict), Abmelden, Geräteliste und Konten-Freigabe
+  unter „App & Push“
+- Android-App: Login auf der Verbinden-Seite, Token und auf Wunsch E-Mail + Passwort verschlüsselt
+  im Android-Keystore; läuft die Sitzung ab, meldet sich die App damit selbst an. Konten-Freigabe
+  unter „Mehr“
+- Live-Hub schickt Markt- und Kader-Updates nur an Mitglieder der Liga
+- Alle Api-Routen und der Live-Hub verlangen den Login, außer `/api/health` und
+  `/api/auth/status|login|logout`; der Worker kommt am Live-Hub weiter mit dem PublishKey rein
+- Höchstens 5 Login-Versuche pro Minute und Adresse
 
 ### Phase 3 – Spieler- und Manager-Detail (mittel)
 

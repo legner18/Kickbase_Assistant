@@ -8,6 +8,9 @@ namespace KickbaseAssistant.Domain.Leagues;
 public class LeagueBalanceStatus
 {
     public long Id { get; set; }
+
+    /// <summary>Benutzer (Kickbase-User-Id), dem die Zeile gehört.</summary>
+    public required string UserId { get; set; }
     public required string LeagueId { get; set; }
     public double Balance { get; set; }
     public double CreditLimit { get; set; }

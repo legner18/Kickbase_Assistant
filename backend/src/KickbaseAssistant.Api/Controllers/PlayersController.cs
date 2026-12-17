@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
@@ -14,16 +15,8 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
     [HttpGet("leagues/{leagueId}/squad")]
     public async Task<ActionResult> GetSquad(string leagueId, [FromQuery] string? managerId, CancellationToken ct)
     {
-        var effectiveManagerId = managerId;
-        if (effectiveManagerId is null)
-        {
-            var league = await dbContext.Leagues.FindAsync([leagueId], ct);
-            if (league is null)
-            {
-                return NotFound();
-            }
-            effectiveManagerId = league.OwnUserId;
-        }
+        var userId = User.UserId();
+        var effectiveManagerId = managerId ?? userId;
 
         var players = await dbContext.SquadMemberships
             .Where(m => m.LeagueId == leagueId && m.ManagerId == effectiveManagerId)
@@ -52,19 +45,19 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
                     .Select(s => (int?)s.MarketValueChange)
                     .FirstOrDefault(),
                 sellScore = dbContext.SquadPlayerScores
-                    .Where(r => r.LeagueId == leagueId && r.PlayerId == p.Id)
+                    .Where(r => r.LeagueId == leagueId && r.UserId == userId && r.PlayerId == p.Id)
                     .Select(r => (double?)r.OverallScore)
                     .FirstOrDefault(),
                 sellMomentumScore = dbContext.SquadPlayerScores
-                    .Where(r => r.LeagueId == leagueId && r.PlayerId == p.Id)
+                    .Where(r => r.LeagueId == leagueId && r.UserId == userId && r.PlayerId == p.Id)
                     .Select(r => (double?)r.MomentumScore)
                     .FirstOrDefault(),
                 sellLineupScore = dbContext.SquadPlayerScores
-                    .Where(r => r.LeagueId == leagueId && r.PlayerId == p.Id)
+                    .Where(r => r.LeagueId == leagueId && r.UserId == userId && r.PlayerId == p.Id)
                     .Select(r => (double?)r.LineupScore)
                     .FirstOrDefault(),
                 sellFixtureScore = dbContext.SquadPlayerScores
-                    .Where(r => r.LeagueId == leagueId && r.PlayerId == p.Id)
+                    .Where(r => r.LeagueId == leagueId && r.UserId == userId && r.PlayerId == p.Id)
                     .Select(r => (double?)r.FixtureScore)
                     .FirstOrDefault(),
                 // Umbauplan: Kaufpreis darf als Info angezeigt werden, darf aber nirgends in eine
@@ -191,6 +184,7 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
     [HttpGet("players/{id}")]
     public async Task<ActionResult> GetDetail(string id, CancellationToken ct)
     {
+        var userId = User.UserId();
         var player = await dbContext.Players.FindAsync([id], ct);
         if (player is null)
         {
@@ -205,13 +199,13 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
             .ToListAsync(ct);
 
         var sellAlerts = await dbContext.SellAlerts
-            .Where(a => a.PlayerId == id)
+            .Where(a => a.PlayerId == id && a.UserId == userId)
             .OrderByDescending(a => a.CreatedAt)
             .Select(a => new { signal = a.Signal.ToString(), reason = a.Reason, createdAt = a.CreatedAt, acknowledged = a.Acknowledged })
             .ToListAsync(ct);
 
         var owners = await dbContext.SquadMemberships
-            .Where(m => m.PlayerId == id && dbContext.Leagues.Any(l => l.Id == m.LeagueId && l.IsActive))
+            .Where(m => m.PlayerId == id && dbContext.Leagues.Any(l => l.Id == m.LeagueId && l.IsActive && dbContext.LeagueMembers.Any(lm => lm.LeagueId == l.Id && lm.UserId == userId && lm.IsActive)))
             .Select(m => new { m.LeagueId, m.ManagerId, m.ManagerName })
             .ToListAsync(ct);
 
@@ -238,7 +232,7 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
         var predictedNextValue = MarketValuePredictor.PredictNextValue(player.MarketValue, predictedChangePercent);
 
         var marketListingHistory = await dbContext.MarketListingHistories
-            .Where(h => h.PlayerId == id && dbContext.Leagues.Any(l => l.Id == h.LeagueId && l.IsActive))
+            .Where(h => h.PlayerId == id && dbContext.Leagues.Any(l => l.Id == h.LeagueId && l.IsActive && dbContext.LeagueMembers.Any(lm => lm.LeagueId == l.Id && lm.UserId == userId && lm.IsActive)))
             .OrderByDescending(h => h.ListedAt)
             .Take(10)
             .Select(h => new { h.LeagueId, h.ListedAt, h.RemovedAt, h.Price, outcome = h.Outcome.ToString() })
@@ -247,7 +241,7 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
         // Umbauplan "Besitzer-Verlauf je Spieler": Kette Kickbase -> ManagerA (4 Tage) -> ... - pro
         // Liga eigenständig, da Kader-Ökonomien zwischen Ligen unabhängig sind.
         var transferHistory = await dbContext.LeagueTransfers
-            .Where(t => t.PlayerId == id && dbContext.Leagues.Any(l => l.Id == t.LeagueId && l.IsActive))
+            .Where(t => t.PlayerId == id && dbContext.Leagues.Any(l => l.Id == t.LeagueId && l.IsActive && dbContext.LeagueMembers.Any(lm => lm.LeagueId == l.Id && lm.UserId == userId && lm.IsActive)))
             .OrderBy(t => t.OccurredAt)
             .Select(t => new { t.LeagueId, t.ManagerName, t.Type, t.Price, t.OccurredAt })
             .ToListAsync(ct);

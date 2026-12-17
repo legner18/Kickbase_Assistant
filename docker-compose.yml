@@ -30,6 +30,8 @@ services:
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}
       WebPush__Subject: ${WEB_PUSH_SUBJECT:-}
       Firebase__CredentialsJson: ${FIREBASE_CREDENTIALS_JSON:-}
+      Accounts__EncryptionKey: ${ACCOUNTS_ENCRYPTION_KEY:?ACCOUNTS_ENCRYPTION_KEY must be set in .env}
+      Auth__SecureCookie: ${APP_SECURE_COOKIE:-true}
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
     ports:
       - "5080:8080"
@@ -44,8 +46,9 @@ services:
         condition: service_healthy
     environment:
       ConnectionStrings__Default: "Host=postgres;Port=5432;Database=kickbase_assistant;Username=${DB_USER:-kickbase};Password=${DB_PASSWORD}"
-      Kickbase__Email: ${KICKBASE_EMAIL:?KICKBASE_EMAIL must be set in .env}
-      Kickbase__Password: ${KICKBASE_PASSWORD:?KICKBASE_PASSWORD must be set in .env}
+      Kickbase__Email: ${KICKBASE_EMAIL:-}
+      Kickbase__Password: ${KICKBASE_PASSWORD:-}
+      Accounts__EncryptionKey: ${ACCOUNTS_ENCRYPTION_KEY:?ACCOUNTS_ENCRYPTION_KEY must be set in .env}
       Ntfy__Topic: ${NTFY_TOPIC:-}
       WebPush__PublicKey: ${WEB_PUSH_PUBLIC_KEY:-}
       WebPush__PrivateKey: ${WEB_PUSH_PRIVATE_KEY:-}

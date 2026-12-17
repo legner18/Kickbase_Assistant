@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace KickbaseAssistant.Infrastructure.Notifications;
 
 /// <summary>
-/// Einziger Einstieg für alle Kickbase-Alarme: geht per Web-Push an die App und zusätzlich an ntfy,
-/// solange dort ein Topic konfiguriert ist.
+/// Einziger Einstieg für alle Kickbase-Alarme: geht an die Geräte des betroffenen Benutzers und, für
+/// Admins, zusätzlich an ntfy, solange dort ein Topic konfiguriert ist (ntfy gehört dem Server-Betreiber).
 /// </summary>
 public class AlertPushService(
     NtfyPushService ntfyPushService, PushDispatcher pushDispatcher, AppDbContext dbContext, ILogger<AlertPushService> logger)
@@ -29,10 +29,11 @@ public class AlertPushService(
         ["yellow_square"] = "🟨",
     };
 
+    /// <param name="userId">Benutzer, dem der Alarm gilt; nur seine Geräte bekommen ihn.</param>
     /// <param name="kind">Art des Alarms; Geräte, die diese Art abgeschaltet haben, bekommen ihn nicht.</param>
     /// <param name="route">Seite der App, die ein Tippen auf die Benachrichtigung öffnet, z. B. "kader".</param>
     public async Task SendAsync(
-        AlertKind kind, string title, string message, string tags, string route, CancellationToken ct = default)
+        string userId, AlertKind kind, string title, string message, string tags, string route, CancellationToken ct = default)
     {
         if (!ntfyPushService.IsConfigured && !pushDispatcher.IsConfigured)
         {
@@ -43,16 +44,30 @@ public class AlertPushService(
         if (pushDispatcher.IsConfigured)
         {
             // Die Bitmaske lässt sich nicht sinnvoll in SQL filtern; es sind ohnehin nur wenige Geräte.
-            var devices = (await dbContext.PushDevices.AsNoTracking().ToListAsync(ct))
+            var devices = (await dbContext.PushDevices.AsNoTracking().Where(device => device.UserId == userId).ToListAsync(ct))
                 .Where(device => device.IsAlertEnabled(kind))
                 .ToList();
             await pushDispatcher.SendAsync(devices, new AppNotification(WithEmoji(title, tags), message, route), ct);
         }
 
-        if (ntfyPushService.IsConfigured)
+        if (ntfyPushService.IsConfigured && await dbContext.Users.AnyAsync(user => user.Id == userId && user.IsAdmin, ct))
         {
             await ntfyPushService.SendAsync(title, message, tags, ct);
         }
+    }
+
+    /// <summary>Hinweis an alle Admins, unabhängig von ihren Alarm-Einstellungen.</summary>
+    public async Task SendToAdminsAsync(string title, string message, string route, CancellationToken ct = default)
+    {
+        if (!pushDispatcher.IsConfigured)
+        {
+            return;
+        }
+
+        var devices = await dbContext.PushDevices.AsNoTracking()
+            .Where(device => dbContext.Users.Any(user => user.Id == device.UserId && user.IsAdmin))
+            .ToListAsync(ct);
+        await pushDispatcher.SendAsync(devices, new AppNotification($"👤 {title}", message, route), ct);
     }
 
     private static string WithEmoji(string title, string tags)

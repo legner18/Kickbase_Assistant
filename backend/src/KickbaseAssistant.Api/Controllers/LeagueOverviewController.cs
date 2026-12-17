@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,7 @@ public class LeagueOverviewController(AppDbContext dbContext) : ControllerBase
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
@@ -85,7 +87,7 @@ public class LeagueOverviewController(AppDbContext dbContext) : ControllerBase
                 {
                     managerId,
                     managerName = manager.Value,
-                    isMe = managerId == league.OwnUserId,
+                    isMe = managerId == userId,
                     seasonPoints = stat?.SeasonPoints ?? managerStandings.LastOrDefault().CumulativePoints,
                     seasonRank = stat?.SeasonRank ?? managerStandings.LastOrDefault().Rank,
                     teamValue = squad.Sum(member => (double)member.MarketValue),

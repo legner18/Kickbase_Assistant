@@ -1,3 +1,4 @@
+using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
@@ -15,25 +16,26 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        var userId = User.UserId();
         if (league is null)
         {
             return NotFound();
         }
 
         var squadPlayers = await dbContext.SquadMemberships
-            .Where(m => m.LeagueId == leagueId && m.ManagerId == league.OwnUserId)
+            .Where(m => m.LeagueId == leagueId && m.ManagerId == userId)
             .Select(m => m.Player!)
             .ToListAsync(ct);
 
         var lockedIds = (await dbContext.PlayerSaleLocks
-            .Where(l => l.LeagueId == leagueId)
+            .Where(l => l.LeagueId == leagueId && l.UserId == userId)
             .Select(l => l.PlayerId)
             .ToListAsync(ct)).ToHashSet();
 
         // Nur Anzeige (siehe GetSquad-Kommentar) - nie Teil der Optimierer-Eingabe (SellCandidate),
         // damit Kaufpreis/Gewinn-Verlust gar nicht erst in die Zielfunktion gelangen kann.
         var purchasePrices = await dbContext.LeagueTransfers
-            .Where(t => t.LeagueId == leagueId && t.ManagerId == league.OwnUserId && t.Type == TransferType.Buy)
+            .Where(t => t.LeagueId == leagueId && t.ManagerId == userId && t.Type == TransferType.Buy)
             .GroupBy(t => t.PlayerId)
             .Select(g => new { PlayerId = g.Key, Price = g.OrderByDescending(t => t.OccurredAt).First().Price })
             .ToDictionaryAsync(x => x.PlayerId, x => x.Price, ct);
@@ -45,7 +47,7 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
             candidates.Add(new SellCandidate(player.Id, player.Name, player.Position, player.MarketValue, expectedPoints, lockedIds.Contains(player.Id)));
         }
 
-        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == leagueId, ct);
+        var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == leagueId && s.UserId == userId, ct);
         var balance = balanceStatus?.Balance ?? 0;
 
         var combinations = SellPlanOptimizer.FindBestCombinations(candidates, balance, targetBalance: 0);
@@ -79,13 +81,14 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
     [HttpPost("lock/{playerId}")]
     public async Task<ActionResult> ToggleLock(string leagueId, string playerId, CancellationToken ct)
     {
+        var userId = User.UserId();
         var existing = await dbContext.PlayerSaleLocks
-            .FirstOrDefaultAsync(l => l.LeagueId == leagueId && l.PlayerId == playerId, ct);
+            .FirstOrDefaultAsync(l => l.LeagueId == leagueId && l.UserId == userId && l.PlayerId == playerId, ct);
 
         bool locked;
         if (existing is null)
         {
-            dbContext.PlayerSaleLocks.Add(new PlayerSaleLock { LeagueId = leagueId, PlayerId = playerId });
+            dbContext.PlayerSaleLocks.Add(new PlayerSaleLock { UserId = userId, LeagueId = leagueId, PlayerId = playerId });
             locked = true;
         }
         else

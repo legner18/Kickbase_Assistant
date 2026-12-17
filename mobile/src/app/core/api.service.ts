@@ -31,11 +31,6 @@ export class ApiService {
     return `${base}/api/${path}`;
   }
 
-  /** Prüft eine noch nicht gespeicherte Adresse, bevor die App sie übernimmt. */
-  probe(base: string): Observable<League[]> {
-    return this.http.get<League[]>(this.url('leagues', base));
-  }
-
   getLeagues(): Observable<League[]> {
     return this.http.get<League[]>(this.url('leagues'));
   }

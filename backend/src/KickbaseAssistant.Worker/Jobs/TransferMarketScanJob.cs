@@ -1,6 +1,7 @@
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
@@ -44,7 +45,10 @@ public class TransferMarketScanJob(
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
-        var activeLeagues = await dbContext.Leagues.Where(l => l.IsActive).ToListAsync(ct);
+        // Markt je Liga über ein Mitglied laden; Kader-Bewertungen für jeden App-Benutzer der Liga.
+        var members = await dbContext.SyncMembersAsync(ct);
+        var appUsersByLeague = members.GroupBy(m => m.League.Id).ToDictionary(g => g.Key, g => g.Select(m => m.UserId).ToList());
+        var activeLeagues = members.OnePerLeague();
 
         var placementsByCompetition = new Dictionary<string, Dictionary<string, int>>();
         var teamNamesByCompetition = new Dictionary<string, Dictionary<string, string>>();
@@ -55,8 +59,10 @@ public class TransferMarketScanJob(
 
         var totalSquadScored = 0;
 
-        foreach (var league in activeLeagues)
+        foreach (var member in activeLeagues)
         {
+            var league = member.League;
+            using var account = KickbaseAccountContext.Use(member.UserId);
             var oldResults = await dbContext.MarketScanResults.Where(r => r.LeagueId == league.Id).ToListAsync(ct);
             dbContext.MarketScanResults.RemoveRange(oldResults);
             var oldSquadScores = await dbContext.SquadPlayerScores.Where(r => r.LeagueId == league.Id).ToListAsync(ct);
@@ -138,12 +144,13 @@ public class TransferMarketScanJob(
                 totalScanned++;
             }
 
-            var ownSquad = await dbContext.SquadMemberships
-                .Where(m => m.LeagueId == league.Id && m.ManagerId == league.OwnUserId)
-                .Select(m => m.Player!)
+            var appUserIds = appUsersByLeague[league.Id];
+            var squads = await dbContext.SquadMemberships
+                .Where(m => m.LeagueId == league.Id && appUserIds.Contains(m.ManagerId))
+                .Select(m => new { m.ManagerId, Player = m.Player! })
                 .ToListAsync(ct);
 
-            foreach (var player in ownSquad)
+            foreach (var (userId, player) in squads.Select(s => (s.ManagerId, s.Player)))
             {
                 var momentum = await ComputeMomentumAsync(league.CompetitionId, player.Id, ct);
                 var lineupScore = await ComputeLineupScoreAsync(player.Id, ct);
@@ -152,6 +159,7 @@ public class TransferMarketScanJob(
 
                 dbContext.SquadPlayerScores.Add(new SquadPlayerScore
                 {
+                    UserId = userId,
                     LeagueId = league.Id,
                     PlayerId = player.Id,
                     MomentumScore = momentum.Score,

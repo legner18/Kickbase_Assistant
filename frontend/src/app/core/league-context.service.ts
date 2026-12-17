@@ -28,6 +28,15 @@ export class LeagueContextService {
     });
   }
 
+  /** Nach einem Benutzerwechsel: Ligen des neuen Benutzers frisch laden. */
+  reset(): void {
+    this.loaded = false;
+    this.archivedLoaded = false;
+    this.leagues.set([]);
+    this.archivedLeagues.set([]);
+    this.selectedLeagueId.set(null);
+  }
+
   ensureLoaded(): void {
     if (this.loaded) {
       return;

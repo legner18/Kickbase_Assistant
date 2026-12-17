@@ -28,6 +28,9 @@ public enum LineupEstimate
 public class PlayerMarking
 {
     public long Id { get; set; }
+
+    /// <summary>Benutzer (Kickbase-User-Id), dem die Zeile gehört.</summary>
+    public required string UserId { get; set; }
     public required string LeagueId { get; set; }
     public required string PlayerId { get; set; }
     public MarkingColor Color { get; set; } = MarkingColor.None;

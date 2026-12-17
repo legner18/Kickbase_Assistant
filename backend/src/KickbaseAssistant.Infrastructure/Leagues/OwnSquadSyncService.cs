@@ -21,6 +21,7 @@ public class OwnSquadSyncService(AppDbContext dbContext)
     /// <returns>true, wenn Spieler dazugekommen oder weggefallen sind.</returns>
     public async Task<bool> ApplyAsync(
         League league,
+        string userId,
         string managerName,
         IReadOnlyList<KickbaseSquadPlayerDto> squad,
         IReadOnlyDictionary<string, string> teamNames,
@@ -30,7 +31,7 @@ public class OwnSquadSyncService(AppDbContext dbContext)
         var remoteIds = squad.Select(p => p.Id).ToHashSet();
 
         var existing = await dbContext.SquadMemberships
-            .Where(m => m.LeagueId == league.Id && m.ManagerId == league.OwnUserId)
+            .Where(m => m.LeagueId == league.Id && m.ManagerId == userId)
             .ToListAsync(ct);
         var existingIds = existing.Select(m => m.PlayerId).ToHashSet();
 
@@ -50,7 +51,7 @@ public class OwnSquadSyncService(AppDbContext dbContext)
                 dbContext.SquadMemberships.Add(new SquadMembership
                 {
                     LeagueId = league.Id,
-                    ManagerId = league.OwnUserId,
+                    ManagerId = userId,
                     ManagerName = managerName,
                     PlayerId = remotePlayer.Id,
                 });
