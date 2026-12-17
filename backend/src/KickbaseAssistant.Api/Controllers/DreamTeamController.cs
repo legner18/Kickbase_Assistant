@@ -9,7 +9,9 @@ namespace KickbaseAssistant.Api.Controllers;
 /// <summary>
 /// Phase 5 "Dreamteam": beste Elf aus allen Bundesliga-Spielern der Liga-Competition innerhalb
 /// eines Budgets (DreamTeamOptimizer) und die Suche nach Ersatz je Position. Reines
-/// Planungswerkzeug - liest nur die DB, schreibt nichts und ruft Kickbase nicht auf.
+/// Planungswerkzeug - ruft Kickbase nicht auf. Geschrieben wird nur der eigene Plan
+/// (<see cref="DreamTeamPlan"/>, ein Plan je Benutzer und Liga), damit die zusammengestellte Elf
+/// App-Neustarts und Gerätewechsel übersteht.
 ///
 /// Die Spieler kommen aus der Players-Tabelle, die BundesligaMarketValueJob täglich mit allen
 /// Bundesliga-Kadern füllt. Wer dort länger als <see cref="StaleAfterDays"/> Tage nicht mehr
@@ -128,6 +130,142 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
             .ToList());
     }
 
+    /// <summary>Plan zum Speichern: Spieler-Id je Platz (Torwart, Abwehr, Mittelfeld, Sturm), null = leer.</summary>
+    public sealed record PlanRequest(
+        string? Formation,
+        long? Budget,
+        bool UseOwnBudget,
+        bool IncludeInjured,
+        IReadOnlyList<string?>? SlotPlayerIds);
+
+    /// <summary>
+    /// Gespeicherter Plan des Benutzers mit den aktuellen Spielerdaten (Marktwert, erwartete Punkte),
+    /// damit die Summen stimmen. Spieler, die es nicht mehr gibt oder die die Position gewechselt
+    /// haben, machen ihren Platz frei (<c>removedCount</c>). 204, wenn kein Plan gespeichert ist.
+    /// </summary>
+    [HttpGet("plan")]
+    public async Task<ActionResult> GetPlan(string leagueId, CancellationToken ct)
+    {
+        var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        if (league is null)
+        {
+            return NotFound();
+        }
+
+        var userId = User.UserId();
+        var plan = await dbContext.DreamTeamPlans
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.LeagueId == leagueId && p.UserId == userId, ct);
+        if (plan is null)
+        {
+            return NoContent();
+        }
+
+        if (!DreamTeamOptimizer.TryParseFormation(plan.Formation, out var formation))
+        {
+            DreamTeamOptimizer.TryParseFormation(DefaultFormation, out formation);
+        }
+
+        var pool = await LoadPoolAsync(leagueId, league.CompetitionId, userId, ct);
+        var byId = pool.ToDictionary(player => player.PlayerId);
+        var (slotIds, removed) = DreamTeamPlanValidator.Resolve(
+            formation, plan.SlotPlayerIds, pool.ToDictionary(player => player.PlayerId, player => player.Position));
+        var slots = slotIds.Select(id => id is null ? null : byId[id]).ToList();
+        var filled = slots.OfType<DreamTeamPlayer>().ToList();
+
+        return Ok(new
+        {
+            formation = formation.ToString(),
+            budget = plan.Budget,
+            useOwnBudget = plan.UseOwnBudget,
+            includeInjured = plan.IncludeInjured,
+            slots,
+            totalMarketValue = filled.Sum(player => (long)player.MarketValue),
+            totalExpectedPoints = Math.Round(filled.Sum(player => player.ExpectedPoints), 1),
+            removedCount = removed,
+            updatedAt = plan.UpdatedAt,
+        });
+    }
+
+    /// <summary>Plan speichern (anlegen oder überschreiben). Nur Planung, nichts geht an Kickbase.</summary>
+    [HttpPut("plan")]
+    public async Task<ActionResult> SavePlan(string leagueId, PlanRequest request, CancellationToken ct)
+    {
+        var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        if (league is null)
+        {
+            return NotFound();
+        }
+
+        var slotIds = (request.SlotPlayerIds ?? [])
+            .Select(id => string.IsNullOrWhiteSpace(id) ? null : id.Trim())
+            .ToList();
+        var requestedIds = slotIds.OfType<string>().Distinct().ToList();
+        var competitionNumber = CompetitionNumber(league.CompetitionId);
+        var positions = await dbContext.Players
+            .Where(player => player.CompetitionId == competitionNumber && requestedIds.Contains(player.Id))
+            .Select(player => new { player.Id, player.Position })
+            .ToDictionaryAsync(player => player.Id, player => player.Position, ct);
+
+        if (DreamTeamPlanValidator.Validate(request.Formation, request.Budget, slotIds, positions) is { } error)
+        {
+            return BadRequest(new { error });
+        }
+
+        DreamTeamOptimizer.TryParseFormation(request.Formation, out var formation);
+        var userId = User.UserId();
+        var now = DateTimeOffset.UtcNow;
+        void Apply(DreamTeamPlan target)
+        {
+            target.Formation = formation.ToString();
+            target.Budget = request.Budget;
+            target.UseOwnBudget = request.UseOwnBudget;
+            target.IncludeInjured = request.IncludeInjured;
+            target.SlotPlayerIds = [.. slotIds.Select(id => id ?? DreamTeamPlan.EmptySlot)];
+            target.UpdatedAt = now;
+        }
+
+        var plan = await dbContext.DreamTeamPlans
+            .FirstOrDefaultAsync(p => p.LeagueId == leagueId && p.UserId == userId, ct);
+        if (plan is null)
+        {
+            plan = new DreamTeamPlan { UserId = userId, LeagueId = leagueId, Formation = formation.ToString() };
+            dbContext.DreamTeamPlans.Add(plan);
+        }
+
+        Apply(plan);
+        try
+        {
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException) when (dbContext.Entry(plan).State == EntityState.Added)
+        {
+            // Zwei Geräte haben gleichzeitig den ersten Plan angelegt - der andere war schneller,
+            // dessen Zeile bekommt jetzt diesen Stand.
+            dbContext.Entry(plan).State = EntityState.Detached;
+            var existing = await dbContext.DreamTeamPlans
+                .FirstAsync(p => p.LeagueId == leagueId && p.UserId == userId, ct);
+            Apply(existing);
+            await dbContext.SaveChangesAsync(ct);
+        }
+
+        return Ok(new { updatedAt = now });
+    }
+
+    /// <summary>Plan verwerfen - danach zeigt die App wieder nur den Vorschlag.</summary>
+    [HttpDelete("plan")]
+    public async Task<ActionResult> DeletePlan(string leagueId, CancellationToken ct)
+    {
+        var userId = User.UserId();
+        await dbContext.DreamTeamPlans
+            .Where(p => p.LeagueId == leagueId && p.UserId == userId)
+            .ExecuteDeleteAsync(ct);
+        return NoContent();
+    }
+
+    private static int CompetitionNumber(string competitionId) =>
+        int.TryParse(competitionId, out var parsed) ? parsed : 0;
+
     public sealed record DreamTeamPlayer(
         string PlayerId,
         string Name,
@@ -149,7 +287,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
     /// </summary>
     private async Task<List<DreamTeamPlayer>> LoadPoolAsync(string leagueId, string competitionId, string userId, CancellationToken ct)
     {
-        var competitionNumber = int.TryParse(competitionId, out var parsed) ? parsed : 0;
+        var competitionNumber = CompetitionNumber(competitionId);
         var competitionPlayers = dbContext.Players
             .Where(player => player.CompetitionId == competitionNumber && player.Position >= 1 && player.Position <= 4);
 

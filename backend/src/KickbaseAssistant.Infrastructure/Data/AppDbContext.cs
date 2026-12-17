@@ -43,6 +43,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
     public DbSet<PreparedBid> PreparedBids => Set<PreparedBid>();
+    public DbSet<DreamTeamPlan> DreamTeamPlans => Set<DreamTeamPlan>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -91,6 +92,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             bid.Property(entity => entity.Error).HasMaxLength(PreparedBid.MaxErrorLength);
 
             bid.HasIndex(entity => new { entity.LeagueId, entity.UserId, entity.PlayerId }).IsUnique();
+        });
+
+        builder.Entity<DreamTeamPlan>(plan =>
+        {
+            plan.Property(entity => entity.UserId).IsRequired().HasMaxLength(50);
+            plan.Property(entity => entity.LeagueId).IsRequired().HasMaxLength(50);
+            plan.Property(entity => entity.Formation).IsRequired().HasMaxLength(DreamTeamPlan.MaxFormationLength);
+
+            plan.HasIndex(entity => new { entity.LeagueId, entity.UserId }).IsUnique();
         });
 
         builder.Entity<LeagueMember>(member =>

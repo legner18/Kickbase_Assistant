@@ -186,3 +186,10 @@ INSERT INTO "SquadMemberships" ("LeagueId", "PlayerId", "ManagerId", "ManagerNam
 INSERT INTO "LeagueBalanceStatuses" ("UserId", "LeagueId", "Balance", "CreditLimit", "Status", "NextMatchdayNumber", "NextKickoffAt", "RosterGaps", "UpdatedAt") VALUES
   ('u1', 't1', 12500000, 0, 'Green', 15, now() + interval '3 days', '{}', now())
 ON CONFLICT ("LeagueId", "UserId") DO NOTHING;
+
+-- Dreamteam-Plan von u1 in t1: 4-4-2 mit 200 Mio. Budget, ein Abwehrplatz leer, und "d99" gibt es
+-- nicht (mehr) – die App zeigt dafür den Hinweis "Platz geleert".
+INSERT INTO "DreamTeamPlans" ("UserId", "LeagueId", "Formation", "Budget", "UseOwnBudget", "IncludeInjured", "SlotPlayerIds", "UpdatedAt") VALUES
+  ('u1', 't1', '4-4-2', 200000000, false, false,
+   ARRAY['d2', 'd6', 'd7', 'd8', '', 'd15', 'd16', 'd17', 'd18', 'd25', 'd99'], now())
+ON CONFLICT ("LeagueId", "UserId") DO NOTHING;
