@@ -24,7 +24,8 @@ export interface SimulatorMarketPlayer {
   position: number;
   marketValue: number;
   price: number;
-  expiresAt: string;
+  /** Null bei Angeboten von Managern: die laufen nicht ab. */
+  expiresAt: string | null;
   ownerManagerName: string | null;
   ownOfferPrice: number | null;
 }

@@ -13,6 +13,7 @@ import {
   ManagerDetails,
   MarketScanEntry,
   MatchdayOverview,
+  MySale,
   NewsItem,
   Player,
   PlayerDetail,
@@ -51,8 +52,10 @@ export class ApiService {
     return this.http.get<LeagueTransfer[]>(this.url(`leagues/${leagueId}/transfers`));
   }
 
+  /** Auch Angebote ohne Ablauf (von Managern): Ohne `openEnded` lässt der Server sie weg, ältere Apps kennen das nicht. */
   getMarketScan(leagueId: string): Observable<MarketScanEntry[]> {
-    return this.http.get<MarketScanEntry[]>(this.url(`leagues/${leagueId}/market-scan`));
+    const params = { openEnded: true };
+    return this.http.get<MarketScanEntry[]>(this.url(`leagues/${leagueId}/market-scan`), { params });
   }
 
   getSquad(leagueId: string, managerId?: string): Observable<Player[]> {
@@ -87,6 +90,10 @@ export class ApiService {
 
   // --- Phase 4: Aktionen (docs/phase4-schnittstelle.md). Jede Aktion erst nach Bestätigung aufrufen.
 
+  getMySales(leagueId: string): Observable<MySale[]> {
+    return this.http.get<MySale[]>(this.url(`leagues/${leagueId}/my-sales`));
+  }
+
   getMarketState(leagueId: string, playerId: string): Observable<MarketPlayerState> {
     return this.http.get<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/state`));
   }
@@ -119,6 +126,13 @@ export class ApiService {
       this.url(`leagues/${leagueId}/market/${playerId}/offers/${offerId}/decline`),
       {},
     );
+  }
+
+  /** Sofort an Kickbase. `marketValue` ist der bestätigte Betrag; hat er sich geändert, lehnt der Server ab. */
+  sellToKickbase(leagueId: string, playerId: string, marketValue: number): Observable<MarketPlayerState> {
+    return this.http.post<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/sell`), {
+      price: marketValue,
+    });
   }
 
   getPreparedBids(leagueId: string): Observable<PreparedBids> {

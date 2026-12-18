@@ -1,6 +1,13 @@
-import { groupWhileTyping, money, parseMoney, signedMoney } from './format';
+import { dayAndTime, groupWhileTyping, money, parseMoney, signedMoney } from './format';
 
 describe('format', () => {
+  it('nennt den Tag kurz: heute, morgen, danach den Wochentag', () => {
+    const now = new Date(2026, 11, 18, 23, 40).getTime();
+    expect(dayAndTime(new Date(2026, 11, 18, 23, 59).toISOString(), now)).toBe('heute 23:59 Uhr');
+    expect(dayAndTime(new Date(2026, 11, 19, 22, 0).toISOString(), now)).toBe('morgen 22:00 Uhr');
+    expect(dayAndTime(new Date(2026, 11, 20, 22, 0).toISOString(), now)).toBe('So 22:00 Uhr');
+  });
+
   it('zeigt Beträge mit allen Stellen und Tausenderpunkten', () => {
     expect(money(12_345_678)).toBe('12.345.678');
     expect(money(123_456_789)).toBe('123.456.789');

@@ -116,6 +116,22 @@ describe('onRefresh', () => {
     expect(reloads()).toEqual(['immer', 'immer', 'sichtbar']);
   });
 
+  it('lädt nach einer eigenen Aktion alle neu, nur nicht, wer sie ausgelöst hat', () => {
+    const refreshOthers = TestBed.runInInjectionContext(() =>
+      onRefresh(() => reloads.update((list) => [...list, 'selbst'])),
+    );
+    const fixture = TestBed.createComponent(RefreshTestComponent);
+    fixture.detectChanges();
+
+    refreshOthers();
+    TestBed.tick();
+    expect(reloads()).toEqual(['immer']);
+
+    TestBed.inject(RefreshService).tick.update((tick) => tick + 1);
+    TestBed.tick();
+    expect(reloads()).toContain('selbst');
+  });
+
   it('beobachtet nichts mehr, wenn die Komponente weg ist', () => {
     const fixture = TestBed.createComponent(RefreshTestComponent);
     fixture.detectChanges();

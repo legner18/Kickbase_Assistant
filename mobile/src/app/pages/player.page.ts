@@ -174,7 +174,6 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
           [hidden]="section() !== 'overview'"
           [playerId]="playerId()"
           [fallback]="details.value()?.listing ?? null"
-          (changed)="details.reload()"
         ></app-market-actions>
 
         @switch (section()) {

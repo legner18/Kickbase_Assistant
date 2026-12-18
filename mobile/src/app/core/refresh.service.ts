@@ -82,8 +82,11 @@ export class RefreshService {
  * Mit `whenVisible` erst, wenn die Komponente zu sehen ist: in einem anderen Tab, unter einer
  * anderen Seite oder in einem anderen Abschnitt lädt sie einmal beim nächsten Erscheinen. Für alles,
  * wofür der Server live bei Kickbase nachfragt - verdeckte Seiten sollen dort keine Abrufe auslösen.
+ *
+ * @returns Nach einer eigenen Aktion aufrufen (z. B. geboten): Alle anderen Seiten laden neu, diese hier
+ * kennt den neuen Stand schon.
  */
-export function onRefresh(reload: () => void, { whenVisible = false } = {}): void {
+export function onRefresh(reload: () => void, { whenVisible = false } = {}): () => void {
   const refresh = inject(RefreshService);
   const run = whenVisible ? onceVisible(reload) : reload;
   let seen = untracked(refresh.tick);
@@ -94,6 +97,10 @@ export function onRefresh(reload: () => void, { whenVisible = false } = {}): voi
       untracked(run);
     }
   });
+  return () => {
+    refresh.request({ catchUp: true });
+    seen = untracked(refresh.tick);
+  };
 }
 
 /** Führt `action` einmal aus, sobald die Komponente zu sehen ist - gleich, wenn sie es schon ist. */

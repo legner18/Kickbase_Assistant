@@ -357,6 +357,17 @@ export class PreparedBidsPage {
   /** Neu laden, sobald kein Preis geändert wird und keine Aktion läuft. */
   private readonly missed = signal(false);
   private request = 0;
+  /** Nach dem Abschicken: den Markt mit den neuen Geboten neu laden. */
+  private readonly refreshOthers = onRefresh(
+    () => {
+      if (this.editingId() !== null || this.busy()) {
+        this.missed.set(true);
+      } else {
+        void this.reload();
+      }
+    },
+    { whenVisible: true },
+  );
 
   /** Was "Alle abschicken" abgibt: noch nicht abgeschickt und der Spieler steht noch auf dem Markt. */
   protected readonly sendable = computed(() => (this.bids()?.items ?? []).filter((bid) => this.canSend(bid)));
@@ -379,16 +390,6 @@ export class PreparedBidsPage {
         void this.load(leagueId);
       });
     });
-    onRefresh(
-      () => {
-        if (this.editingId() !== null || this.busy()) {
-          this.missed.set(true);
-        } else {
-          void this.reload();
-        }
-      },
-      { whenVisible: true },
-    );
     effect(() => {
       if (this.missed() && this.editingId() === null && !this.busy()) {
         untracked(() => void this.reload());
@@ -552,6 +553,7 @@ export class PreparedBidsPage {
       );
       const names = new Map(list.map((bid) => [bid.id, bid.playerName]));
       this.apply(leagueId, response.bids);
+      this.refreshOthers();
       this.editingId.set(null);
       this.results.set(
         response.results.map((r) => ({ id: r.id, name: names.get(r.id) ?? `Gebot ${r.id}`, ok: r.ok, error: r.error })),

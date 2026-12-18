@@ -1,12 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { AlertController, ToastController } from '@ionic/angular';
+import type { Observable } from 'rxjs';
 
+import type { ApiService } from './api.service';
 import { money } from './format';
+import type { IncomingOffer, MarketPlayerState } from './models';
 
-/** Betrag mit Einheit für Bestätigungen und Hinweise: 12500000 → "12.500.000 €", −300000 → "−300.000 €". */
+/**
+ * Betrag mit Einheit für Bestätigungen und Hinweise: 12500000 → "12.500.000 €", −300000 → "−300.000 €".
+ * Das Leerzeichen ist geschützt, damit das € nicht allein in der nächsten Zeile landet.
+ */
 export function euros(value: number): string {
-  return `${money(value)} €`;
+  return `${money(value)}\u00a0€`;
 }
 
 /** Ein Vorschlag neben dem Betragsfeld, z. B. "Marktwert" oder "+5 %". */
@@ -29,6 +35,55 @@ export function marketValuePresets(marketValue: number, extra: PricePreset[] = [
     { label: '+10 %', value: roundPrice(marketValue * 1.1) },
   ];
   return presets.filter((p, i) => p.value > 0 && presets.findIndex((q) => q.value === p.value) === i);
+}
+
+/** Eine Aktion auf dem Transfermarkt: die Nachfrage davor, der Aufruf und die Meldung danach. */
+export interface MarketAction {
+  header: string;
+  message: string;
+  confirmText: string;
+  destructive?: boolean;
+  call: (api: ApiService, leagueId: string) => Observable<MarketPlayerState>;
+  success: string;
+}
+
+type OwnPlayer = Pick<MarketPlayerState, 'playerId' | 'playerName' | 'marketValue'>;
+
+export function acceptOffer({ playerId, playerName }: OwnPlayer, offer: IncomingOffer): MarketAction {
+  return {
+    header: 'Gebot annehmen?',
+    message:
+      `Gebot von ${offer.managerName} über ${euros(offer.price)} für ${playerName} annehmen? ` +
+      `${playerName} gehört danach ${offer.managerName}, das lässt sich nicht rückgängig machen.`,
+    confirmText: 'Annehmen',
+    call: (api, leagueId) => api.acceptOffer(leagueId, playerId, offer.offerId),
+    success: `${playerName} an ${offer.managerName} verkauft.`,
+  };
+}
+
+export function declineOffer({ playerId, playerName }: OwnPlayer, offer: IncomingOffer): MarketAction {
+  return {
+    header: 'Gebot ablehnen?',
+    message: `Gebot von ${offer.managerName} über ${euros(offer.price)} für ${playerName} ablehnen?`,
+    confirmText: 'Ablehnen',
+    destructive: true,
+    call: (api, leagueId) => api.declineOffer(leagueId, playerId, offer.offerId),
+    success: 'Gebot abgelehnt.',
+  };
+}
+
+/** Das Angebot von Kickbase annehmen: Es kauft jeden eigenen Spieler sofort zum Marktwert. */
+export function sellToKickbase({ playerId, playerName, marketValue }: OwnPlayer): MarketAction {
+  return {
+    header: 'An Kickbase verkaufen?',
+    message:
+      `${playerName} sofort für ${euros(marketValue)} an Kickbase verkaufen? ` +
+      'Das lässt sich nicht rückgängig machen.',
+    confirmText: 'Verkaufen',
+    destructive: true,
+    call: (api, leagueId) => api.sellToKickbase(leagueId, playerId, marketValue),
+    success: `${playerName} für ${euros(marketValue)} an Kickbase verkauft.`,
+  };
 }
 
 /** Text für einen fehlgeschlagenen Aufruf: der deutsche Fehlertext der Api oder ein allgemeiner. */
