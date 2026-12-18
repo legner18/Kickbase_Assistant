@@ -14,7 +14,7 @@ public class MarketAlertTextsTests
         var text = MarketAlertTexts.OfferReceived(new ReceivedOffer("k", "p1", "Leo Mitte", "Anna", 9_100_000, 8_900_000));
 
         Assert.Equal("Neues Gebot auf Leo Mitte", text.Title);
-        Assert.Equal("Anna bietet 9.100.000 € (Marktwert 8,9 Mio.)", text.Message);
+        Assert.Equal("Anna bietet 9.100.000 € (Marktwert 8.900.000 €)", text.Message);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class MarketAlertTextsTests
         var text = MarketAlertTexts.TransferResult(Bid, new TransferResultDecision(TransferOutcome.Lost, transfer));
 
         Assert.Equal("Kein Zuschlag: Leo Mitte", text.Title);
-        Assert.Equal("Anna bekommt ihn für 9,5 Mio., dein Gebot: 9.100.000 €.", text.Message);
+        Assert.Equal("Anna bekommt ihn für 9.500.000 €, dein Gebot: 9.100.000 €.", text.Message);
     }
 
     [Fact]
@@ -56,9 +56,9 @@ public class MarketAlertTextsTests
     }
 
     [Theory]
-    [InlineData("Anna", null, "Anna kauft Ole Knipser für 11,5 Mio.")]
-    [InlineData("Anna", "Ben", "Anna kauft Ole Knipser von Ben für 11,5 Mio.")]
-    [InlineData(null, "Ben", "Ben verkauft Ole Knipser für 11,5 Mio.")]
+    [InlineData("Anna", null, "Anna kauft Ole Knipser für 11.500.000 €.")]
+    [InlineData("Anna", "Ben", "Anna kauft Ole Knipser von Ben für 11.500.000 €.")]
+    [InlineData(null, "Ben", "Ben verkauft Ole Knipser für 11.500.000 €.")]
     public void TransferLine(string? buyer, string? seller, string expected)
     {
         var line = MarketAlertTexts.TransferLine(new TransferActivity("p", "Ole Knipser", Now, 11_500_000, buyer, seller));
@@ -86,7 +86,7 @@ public class MarketAlertTextsTests
         Assert.Equal("8 Transfers in Bousching", text.Title);
         var lines = text.Message.Split('\n');
         Assert.Equal(7, lines.Length);
-        Assert.Equal("Anna kauft Spieler 1 für 1 Mio.", lines[0]);
+        Assert.Equal("Anna kauft Spieler 1 für 1.000.000 €.", lines[0]);
         Assert.Equal("… und 2 weitere", lines[^1]);
     }
 
@@ -96,6 +96,6 @@ public class MarketAlertTextsTests
         var text = MarketAlertTexts.LeagueTransfers("Bousching", [new TransferActivity("p", "Ole Knipser", Now, 11_500_000, "Anna", null)]);
 
         Assert.Equal("Transfer in Bousching", text.Title);
-        Assert.Equal("Anna kauft Ole Knipser für 11,5 Mio.", text.Message);
+        Assert.Equal("Anna kauft Ole Knipser für 11.500.000 €.", text.Message);
     }
 }

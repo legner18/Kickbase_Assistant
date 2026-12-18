@@ -1,4 +1,4 @@
-import { money, signedMoney } from './format';
+import { groupWhileTyping, money, parseMoney, signedMoney } from './format';
 
 describe('format', () => {
   it('zeigt Beträge mit allen Stellen und Tausenderpunkten', () => {
@@ -38,5 +38,48 @@ describe('format', () => {
     expect(signedMoney(0)).toBe('0');
     expect(signedMoney(0.3)).toBe('0');
     expect(signedMoney(-0.3)).toBe('0');
+  });
+});
+
+describe('Betrag eintippen', () => {
+  /** Feld mit Text, der Cursor steht an der Stelle von "|". */
+  const field = (text: string) => {
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.value = text.replace('|', '');
+    input.setSelectionRange(text.indexOf('|'), text.indexOf('|'));
+    return input;
+  };
+  const typed = (text: string) => {
+    const input = field(text);
+    groupWhileTyping(input);
+    const caret = input.selectionStart ?? 0;
+    return `${input.value.slice(0, caret)}|${input.value.slice(caret)}`;
+  };
+
+  it('zählt nur die Ziffern', () => {
+    expect(parseMoney('120.000.000')).toBe(120_000_000);
+    expect(parseMoney(' 1 500 000 €')).toBe(1_500_000);
+    expect(parseMoney('')).toBeNull();
+    expect(parseMoney('abc')).toBeNull();
+    expect(parseMoney(undefined)).toBeNull();
+  });
+
+  it('setzt die Tausenderpunkte und lässt den Cursor hinter derselben Ziffer', () => {
+    expect(typed('1200|')).toBe('1.200|');
+    expect(typed('1.2000|')).toBe('12.000|');
+    expect(typed('1|.200.000')).toBe('1|.200.000');
+    expect(typed('19|.200.000')).toBe('19|.200.000');
+    expect(typed('12|0.000')).toBe('12|0.000');
+    expect(typed('|')).toBe('|');
+    expect(typed('12a|')).toBe('12|');
+  });
+
+  it('lässt führende Nullen stehen, bis die neue erste Ziffer da ist', () => {
+    expect(typed('|00.000.000')).toBe('|00.000.000');
+    expect(typed('2|00.000.000')).toBe('2|00.000.000');
+    expect(typed('|05.000.000')).toBe('|05.000.000');
+    expect(typed('0|')).toBe('0|');
+    expect(parseMoney('00.000.000')).toBe(0);
   });
 });

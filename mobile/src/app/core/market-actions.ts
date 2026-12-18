@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { AlertController, ToastController } from '@ionic/angular';
+
 import { money } from './format';
 
 /** Betrag mit Einheit für Bestätigungen und Hinweise: 12500000 → "12.500.000 €", −300000 → "−300.000 €". */

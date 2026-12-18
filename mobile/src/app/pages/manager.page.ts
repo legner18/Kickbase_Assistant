@@ -50,7 +50,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
             <div class="label">Teamwert</div>
             <div class="value num">{{ money(m.teamValue) }}</div>
             @if (valueChange() !== null) {
-              <div class="delta num" [class]="trend(valueChange())">{{ signed(valueChange()) }} 7 T.</div>
+              <div class="delta num" [class]="trend(valueChange())">{{ signed(valueChange()) }} in 7 T.</div>
             }
           </div>
           <div>

@@ -29,7 +29,7 @@ import { firstValueFrom } from 'rxjs';
 
 import type { BudgetChoice, DreamTeam, DreamTeamPlan, DreamTeamPlayer, SavedDreamTeam } from '../core/dreamteam';
 import { DreamTeamService, budgetChoiceOf, flattenSlots, unflattenSlots } from '../core/dreamteam';
-import { POSITION_LABELS, money, signedMoney } from '../core/format';
+import { POSITION_LABELS, groupWhileTyping, money, parseMoney, signedMoney } from '../core/format';
 import { LeagueService } from '../core/league.service';
 import { POSITIONS, type Position, isPosition, parseFormation, shortName } from '../core/lineup';
 import { detailLinks } from '../core/links';
@@ -52,10 +52,9 @@ interface Picking {
   current: DreamTeamPlayer | null;
 }
 
-const MIO = 1_000_000;
 const DEFAULT_FORMATION = '4-4-2';
 const FALLBACK_FORMATIONS = ['3-4-3', '3-5-2', '3-6-1', '4-2-4', '4-3-3', '4-4-2', '4-5-1', '5-2-3', '5-3-2', '5-4-1'];
-const FIXED_BUDGETS = [50, 100, 150];
+const FIXED_BUDGETS = [50_000_000, 100_000_000, 150_000_000];
 const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'Mittelfeld', 4: 'Sturm' };
 
 /**
@@ -132,11 +131,11 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
               <button
                 type="button"
                 class="chip"
-                [class.active]="isFixed(value * mio)"
+                [class.active]="isFixed(value)"
                 [disabled]="opening()"
-                (click)="choose({ kind: 'fixed', value: value * mio })"
+                (click)="choose({ kind: 'fixed', value })"
               >
-                {{ value }} Mio.
+                {{ money(value) }}
               </button>
             }
             <button type="button" class="chip" [class.active]="isCustom()" [disabled]="opening()" (click)="askBudget()">
@@ -734,7 +733,6 @@ export class DreamTeamPage implements OnDestroy {
 
   protected readonly labels = POSITION_LABELS;
   protected readonly fixedBudgets = FIXED_BUDGETS;
-  protected readonly mio = MIO;
   protected readonly money = money;
   protected readonly short = shortName;
   protected readonly round = Math.round;
@@ -906,21 +904,25 @@ export class DreamTeamPage implements OnDestroy {
 
   protected isCustom(): boolean {
     const choice = this.choice();
-    return choice.kind === 'fixed' && !FIXED_BUDGETS.some((value) => value * MIO === choice.value);
+    return choice.kind === 'fixed' && !FIXED_BUDGETS.includes(choice.value);
   }
 
   protected async askBudget(): Promise<void> {
     const current = this.budget();
     const alert = await this.alerts.create({
-      header: 'Budget',
+      header: 'Budget in €',
       message: 'Höchstens so viel Marktwert darf die Elf zusammen haben.',
       inputs: [
         {
-          name: 'millions',
-          type: 'number',
-          placeholder: 'in Mio. €, z. B. 120',
-          value: current !== null ? String(Math.round((current / MIO) * 10) / 10) : '',
-          attributes: { min: 1, step: 0.1, inputmode: 'decimal' },
+          name: 'budget',
+          type: 'text',
+          placeholder: 'z. B. 120.000.000',
+          value: current !== null ? money(current) : '',
+          attributes: {
+            inputmode: 'numeric',
+            maxlength: '999.999.999'.length,
+            onInput: (event: Event) => groupWhileTyping(event.target as HTMLInputElement),
+          },
         },
       ],
       buttons: [
@@ -929,15 +931,11 @@ export class DreamTeamPage implements OnDestroy {
       ],
     });
     await alert.present();
-    const { role, data } = await alert.onDidDismiss<{ values: { millions?: string } }>();
-    if (role !== 'confirm') {
-      return;
+    const { role, data } = await alert.onDidDismiss<{ values: { budget?: string } }>();
+    const value = parseMoney(data?.values?.budget);
+    if (role === 'confirm' && value) {
+      this.choose({ kind: 'fixed', value });
     }
-    const millions = Number(String(data?.values?.millions ?? '').replace(',', '.'));
-    if (!Number.isFinite(millions) || millions <= 0) {
-      return;
-    }
-    this.choose({ kind: 'fixed', value: Math.round(millions * MIO) });
   }
 
   /** Elf des Vorschlags übernehmen und speichern – Formation und Budget bleiben im Plan erhalten. */

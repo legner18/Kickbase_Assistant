@@ -1,5 +1,6 @@
-using KickbaseAssistant.Domain.Notifications;
+using System.Globalization;
 using System.Text;
+using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Users;
@@ -63,18 +64,18 @@ public class DailySummaryJob(
                 }
 
                 var total = todaysChanges.Sum(c => c.MarketValueChange);
-                body.AppendLine($"Kaderwert {(total >= 0 ? "+" : "")}{total:N0} € heute");
+                body.AppendLine($"Kaderwert {Change(total)} heute");
 
                 var top = todaysChanges.Where(c => c.MarketValueChange > 0).OrderByDescending(c => c.MarketValueChange).Take(TopMoversPerLeague);
                 foreach (var mover in top)
                 {
-                    body.AppendLine($"  + {mover.PlayerName}: +{mover.MarketValueChange:N0} €");
+                    body.AppendLine($"  + {mover.PlayerName}: {Change(mover.MarketValueChange)}");
                 }
 
                 var flop = todaysChanges.Where(c => c.MarketValueChange < 0).OrderBy(c => c.MarketValueChange).Take(TopMoversPerLeague);
                 foreach (var mover in flop)
                 {
-                    body.AppendLine($"  - {mover.PlayerName}: {mover.MarketValueChange:N0} €");
+                    body.AppendLine($"  - {mover.PlayerName}: {Change(mover.MarketValueChange)}");
                 }
             }
 
@@ -90,4 +91,7 @@ public class DailySummaryJob(
 
         logger.LogInformation("Tages-Zusammenfassung fertig: {UserCount} Benutzer.", members.Select(m => m.UserId).Distinct().Count());
     }
+
+    /// <summary>"+1.234.567 €" - mit deutschen Tausenderpunkten, egal welche Sprache der Server hat.</summary>
+    private static string Change(long value) => value.ToString("+#,0 €;-#,0 €;0 €", CultureInfo.GetCultureInfo("de-DE"));
 }

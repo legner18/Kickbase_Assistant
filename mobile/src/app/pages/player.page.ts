@@ -459,7 +459,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     }
     .figures {
       display: grid;
-      grid-template-columns: 1.25fr 1fr 1fr;
+      grid-template-columns: auto auto minmax(0, auto);
       gap: 8px;
       margin-top: 14px;
       padding: 10px 12px;

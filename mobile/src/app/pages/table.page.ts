@@ -42,7 +42,7 @@ import { leagueResource } from '../core/league-resource';
                 <p>
                   Teamwert&nbsp;{{ money(m.teamValue) }} · {{ m.squadSize }}&nbsp;Spieler
                   @if (m.averageMatchdayPoints !== null) {
-                    · Ø {{ m.averageMatchdayPoints.toFixed(0) }}
+                    · Ø&nbsp;{{ m.averageMatchdayPoints.toFixed(0) }}
                   }
                 </p>
               </ion-label>

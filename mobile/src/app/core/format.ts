@@ -27,6 +27,28 @@ export function signedMoney(value: number | null | undefined): string {
   return value > 0 ? `+${text}` : `−${text}`;
 }
 
+/** Eingetippter Betrag, nur die Ziffern zählen: "120.000.000" → 120000000; ohne Ziffern null. */
+export function parseMoney(text: string | null | undefined): number | null {
+  const digits = (text ?? '').replace(/\D/g, '');
+  return digits ? Number(digits) : null;
+}
+
+/**
+ * Setzt beim Tippen die Tausenderpunkte; der Cursor bleibt hinter derselben Ziffer. Führende Nullen
+ * bleiben stehen: Löscht man bei "100.000.000" die 1, um eine 2 zu tippen, wäre sonst alles weg.
+ */
+export function groupWhileTyping(input: HTMLInputElement): void {
+  const digitsBefore = input.value.slice(0, input.selectionStart ?? undefined).replace(/\D/g, '').length;
+  input.value = input.value.replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, '.');
+  let caret = 0;
+  for (let digits = 0; digits < digitsBefore && caret < input.value.length; caret++) {
+    if (input.value[caret] !== '.') {
+      digits++;
+    }
+  }
+  input.setSelectionRange(caret, caret);
+}
+
 /** CSS-Klasse für grün/rot je nach Vorzeichen. */
 export function trendClass(value: number | null | undefined): string {
   if (!value) {

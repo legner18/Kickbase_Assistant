@@ -69,7 +69,7 @@
           @for (tick of yTicks(); track tick.value) {
             <line class="grid-line" [attr.x1]="plotLeft" [attr.x2]="plotRight" [attr.y1]="tick.y" [attr.y2]="tick.y" />
             <text class="axis-label" [attr.x]="plotLeft - 8" [attr.y]="tick.y + 4" text-anchor="end">
-              {{ tick.value === 0 ? '0' : formatMillions(tick.value) }}
+              {{ tick.value === 0 ? '0' : formatEuros(tick.value) }}
             </text>
           }
           @for (bar of bars(); track bar.day.date; let index = $index) {
