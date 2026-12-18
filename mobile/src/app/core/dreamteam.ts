@@ -138,6 +138,7 @@ export class DreamTeamService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** Alle Schreibzugriffe nacheinander, damit ein älteres Speichern kein neueres überholt. */
   private queue: Promise<void> = Promise.resolve();
+  private readonly changes = new Map<string, number>();
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -193,6 +194,14 @@ export class DreamTeamService {
     return this.states().get(leagueId)?.error ?? null;
   }
 
+  /**
+   * Zählt die Änderungen am Plan einer Liga. Hat sich die Zahl seit einer Anfrage geändert, kennt deren
+   * Antwort die letzte Änderung noch nicht.
+   */
+  changeCount(leagueId: string): number {
+    return this.changes.get(leagueId) ?? 0;
+  }
+
   /** Plan wurde gerade vom Server geladen – Stand ist "gespeichert". */
   markLoaded(leagueId: string, hasPlan: boolean): void {
     if (!this.pending.has(leagueId) && !this.failed.has(leagueId)) {
@@ -202,6 +211,7 @@ export class DreamTeamService {
 
   /** Speichert nach {@link PLAN_SAVE_DELAY_MS} ohne weitere Änderung; neuere Stände ersetzen ältere. */
   schedulePlanSave(leagueId: string, plan: DreamTeamPlanSave): void {
+    this.changes.set(leagueId, this.changeCount(leagueId) + 1);
     this.pending.set(leagueId, plan);
     this.failed.delete(leagueId);
     this.setState(leagueId, 'pending');
@@ -220,17 +230,18 @@ export class DreamTeamService {
     const batch = [...this.pending];
     this.pending.clear();
     for (const [leagueId, plan] of batch) {
-      this.enqueue(() => this.put(leagueId, plan));
+      this.enqueue(leagueId, plan);
     }
     return this.queue;
   }
 
   /** Plan löschen (auch einen noch wartenden); danach gilt wieder nur der Vorschlag. */
   discardPlan(leagueId: string): Promise<void> {
+    this.changes.set(leagueId, this.changeCount(leagueId) + 1);
     this.pending.delete(leagueId);
     this.failed.delete(leagueId);
     this.setState(leagueId, 'saving');
-    this.enqueue(() => this.delete(leagueId));
+    this.enqueue(leagueId, null);
     return this.queue;
   }
 
@@ -240,46 +251,37 @@ export class DreamTeamService {
     this.failed.clear();
     for (const [leagueId, plan] of batch) {
       this.setState(leagueId, 'saving');
-      this.enqueue(() => (plan ? this.put(leagueId, plan) : this.delete(leagueId)));
+      this.enqueue(leagueId, plan);
     }
     return this.queue;
   }
 
-  private enqueue(task: () => Promise<void>): void {
-    this.queue = this.queue.then(task, task);
-  }
-
-  private async put(leagueId: string, plan: DreamTeamPlanSave): Promise<void> {
-    if (this.pending.has(leagueId)) {
-      return; // ein neuerer Stand wartet schon
-    }
-    this.setState(leagueId, 'saving');
-    try {
-      await firstValueFrom(this.http.put(this.url(`leagues/${leagueId}/dreamteam/plan`), plan));
-      if (!this.pending.has(leagueId)) {
-        this.setState(leagueId, 'saved');
+  /**
+   * Plan speichern oder (null) löschen, sobald alles davor durch ist. Es zählt nur der neueste Stand einer
+   * Liga: Steht schon ein neuerer an, entfällt der Zugriff, und läuft er gerade, meldet er weder
+   * "gespeichert" noch einen Fehler - sonst würde der alte Stand später wiederholt und ersetzte den neuen.
+   */
+  private enqueue(leagueId: string, plan: DreamTeamPlanSave | null): void {
+    const change = this.changeCount(leagueId);
+    const outdated = () => change !== this.changeCount(leagueId);
+    const write = async () => {
+      if (outdated()) {
+        return;
       }
-    } catch (error) {
-      if (!this.pending.has(leagueId)) {
-        this.fail(leagueId, plan, error);
+      this.setState(leagueId, 'saving');
+      try {
+        const url = this.url(`leagues/${leagueId}/dreamteam/plan`);
+        await firstValueFrom(plan ? this.http.put(url, plan) : this.http.delete(url));
+        if (!outdated()) {
+          this.setState(leagueId, plan ? 'saved' : 'none');
+        }
+      } catch (error) {
+        if (!outdated()) {
+          this.fail(leagueId, plan, error);
+        }
       }
-    }
-  }
-
-  private async delete(leagueId: string): Promise<void> {
-    if (this.pending.has(leagueId)) {
-      return; // nach dem Verwerfen schon wieder geändert – der neue Stand überschreibt ohnehin
-    }
-    try {
-      await firstValueFrom(this.http.delete(this.url(`leagues/${leagueId}/dreamteam/plan`)));
-      if (!this.pending.has(leagueId)) {
-        this.setState(leagueId, 'none');
-      }
-    } catch (error) {
-      if (!this.pending.has(leagueId)) {
-        this.fail(leagueId, null, error);
-      }
-    }
+    };
+    this.queue = this.queue.then(write, write);
   }
 
   private fail(leagueId: string, plan: DreamTeamPlanSave | null, error: unknown): void {
