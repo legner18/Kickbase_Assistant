@@ -39,8 +39,7 @@ public static class KickbaseCall
             logger.LogWarning("Kickbase-Aufruf \"{Action}\" ohne nutzbares Konto: {Message}", action, ex.Message);
             throw new MarketActionException(502, "Dein Kickbase-Konto ist gerade nicht nutzbar - bitte neu anmelden.");
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or JsonException
-                                   && ex is not OperationCanceledException { CancellationToken.IsCancellationRequested: true })
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or JsonException || KickbaseApiClient.IsTimeout(ex))
         {
             logger.LogWarning(ex, "Kickbase-Aufruf \"{Action}\" fehlgeschlagen.", action);
             throw new MarketActionException(502, KickbaseApiClient.IsBlockedResponse(ex)

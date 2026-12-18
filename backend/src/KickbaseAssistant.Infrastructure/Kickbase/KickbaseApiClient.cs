@@ -65,6 +65,21 @@ public class KickbaseApiClient(IHttpClientFactory httpClientFactory)
     public static bool IsBlockedResponse(Exception exception) =>
         exception is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden };
 
+    /// <summary>
+    /// Kickbase hat nicht rechtzeitig geantwortet. Der HttpClient meldet das wie einen Abbruch durch den
+    /// Aufrufer, nur mit einer TimeoutException darin.
+    /// </summary>
+    public static bool IsTimeout(Exception exception) =>
+        exception is TaskCanceledException { InnerException: TimeoutException };
+
+    /// <summary>
+    /// Kickbase antwortet nicht, ist gestört (502 bis 504 und 52x von Cloudflare) oder blockt zu viele
+    /// Anfragen - weitere Aufrufe gleich danach bringen nichts.
+    /// </summary>
+    public static bool IsUnavailable(Exception exception) =>
+        IsTimeout(exception) || IsBlockedResponse(exception)
+        || exception is HttpRequestException { StatusCode: >= HttpStatusCode.BadGateway };
+
     public Task<KickbaseTeamCenterDto> GetCompetitionTeamCenterAsync(
         string competitionId, string teamId, int day, CancellationToken ct = default) =>
         GetAsync<KickbaseTeamCenterDto>($"/v4/competitions/{competitionId}/teams/{teamId}/teamcenter?day={day}", ct);

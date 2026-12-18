@@ -97,7 +97,7 @@ public class ManagerSquadSyncService(
             var table = await kickbaseApiClient.GetCompetitionTableAsync(competitionId, ct);
             return table.ToDictionary(t => t.Id, t => t.Name);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Liga-Kader-Sync: Tabelle für Competition {CompetitionId} konnte nicht geladen werden.", competitionId);
             return new Dictionary<string, string>();
@@ -138,7 +138,7 @@ public class ManagerSquadSyncService(
                 previousValue = point.MarketValue;
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Liga-Kader-Sync: Marktwert-Historie für Spieler {PlayerId} konnte nicht befüllt werden.", playerId);
         }

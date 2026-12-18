@@ -52,7 +52,7 @@ public class BalanceGuardJob(
                 await ProcessLeagueAsync(member.League, member.UserId, now, ct);
                 checkedCount++;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Kontostand-Wächter: Liga {LeagueName} von {UserName} konnte nicht geprüft werden.", member.League.Name, member.UserName);
             }

@@ -86,7 +86,7 @@ public class MarketValueHistoryService(
 
             return history;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Marktwert-Verlauf für Spieler {PlayerId} konnte nicht bei Kickbase geladen werden.", playerId);
             return [];

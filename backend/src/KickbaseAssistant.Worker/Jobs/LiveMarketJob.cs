@@ -136,7 +136,7 @@ public class LiveMarketJob(
             await using var scope = scopeFactory.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<MarketScanLiveUpdater>().UpdateAsync(league, listings, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Live-Markt-Check: Markt-Liste der App für {LeagueName} konnte nicht aktualisiert werden.", league.Name);
         }
@@ -272,7 +272,7 @@ public class LiveMarketJob(
         {
             await alertPushService.SendAsync(userId, kind, text.Title, text.Message, tags, route, ct);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Live-Markt-Check: Push {Kind} an {UserId} fehlgeschlagen.", kind, userId);
         }
@@ -456,7 +456,7 @@ public class LiveMarketJob(
                 await liveHubClient.PublishSquadUpdateAsync(league.Id, ct);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Live-Markt-Check: Kader nach neuen Transfers in {LeagueName} konnten nicht nachgeladen werden.", league.Name);
         }

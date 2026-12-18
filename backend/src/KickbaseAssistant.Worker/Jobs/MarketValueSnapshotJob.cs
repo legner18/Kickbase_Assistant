@@ -57,7 +57,7 @@ public class MarketValueSnapshotJob(
                     squad = await kickbaseApiClient.GetSquadAsync(league.Id, ct);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Marktwert-Snapshot: Kader von {UserName} in Liga {LeagueName} konnte nicht geladen werden - übersprungen.", member.UserName, league.Name);
                 continue;

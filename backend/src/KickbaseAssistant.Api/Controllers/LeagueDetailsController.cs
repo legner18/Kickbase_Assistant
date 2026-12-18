@@ -289,7 +289,7 @@ public class LeagueDetailsController(
             cache.Set(key, result, TimeSpan.FromHours(1));
             return result;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Spieltagspunkte für Spieler {PlayerId} konnten nicht bei Kickbase geladen werden.", playerId);
             return [];
