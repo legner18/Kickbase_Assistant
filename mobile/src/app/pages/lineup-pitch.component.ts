@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   type ActionSheetButton,
@@ -32,6 +32,234 @@ import {
 } from '../core/lineup';
 import { detailLinks } from '../core/links';
 import type { Lineup, LineupPlayer } from '../core/models';
+import { startProbabilityInfo } from '../core/start-probability';
+import { PlayerAvatarComponent } from './player-avatar.component';
+import { StartProbabilityLegendComponent } from './start-probability.component';
+
+/**
+ * Spielfeld mit Linien für Aufstellung und Dreamteam. Die Reihen kommen als Inhalt, von oben nach
+ * unten (Sturm bis Torwart); sie brauchen `position: relative`, damit sie über den Linien liegen.
+ */
+@Component({
+  selector: 'app-pitch',
+  template: `
+    <span class="mark outline"></span>
+    <span class="mark half"></span>
+    <span class="mark circle"></span>
+    <span class="mark box top"></span>
+    <span class="mark box bottom"></span>
+    <ng-content />
+  `,
+  styles: `
+    :host {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      min-height: 452px;
+      margin: 10px 12px 4px;
+      padding: 22px 2px 18px;
+      overflow: hidden;
+      border-radius: 14px;
+      background:
+        radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.3)),
+        repeating-linear-gradient(180deg, #2e7d3a 0, #2e7d3a 44px, #29723a 44px, #29723a 88px);
+    }
+    :host(.locked) {
+      filter: saturate(0.55);
+    }
+    .mark {
+      position: absolute;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      pointer-events: none;
+    }
+    .outline {
+      inset: 8px;
+      border-radius: 4px;
+    }
+    .half {
+      top: 50%;
+      left: 8px;
+      right: 8px;
+      border-width: 2px 0 0;
+    }
+    .circle {
+      top: 50%;
+      left: 50%;
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .box {
+      left: 26%;
+      right: 26%;
+      height: 11%;
+    }
+    .top {
+      top: 8px;
+      border-top: 0;
+    }
+    .bottom {
+      bottom: 8px;
+      border-bottom: 0;
+    }
+  `,
+})
+export class PitchComponent {}
+
+/**
+ * Ein Platz auf dem Spielfeld: Spielerbild, darunter die Zahl (Ø bzw. erwartete Punkte), Kurzname
+ * und eine Zeile (Verein oder Marktwert). Ohne Spieler ein gestrichelter Kreis mit der Position.
+ * Die Startelf-Plakette sitzt links am Bild, etwas höher als sonst, damit die Zahl frei bleibt.
+ */
+@Component({
+  selector: 'app-pitch-token',
+  imports: [PlayerAvatarComponent],
+  template: `
+    <span class="photo">
+      @if (playerId()) {
+        <app-player-avatar
+          [playerId]="playerId()"
+          [name]="name()"
+          [position]="position()"
+          [size]="44"
+          [startProbability]="startProbability()"
+        />
+        <span class="value num">{{ value() }}</span>
+        @if (status() !== 0) {
+          <span class="marker" [class.injured]="status() === 2" [title]="status() === 2 ? 'Verletzt' : 'Angeschlagen?'">
+            {{ status() === 2 ? '+' : '!' }}
+          </span>
+        }
+        @if (owned()) {
+          <span class="owned" title="Mein Kader">✓</span>
+        }
+      } @else {
+        <span class="add">+</span>
+      }
+    </span>
+    <span class="name">{{ label() }}</span>
+    @if (sub(); as line) {
+      <span class="sub num">{{ line }}</span>
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      color: #fff;
+    }
+    .photo {
+      position: relative;
+      display: flex;
+      width: 44px;
+      height: 44px;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+    }
+    app-player-avatar {
+      --avatar-chance-x: -9px;
+      --avatar-chance-y: 5px;
+    }
+    .add {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      border: 2px dashed rgba(255, 255, 255, 0.75);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      font-size: 22px;
+    }
+    .value {
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      min-width: 22px;
+      padding: 0 5px;
+      border-radius: 8px;
+      background: #0f1115;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 15px;
+      text-align: center;
+      transform: translateX(-50%);
+    }
+    :host(.mine) .value {
+      background: var(--ion-color-success);
+      color: #052e14;
+    }
+    .marker,
+    .owned {
+      position: absolute;
+      top: -4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .marker {
+      right: -6px;
+      background: #f59e0b;
+      color: #111;
+    }
+    .marker.injured {
+      background: var(--ion-color-danger);
+      color: #fff;
+    }
+    .owned {
+      left: -6px;
+      background: var(--ion-color-success);
+    }
+    .name,
+    .sub {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .name {
+      margin-top: 10px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: rgba(15, 17, 21, 0.72);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .sub {
+      margin-top: 1px;
+      font-size: 9.5px;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+      opacity: 0.9;
+    }
+  `,
+  host: { '[class.mine]': 'owned()' },
+})
+export class PitchTokenComponent {
+  readonly playerId = input<string | null>(null);
+  readonly name = input<string | null>(null);
+  /** 1 TW, 2 ABW, 3 MF, 4 ST. */
+  readonly position = input<number | null>(null);
+  /** Zahl unter dem Bild (Ø bzw. erwartete Punkte). */
+  readonly value = input<string | number>('');
+  /** Kurzname; bei leeren Plätzen die Position. */
+  readonly label = input('');
+  /** Zeile unter dem Namen, z. B. Verein oder Marktwert. */
+  readonly sub = input<string | null>(null);
+  /** Kickbase-Status: 0 fit, 2 verletzt, sonst angeschlagen. */
+  readonly status = input(0);
+  /** Gehört schon zu meinem Kader (Dreamteam). */
+  readonly owned = input(false);
+  /** Startelf-Wahrscheinlichkeit 1–5 (LigaInsider). */
+  readonly startProbability = input<number | null | undefined>(null);
+}
 
 /** Geänderte, noch nicht gespeicherte Aufstellung. */
 interface Draft {
@@ -101,44 +329,40 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
         <ion-note class="hint">Änderungen möglich bis {{ dateTime(l.lockedAt) }}.</ion-note>
       }
 
-      <div class="pitch" [class.locked]="l.isLocked">
-        <div class="mark outline"></div>
-        <div class="mark half"></div>
-        <div class="mark circle"></div>
-        <div class="mark box top"></div>
-        <div class="mark box bottom"></div>
-
+      <app-pitch [class.locked]="l.isLocked">
         @for (row of rows(); track row.position) {
           <div class="row">
             @for (slot of row.slots; track slot.index) {
               <button
                 type="button"
                 class="slot"
-                [class.empty]="!slot.player"
                 [disabled]="l.isLocked || saving()"
                 [attr.aria-label]="slotLabel(row.position, slot)"
                 (click)="pick(row.position, slot)"
               >
                 @if (slot.player; as p) {
-                  <span class="token num">
-                    {{ average(p) }}
-                    @if (p.status !== 0) {
-                      <span class="marker" [class.injured]="p.status === 2" [attr.title]="statusLabel(p.status)">
-                        {{ p.status === 2 ? '+' : '!' }}
-                      </span>
-                    }
-                  </span>
-                  <span class="name">{{ short(p.name) }}</span>
-                  <span class="team">{{ p.teamName ?? '–' }}</span>
+                  <app-pitch-token
+                    [playerId]="p.playerId"
+                    [name]="p.name"
+                    [position]="p.position"
+                    [value]="average(p)"
+                    [label]="short(p.name)"
+                    [sub]="p.teamName ?? '–'"
+                    [status]="p.status"
+                    [startProbability]="p.startProbability"
+                  />
                 } @else {
-                  <span class="token">+</span>
-                  <span class="name">{{ labels[row.position] }}</span>
+                  <app-pitch-token [label]="labels[row.position]" />
                 }
               </button>
             }
           </div>
         }
-      </div>
+      </app-pitch>
+      <div class="legend">Zahl am Spieler: Ø-Punkte</div>
+      @if (hasChances()) {
+        <app-start-probability-legend class="legend" />
+      }
 
       @if (!l.isLocked) {
         @if (problems().length > 0) {
@@ -186,7 +410,14 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
             <div class="group">{{ groupNames[group.position] }}</div>
             @for (p of group.players; track p.playerId) {
               <ion-item [routerLink]="links.player(p.playerId)" [queryParams]="{ name: p.name }" detail="false">
-                <span slot="start" class="pill">{{ labels[p.position] ?? '–' }}</span>
+                <app-player-avatar
+                  slot="start"
+                  [playerId]="p.playerId"
+                  [name]="p.name"
+                  [position]="p.position"
+                  [size]="40"
+                  [startProbability]="p.startProbability"
+                />
                 <ion-label>
                   <h3>{{ p.name }}</h3>
                   <p>
@@ -214,7 +445,8 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       gap: 8px;
       margin: 12px 12px 4px;
       padding: 10px 12px;
-      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
       background: var(--ion-card-background);
     }
     .formation {
@@ -245,76 +477,19 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       font-size: 13px;
     }
 
-    .pitch {
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 14px;
-      min-height: 440px;
-      margin: 10px 12px 4px;
-      padding: 22px 2px;
-      overflow: hidden;
-      border-radius: 12px;
-      background: repeating-linear-gradient(180deg, #2e7d3a 0, #2e7d3a 44px, #29723a 44px, #29723a 88px);
-    }
-    .pitch.locked {
-      filter: saturate(0.55);
-    }
-    .mark {
-      position: absolute;
-      border: 2px solid rgba(255, 255, 255, 0.35);
-      pointer-events: none;
-    }
-    .outline {
-      inset: 8px;
-      border-radius: 4px;
-    }
-    .half {
-      top: 50%;
-      left: 8px;
-      right: 8px;
-      height: 0;
-      border-width: 2px 0 0;
-    }
-    .circle {
-      top: 50%;
-      left: 50%;
-      width: 76px;
-      height: 76px;
-      border-radius: 50%;
-      transform: translate(-50%, -50%);
-    }
-    .box {
-      left: 26%;
-      right: 26%;
-      height: 11%;
-    }
-    .box.top {
-      top: 8px;
-      border-top: 0;
-    }
-    .box.bottom {
-      bottom: 8px;
-      border-bottom: 0;
-    }
-
     .row {
       position: relative;
-      z-index: 1;
       display: flex;
       justify-content: space-evenly;
     }
     .slot {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      width: 19%;
+      /* Schrumpft bei 6 Plätzen in einer Reihe (3-6-1). */
+      flex: 0 1 19%;
+      min-width: 0;
       max-width: 78px;
       padding: 0;
       border: 0;
       background: none;
-      color: #fff;
       font: inherit;
       cursor: pointer;
     }
@@ -322,61 +497,10 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       cursor: default;
       opacity: 1;
     }
-    .token {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 40px;
-      height: 40px;
-      border: 2px solid var(--ion-color-primary);
-      border-radius: 50%;
-      background: rgba(15, 17, 21, 0.88);
-      font-size: 14px;
-      font-weight: 700;
-    }
-    .slot.empty .token {
-      border: 2px dashed rgba(255, 255, 255, 0.75);
-      background: rgba(255, 255, 255, 0.12);
-      font-size: 22px;
-      font-weight: 400;
-    }
-    .marker {
-      position: absolute;
-      top: -4px;
-      right: -6px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: #f59e0b;
-      color: #111;
-      font-size: 11px;
-      font-weight: 800;
-      line-height: 1;
-    }
-    .marker.injured {
-      background: var(--ion-color-danger);
-      color: #fff;
-    }
-    .name,
-    .team {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
-    }
-    .name {
-      margin-top: 3px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .team {
-      font-size: 9.5px;
-      opacity: 0.85;
+    .legend {
+      padding: 4px 16px 0;
+      color: var(--ion-color-medium);
+      font-size: 11.5px;
     }
 
     .unsaved {
@@ -401,7 +525,21 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       color: var(--ion-color-danger);
     }
   `,
-  imports: [IonButton, IonItem, IonLabel, IonList, IonNote, IonSelect, IonSelectOption, IonSpinner, RouterLink],
+  imports: [
+    IonButton,
+    IonItem,
+    IonLabel,
+    IonList,
+    IonNote,
+    IonSelect,
+    IonSelectOption,
+    IonSpinner,
+    RouterLink,
+    PitchComponent,
+    PitchTokenComponent,
+    PlayerAvatarComponent,
+    StartProbabilityLegendComponent,
+  ],
 })
 export class LineupPitchComponent {
   private readonly api = inject(ApiService);
@@ -478,6 +616,11 @@ export class LineupPitchComponent {
     Math.round(this.ids().reduce((sum, id) => sum + (this.byId().get(id)?.averagePoints ?? 0), 0)),
   );
 
+  /** Legende nur, wenn der Server Startelf-Prognosen liefert. */
+  protected readonly hasChances = computed(() =>
+    (this.lineup()?.players ?? []).some((p) => startProbabilityInfo(p.startProbability) !== null),
+  );
+
   protected readonly problems = computed(() =>
     validateLineup(this.formation(), this.ids(), this.lineup()?.players ?? []),
   );
@@ -548,10 +691,16 @@ export class LineupPitchComponent {
     const put = (playerId: string | null) =>
       this.draft.set({ formation, playerIds: assignSlot(slots, position, slot.index, playerId) });
 
-    const buttons: ActionSheetButton[] = candidates.map((p) => ({
-      text: `${p.name} · ${p.teamName ?? '–'} · Ø ${this.average(p)}${p.status !== 0 ? ` · ${this.statusLabel(p.status)}` : ''}`,
-      handler: () => put(p.playerId),
-    }));
+    const buttons: ActionSheetButton[] = candidates.map((p) => {
+      const chance = startProbabilityInfo(p.startProbability);
+      return {
+        text:
+          `${p.name} · ${p.teamName ?? '–'} · Ø ${this.average(p)}` +
+          (chance ? ` · ${chance.label}` : '') +
+          (p.status !== 0 ? ` · ${this.statusLabel(p.status)}` : ''),
+        handler: () => put(p.playerId),
+      };
+    });
     const current = slot.player;
     if (current) {
       buttons.push({
@@ -624,7 +773,11 @@ export class LineupPitchComponent {
   }
 
   protected slotLabel(position: Position, slot: PitchSlot): string {
-    return slot.player ? `${GROUP_NAMES[position]}: ${slot.player.name}` : `${GROUP_NAMES[position]}: leerer Platz`;
+    if (!slot.player) {
+      return `${GROUP_NAMES[position]}: leerer Platz`;
+    }
+    const chance = startProbabilityInfo(slot.player.startProbability);
+    return `${GROUP_NAMES[position]}: ${slot.player.name}${chance ? `, ${chance.label}` : ''}`;
   }
 
   protected dateTime(iso: string): string {

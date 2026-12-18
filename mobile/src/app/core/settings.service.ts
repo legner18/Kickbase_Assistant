@@ -3,6 +3,7 @@ import { Preferences } from '@capacitor/preferences';
 
 const SERVER_KEY = 'serverUrl';
 const LEAGUE_KEY = 'leagueId';
+const PHOTOS_KEY = 'playerPhotos';
 
 /**
  * Auf dem Gerät gespeicherte Einstellungen. Die Serveradresse steht bewusst nicht im Code: das Repo
@@ -12,18 +13,22 @@ const LEAGUE_KEY = 'leagueId';
 export class SettingsService {
   readonly serverUrl = signal<string | null>(null);
   readonly leagueId = signal<string | null>(null);
+  /** Spielerfotos in Listen (je Foto rund 120 kB, danach im Speicher des Handys). */
+  readonly playerPhotos = signal(true);
 
   private loaded?: Promise<void>;
 
   /** Einmal beim Start; danach sind die Signale gefüllt. */
   load(): Promise<void> {
     this.loaded ??= (async () => {
-      const [server, league] = await Promise.all([
+      const [server, league, photos] = await Promise.all([
         Preferences.get({ key: SERVER_KEY }),
         Preferences.get({ key: LEAGUE_KEY }),
+        Preferences.get({ key: PHOTOS_KEY }),
       ]);
       this.serverUrl.set(server.value);
       this.leagueId.set(league.value);
+      this.playerPhotos.set(photos.value !== 'false');
     })();
     return this.loaded;
   }
@@ -40,6 +45,11 @@ export class SettingsService {
   async setLeagueId(id: string): Promise<void> {
     this.leagueId.set(id);
     await Preferences.set({ key: LEAGUE_KEY, value: id });
+  }
+
+  async setPlayerPhotos(on: boolean): Promise<void> {
+    this.playerPhotos.set(on);
+    await Preferences.set({ key: PHOTOS_KEY, value: String(on) });
   }
 }
 

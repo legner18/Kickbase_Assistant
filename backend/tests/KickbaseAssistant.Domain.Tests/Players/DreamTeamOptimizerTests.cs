@@ -170,7 +170,7 @@ public class DreamTeamOptimizerTests
         }
 
         stopwatch.Stop();
-        Assert.True(stopwatch.ElapsedMilliseconds < 5_000, $"{stopwatch.ElapsedMilliseconds} ms für 21 Läufe");
+        Assert.True(stopwatch.ElapsedMilliseconds < 5_000, $"{stopwatch.ElapsedMilliseconds} ms für {LineupOptimizer.StandardFormations.Count * 3} Läufe");
     }
 
     [Fact]
@@ -200,7 +200,10 @@ public class DreamTeamOptimizerTests
     [InlineData("4-4-2", true)]
     [InlineData(" 3-5-2 ", true)]
     [InlineData("5-4-1", true)]
-    [InlineData("4-2-4", false)]
+    [InlineData("4-2-4", true)]
+    [InlineData("3-6-1", true)]
+    [InlineData("5-2-3", true)]
+    [InlineData("2-5-3", false)]
     [InlineData("4-4", false)]
     [InlineData("abc", false)]
     [InlineData(null, false)]

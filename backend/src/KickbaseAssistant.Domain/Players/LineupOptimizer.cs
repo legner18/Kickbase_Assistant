@@ -2,7 +2,40 @@ namespace KickbaseAssistant.Domain.Players;
 
 public readonly record struct Formation(int Defenders, int Midfielders, int Forwards)
 {
+    /// <summary>Feldspieler einer Elf neben dem Torwart.</summary>
+    public const int OutfieldPlayers = 10;
+
+    /// <summary>Jede Reihe besetzt und zusammen 10 Feldspieler - egal, ob Kickbase sie zur Wahl stellt.</summary>
+    public bool IsComplete =>
+        Defenders > 0 && Midfielders > 0 && Forwards > 0 && Defenders + Midfielders + Forwards == OutfieldPlayers;
+
     public override string ToString() => $"{Defenders}-{Midfielders}-{Forwards}";
+
+    /// <summary>
+    /// "3-6-1" → Formation, wenn sie <see cref="IsComplete"/> ist. Prüft nicht gegen
+    /// <see cref="LineupOptimizer.StandardFormations"/>: so wird angezeigt, was Kickbase meldet.
+    /// </summary>
+    public static bool TryParse(string? text, out Formation formation)
+    {
+        formation = default;
+        var parts = (text ?? string.Empty).Trim().Split('-');
+        if (parts.Length != 3
+            || !int.TryParse(parts[0], out var defenders)
+            || !int.TryParse(parts[1], out var midfielders)
+            || !int.TryParse(parts[2], out var forwards))
+        {
+            return false;
+        }
+
+        var candidate = new Formation(defenders, midfielders, forwards);
+        if (!candidate.IsComplete)
+        {
+            return false;
+        }
+
+        formation = candidate;
+        return true;
+    }
 }
 
 public readonly record struct LineupCandidate(
@@ -22,8 +55,9 @@ public readonly record struct LineupResult(Formation Formation, IReadOnlyList<st
 /// und ML sie erst ersetzt, wenn sie die Baseline nachweislich schlägt.
 ///
 /// Die Kickbase-API liefert keine Liste erlaubter Formationen (kein Endpoint dafür gefunden) -
-/// <see cref="StandardFormations"/> ist deshalb der bekannte Standard-Satz an Kickbase-Formationen,
-/// nicht live gegen einen Endpoint verifiziert.
+/// <see cref="StandardFormations"/> sind die zehn Formationen, die Kickbase zur Wahl stellt
+/// (3-6-1, 4-2-4 und 5-2-3 eingeschlossen), nicht live gegen einen Endpoint verifiziert. Was
+/// Kickbase für eine gespeicherte Aufstellung meldet, zeigt LineupService unabhängig davon an.
 ///
 /// Ein verletzter Spieler (<see cref="LineupCandidate.Injured"/>) wird bewusst NICHT ausgeschlossen
 /// - "lieber einen Verletzten notfalls aufstellen als eine Position leer lassen" laut Plan.
@@ -34,9 +68,12 @@ public static class LineupOptimizer
     [
         new(3, 4, 3),
         new(3, 5, 2),
+        new(3, 6, 1),
+        new(4, 2, 4),
         new(4, 3, 3),
         new(4, 4, 2),
         new(4, 5, 1),
+        new(5, 2, 3),
         new(5, 3, 2),
         new(5, 4, 1),
     ];

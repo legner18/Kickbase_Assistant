@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -42,15 +43,24 @@ public class LeagueDetailsController(
             .Select(m => new { m.ManagerId, m.ManagerName })
             .FirstOrDefaultAsync(ct);
 
-        // Letzter Kauf des heutigen Besitzers; fehlt, wenn er den Spieler vor Beginn der
-        // Transfer-Aufzeichnung hatte.
-        var purchase = owner is null
-            ? null
-            : await dbContext.LeagueTransfers
-                .Where(t => t.LeagueId == leagueId && t.ManagerId == owner.ManagerId && t.PlayerId == playerId && t.Type == TransferType.Buy)
-                .OrderByDescending(t => t.OccurredAt)
-                .Select(t => new { price = t.Price, boughtAt = t.OccurredAt })
-                .FirstOrDefaultAsync(ct);
+        // Einstand des heutigen Besitzers, egal ob ich oder ein anderer Manager: der Kauf, der zum
+        // heutigen Besitz gehört, sonst sein Startwert. Fehlt, wenn nichts bekannt ist oder sein
+        // letzter Transfer ein Verkauf ist (fremde Kader werden nur abends abgeglichen).
+        var acquisition = owner is null
+            ? (Acquisition?)null
+            : (await dbContext.LoadAcquisitionsAsync(leagueId, owner.ManagerId, [playerId], ct)).GetValueOrDefault(playerId);
+        var purchase = owner is not null && acquisition is { Value: { } acquisitionValue, AcquiredAt: { } acquiredAt } known
+            ? new
+            {
+                price = acquisitionValue,
+                boughtAt = acquiredAt,
+                profit = player.MarketValue - acquisitionValue,
+                managerId = owner.ManagerId,
+                managerName = owner.ManagerName,
+                isMe = owner.ManagerId == userId,
+                isAssigned = known.Kind == AcquisitionKind.Assigned,
+            }
+            : null;
 
         var listing = await dbContext.MarketScanResults
             .Where(r => r.LeagueId == leagueId && r.PlayerId == playerId)
@@ -90,9 +100,7 @@ public class LeagueDetailsController(
         return Ok(new
         {
             owner = owner is null ? null : new { managerId = owner.ManagerId, managerName = owner.ManagerName, isMe = owner.ManagerId == userId },
-            purchase = purchase is null
-                ? null
-                : new { purchase.price, purchase.boughtAt, profit = player.MarketValue - purchase.price },
+            purchase,
             listing,
             marketValueHistory = history.Select(p => new { date = p.Date, marketValue = p.MarketValue }),
             performance,
@@ -158,6 +166,18 @@ public class LeagueDetailsController(
                 ? new { amount = stat.EstimatedBudget, isExact = false, updatedAt = stat.UpdatedAt }
                 : null;
 
+        // Gewinn wie auf der Transfer-Bilanz-Seite der Web-App: je Verkauf Verkaufspreis minus Kauf
+        // davor (bzw. Startwert). transferBalance (Verkäufe minus Käufe) bleibt für ältere Apps, ist
+        // aber kein Gewinn - jeder gehaltene Kauf zählt dort voll als Minus.
+        var (ledgerTransfers, assignedValues) = await dbContext.LoadLedgerInputAsync(leagueId, managerId, null, ct);
+        var ledger = TransferLedger.Build(
+            ledgerTransfers,
+            squad.Select(s => new LedgerSquadPlayer(s.PlayerId, s.PlayerId, s.MarketValue)).ToList(),
+            assignedValues);
+        var closedBySale = ledger.Closed
+            .GroupBy(c => (c.PlayerId, c.SoldAt))
+            .ToDictionary(g => g.Key, g => g.First());
+
         var recent = allTransfers.Where(t => t.occurredAt >= since).ToList();
         var relevantPlayers = squad.Select(s => s.PlayerId).Concat(recent.Select(t => t.playerId)).Distinct().ToList();
         IReadOnlyDictionary<string, IReadOnlyList<MarketValuePoint>> histories;
@@ -186,6 +206,13 @@ public class LeagueDetailsController(
             balance,
             transferCount = allTransfers.Count,
             transferBalance = allTransfers.Sum(t => t.type == TransferType.Sell ? (long)t.price : -t.price),
+            realizedProfit = ledger.RealizedProfit,
+            salesCount = ledger.Closed.Count,
+            profitableSalesCount = ledger.ProfitableSalesCount,
+            salesWithoutPurchaseCount = ledger.SalesWithoutAcquisitionValue.Count,
+            unrealizedProfit = ledger.UnrealizedProfit,
+            openPositionsCount = ledger.Open.Count,
+            squadWithoutPurchaseCount = ledger.SquadPlayersWithoutAcquisitionValue.Count,
             averageOverpayPercent = stat?.AverageOverpayPercent,
             teamValueHistory = teamValueHistory.Select(p => new
             {
@@ -195,7 +222,25 @@ public class LeagueDetailsController(
                 missingPlayers = p.MissingPlayers,
             }),
             matchdays,
-            transfers = allTransfers.Take(MaxTransfers),
+            transfers = allTransfers.Take(MaxTransfers).Select(t =>
+            {
+                ClosedPosition? closed = t.type == TransferType.Sell && closedBySale.TryGetValue((t.playerId, t.occurredAt), out var position)
+                    ? position
+                    : null;
+                return new
+                {
+                    t.playerId,
+                    t.playerName,
+                    t.type,
+                    t.price,
+                    t.otherManagerName,
+                    t.overpayPercent,
+                    t.occurredAt,
+                    // Nur bei Verkäufen mit bekanntem Kauf (oder Startwert) davor.
+                    acquisitionValue = closed?.AcquisitionValue,
+                    profit = closed?.Profit,
+                };
+            }),
         });
     }
 

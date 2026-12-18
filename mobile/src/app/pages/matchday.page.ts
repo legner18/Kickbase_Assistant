@@ -3,9 +3,6 @@ import {
   IonButton,
   IonContent,
   IonIcon,
-  IonItem,
-  IonLabel,
-  IonList,
   IonRefresher,
   IonRefresherContent,
   IonSpinner,
@@ -17,6 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { LeagueService } from '../core/league.service';
 import { MatchdayMatch, MatchdayOverview } from '../core/models';
+import { TeamCrestComponent } from './team-crest.component';
 
 interface DayGroup {
   label: string;
@@ -34,15 +32,15 @@ interface DayGroup {
 
       @if (data(); as day) {
         @if (day.matchdayNumber ?? day.currentMatchday) {
-        <div class="pager">
-          <ion-button fill="clear" [disabled]="!previous()" (click)="go(previous())" aria-label="Vorheriger Spieltag">
-            <ion-icon slot="icon-only" name="chevron-back"></ion-icon>
-          </ion-button>
-          <strong>{{ day.matchdayNumber ?? day.currentMatchday }}. Spieltag</strong>
-          <ion-button fill="clear" [disabled]="!next()" (click)="go(next())" aria-label="Nächster Spieltag">
-            <ion-icon slot="icon-only" name="chevron-forward"></ion-icon>
-          </ion-button>
-        </div>
+          <div class="pager">
+            <ion-button fill="clear" [disabled]="!previous()" (click)="go(previous())" aria-label="Vorheriger Spieltag">
+              <ion-icon slot="icon-only" name="chevron-back"></ion-icon>
+            </ion-button>
+            <strong>{{ day.matchdayNumber ?? day.currentMatchday }}. Spieltag</strong>
+            <ion-button fill="clear" [disabled]="!next()" (click)="go(next())" aria-label="Nächster Spieltag">
+              <ion-icon slot="icon-only" name="chevron-forward"></ion-icon>
+            </ion-button>
+          </div>
         }
       }
 
@@ -55,30 +53,45 @@ interface DayGroup {
       } @else {
         @for (group of groups(); track group.label) {
           <div class="section-title">{{ group.label }}</div>
-          <ion-list>
+          <div class="card">
             @for (m of group.matches; track m.matchId) {
-              <ion-item>
-                <ion-label>
-                  <div class="match">
-                    <span class="team home">{{ m.homeTeamName ?? m.homeTeamSymbol }}</span>
-                    <span class="score num" [class.live]="m.status === 'Live'">
-                      @if (m.status === 'NotStarted') {
-                        {{ kickoff(m.kickoffAt) }}
-                      } @else {
-                        {{ m.homeGoals ?? 0 }} : {{ m.awayGoals ?? 0 }}
-                      }
-                    </span>
-                    <span class="team away">{{ m.awayTeamName ?? m.awayTeamSymbol }}</span>
+              <div class="match" [class.live]="m.status === 'Live'">
+                <div class="row">
+                  <span class="team home">{{ m.homeTeamName ?? m.homeTeamSymbol }}</span>
+                  <app-team-crest
+                    [teamId]="m.homeTeamId"
+                    [name]="m.homeTeamName"
+                    [symbol]="m.homeTeamSymbol"
+                    [size]="26"
+                  />
+                  <span class="score num">
+                    @if (m.status === 'NotStarted') {
+                      {{ kickoff(m.kickoffAt) }}
+                    } @else {
+                      {{ m.homeGoals ?? 0 }} : {{ m.awayGoals ?? 0 }}
+                    }
+                  </span>
+                  <app-team-crest
+                    [teamId]="m.awayTeamId"
+                    [name]="m.awayTeamName"
+                    [symbol]="m.awayTeamSymbol"
+                    [size]="26"
+                  />
+                  <span class="team">{{ m.awayTeamName ?? m.awayTeamSymbol }}</span>
+                </div>
+                @if (m.status === 'Live' && m.minute) {
+                  <div class="row sub">
+                    <span class="minute"><span class="dot"></span>{{ m.minute }}'</span>
                   </div>
-                  @if (m.status === 'Live' && m.minute) {
-                    <p class="minute">{{ m.minute }}'</p>
-                  } @else if (m.homeTeamPoints !== null || m.awayTeamPoints !== null) {
-                    <p class="minute">{{ m.homeTeamPoints ?? 0 }} Pkt. · {{ m.awayTeamPoints ?? 0 }} Pkt.</p>
-                  }
-                </ion-label>
-              </ion-item>
+                } @else if (m.homeTeamPoints !== null || m.awayTeamPoints !== null) {
+                  <div class="row sub num">
+                    <span class="home">{{ m.homeTeamPoints ?? 0 }} Pkt.</span>
+                    <span class="away">{{ m.awayTeamPoints ?? 0 }} Pkt.</span>
+                  </div>
+                }
+              </div>
             }
-          </ion-list>
+          </div>
         }
       }
     </ion-content>
@@ -88,16 +101,38 @@ interface DayGroup {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 8px 8px 0;
+      margin: 10px 12px 0;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background: var(--ion-card-background);
+      font-size: 16px;
+    }
+    .card {
+      margin: 0 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
+      background: var(--ion-card-background);
     }
     .match {
+      padding: 10px 12px;
+      border-top: 1px solid var(--ion-border-color);
+    }
+    .match:first-child {
+      border-top: 0;
+    }
+    .match.live {
+      background: rgba(239, 68, 68, 0.06);
+    }
+    .row {
       display: grid;
-      grid-template-columns: 1fr 72px 1fr;
+      grid-template-columns: minmax(0, 1fr) 26px 64px 26px minmax(0, 1fr);
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
     .team {
       overflow: hidden;
+      font-size: 14px;
       font-weight: 600;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -107,32 +142,45 @@ interface DayGroup {
     }
     .score {
       padding: 4px 0;
-      border-radius: 6px;
+      border-radius: 8px;
       background: rgba(255, 255, 255, 0.06);
-      font-weight: 700;
+      font-weight: 800;
       text-align: center;
     }
-    .score.live {
+    .live .score {
       background: rgba(239, 68, 68, 0.18);
       color: var(--ion-color-danger);
     }
+    .sub {
+      margin-top: 4px;
+      color: var(--ion-color-medium);
+      font-size: 12px;
+    }
+    .away {
+      grid-column: 5;
+    }
     .minute {
-      margin-top: 4px !important;
-      font-size: 12px !important;
+      grid-column: 3;
+      color: var(--ion-color-danger);
+      font-weight: 700;
       text-align: center;
     }
+    .dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin: 0 4px 1px 0;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse {
+      50% {
+        opacity: 0.3;
+      }
+    }
   `,
-  imports: [
-    IonContent,
-    IonRefresher,
-    IonRefresherContent,
-    IonButton,
-    IonIcon,
-    IonList,
-    IonItem,
-    IonLabel,
-    IonSpinner,
-  ],
+  imports: [IonContent, IonRefresher, IonRefresherContent, IonButton, IonIcon, IonSpinner, TeamCrestComponent],
 })
 export class MatchdayPage {
   private readonly api = inject(ApiService);

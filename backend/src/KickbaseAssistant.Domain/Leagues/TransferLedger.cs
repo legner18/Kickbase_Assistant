@@ -50,8 +50,65 @@ public record TransferLedgerResult(
         Closed.Count(position => position.WasAssigned) + Open.Count(position => position.WasAssigned);
 }
 
+/// <summary>Woher der Einstandswert eines Kaderspielers kommt.</summary>
+public enum AcquisitionKind
+{
+    /// <summary>Letzter Transfer des Managers für den Spieler ist ein Kauf.</summary>
+    Bought,
+
+    /// <summary>Startspieler ohne Transfer, Wert aus AssignedPlayerValues.</summary>
+    Assigned,
+
+    /// <summary>Kein Transfer und kein Startwert bekannt (z.B. Manager ohne App-Konto).</summary>
+    Unknown,
+
+    /// <summary>
+    /// Letzter Transfer ist ein Verkauf: der Kader ist älter als die Transfers (fremde Kader werden
+    /// nur abends abgeglichen) oder der neue Kauf ist noch nicht erfasst.
+    /// </summary>
+    Sold,
+}
+
+/// <summary>Einstandswert eines Spielers im heutigen Kader; Value fehlt bei Unknown und Sold.</summary>
+public readonly record struct Acquisition(
+    AcquisitionKind Kind, double? Value, DateTimeOffset? AcquiredAt, DateTimeOffset? SoldAt = null)
+{
+    public double? ProfitAt(double marketValue) => Value is { } value ? marketValue - value : null;
+}
+
 public static class TransferLedger
 {
+    /// <summary>
+    /// Einstandswert je Kaderspieler eines Managers in einer Liga. Gilt nur der Kauf, der zum
+    /// heutigen Besitz gehört: ein älterer Kauf vor einem Verkauf zählt nicht, auch wenn der neue
+    /// Kauf noch fehlt. Transfers anderer Manager oder Ligen dürfen nicht übergeben werden.
+    /// </summary>
+    public static IReadOnlyDictionary<string, Acquisition> FindAcquisitions(
+        IReadOnlyList<LedgerTransfer> transfers,
+        IReadOnlyCollection<string> squadPlayerIds,
+        IReadOnlyDictionary<string, AssignedValue> assignedValues)
+    {
+        var lastTransfers = transfers
+            .GroupBy(transfer => transfer.PlayerId)
+            .ToDictionary(
+                playerTransfers => playerTransfers.Key,
+                playerTransfers => playerTransfers.MaxBy(transfer => transfer.OccurredAt));
+
+        var result = new Dictionary<string, Acquisition>();
+        foreach (var playerId in squadPlayerIds.Distinct())
+        {
+            result[playerId] = lastTransfers.TryGetValue(playerId, out var last)
+                ? last.Type == TransferType.Buy
+                    ? new Acquisition(AcquisitionKind.Bought, last.Price, last.OccurredAt)
+                    : new Acquisition(AcquisitionKind.Sold, null, null, last.OccurredAt)
+                : assignedValues.TryGetValue(playerId, out var assigned)
+                    ? new Acquisition(AcquisitionKind.Assigned, assigned.MarketValue, assigned.AssignedAt)
+                    : new Acquisition(AcquisitionKind.Unknown, null, null);
+        }
+
+        return result;
+    }
+
     public static TransferLedgerResult Build(
         IReadOnlyList<LedgerTransfer> transfers,
         IReadOnlyList<LedgerSquadPlayer> squad,

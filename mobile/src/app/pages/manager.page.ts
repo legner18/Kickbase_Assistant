@@ -22,6 +22,7 @@ import { money, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
 import { detailLinks } from '../core/links';
 import { BarChartComponent, ChartBar, ChartPoint, LineChartComponent, changeSince } from './charts';
+import { PlayerAvatarComponent } from './player-avatar.component';
 import { PlayerListComponent } from './player-list.component';
 
 type Section = 'squad' | 'value' | 'points' | 'transfers';
@@ -49,7 +50,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
             <div class="label">Teamwert</div>
             <div class="value num">{{ money(m.teamValue) }}</div>
             @if (valueChange() !== null) {
-              <div class="small num" [class]="trend(valueChange())">{{ signed(valueChange()) }} 7 T.</div>
+              <div class="delta num" [class]="trend(valueChange())">{{ signed(valueChange()) }} 7 T.</div>
             }
           </div>
           <div>
@@ -65,7 +66,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
             <div class="label">Punkte</div>
             <div class="value num">{{ m.seasonPoints ?? '–' }}</div>
             @if (m.seasonRank) {
-              <div class="small">Platz {{ m.seasonRank }}</div>
+              <span class="place" [class]="medal(m.seasonRank)">Platz {{ m.seasonRank }}</span>
             }
           </div>
         </div>
@@ -85,7 +86,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
           } @else if (squad.error()) {
             <div class="state">{{ squad.error() }}</div>
           } @else if (squad.value(); as players) {
-            <app-player-list [players]="players" [showProfit]="details.value()?.isMe ?? false"></app-player-list>
+            <app-player-list [players]="players"></app-player-list>
           }
         }
         @default {
@@ -98,11 +99,10 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
               @case ('value') {
                 <app-line-chart [points]="valuePoints()" label="Teamwert-Verlauf"></app-line-chart>
                 <p class="note">
-                  Aus dem heutigen Kader und den Transfers zurückgerechnet, mit den Marktwerten der letzten
-                  drei Monate.
+                  Aus dem heutigen Kader und den Transfers zurückgerechnet, mit den Marktwerten der letzten drei Monate.
                   @if (missing() > 0) {
-                    Für {{ missing() }} {{ missing() === 1 ? 'Spieler fehlt' : 'Spieler fehlen' }} an manchen
-                    Tagen der Marktwert.
+                    Für {{ missing() }} {{ missing() === 1 ? 'Spieler fehlt' : 'Spieler fehlen' }} an manchen Tagen der
+                    Marktwert.
                   }
                 </p>
               }
@@ -112,7 +112,11 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
                   @for (d of matchdaysDesc(); track d.matchdayNumber) {
                     <ion-item>
                       <span slot="start" class="pill">{{ d.matchdayNumber }}.</span>
-                      <ion-label><p>Platz {{ d.rank }} am Spieltag</p></ion-label>
+                      <ion-label>
+                        <p>
+                          <span class="place" [class]="medal(d.rank)">Platz {{ d.rank }}</span> am Spieltag
+                        </p>
+                      </ion-label>
                       <span slot="end" class="num strong">{{ d.points }}</span>
                     </ion-item>
                   }
@@ -120,28 +124,72 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
               }
               @case ('transfers') {
                 <div class="grid">
-                  <div><div class="label">Transfers</div><div class="num">{{ m.transferCount }}</div></div>
                   <div>
-                    <div class="label">Bilanz</div>
-                    <div class="num" [class]="trend(m.transferBalance)">{{ signed(m.transferBalance) }}</div>
+                    <div class="label">Transfers</div>
+                    <div class="value num">{{ m.transferCount }}</div>
+                  </div>
+                  <div>
+                    <div class="label">Gewinn</div>
+                    @if (m.realizedProfit !== undefined) {
+                      <div class="value num" [class]="trend(m.realizedProfit)">{{ signed(m.realizedProfit) }}</div>
+                    } @else {
+                      <div class="value num">–</div>
+                    }
                   </div>
                   <div>
                     <div class="label">Ø Aufpreis</div>
-                    <div class="num">{{ m.averageOverpayPercent === null ? '–' : (m.averageOverpayPercent.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %') }}</div>
+                    <div class="value num">
+                      {{
+                        m.averageOverpayPercent === null
+                          ? '–'
+                          : m.averageOverpayPercent.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' %'
+                      }}
+                    </div>
                   </div>
                 </div>
+                @if (m.salesCount !== undefined) {
+                  <p class="note">
+                    Gewinn = Verkaufspreis minus Kaufpreis (bei Startspielern Startwert) aus
+                    {{ m.salesCount }} {{ m.salesCount === 1 ? 'Verkauf' : 'Verkäufen' }}, davon
+                    {{ m.profitableSalesCount ?? 0 }} mit Plus.
+                    @if ((m.salesWithoutPurchaseCount ?? 0) > 0) {
+                      {{ m.salesWithoutPurchaseCount }}
+                      {{ m.salesWithoutPurchaseCount === 1 ? 'Verkauf' : 'Verkäufe' }} ohne bekannten Kaufpreis
+                      {{ m.salesWithoutPurchaseCount === 1 ? 'zählt' : 'zählen' }} nicht mit.
+                    }
+                  </p>
+                }
                 @if (m.transfers.length === 0) {
                   <div class="state">Noch keine Transfers.</div>
                 } @else {
                   <ion-list>
                     @for (t of m.transfers; track $index) {
-                      <ion-item [routerLink]="links.player(t.playerId)" [queryParams]="{ name: t.playerName }" detail="false">
-                        <span slot="start" class="pill" [class.primary]="t.type === 'Buy'">{{ t.type === 'Buy' ? 'Kauf' : 'Verkauf' }}</span>
-                        <ion-label>
+                      <ion-item
+                        [routerLink]="links.player(t.playerId)"
+                        [queryParams]="{ name: t.playerName }"
+                        detail="false"
+                      >
+                        <app-player-avatar slot="start" [playerId]="t.playerId" [name]="t.playerName" />
+                        <ion-label class="ion-text-nowrap">
                           <h3>{{ t.playerName }}</h3>
-                          <p>{{ day(t.occurredAt) }} · {{ t.type === 'Buy' ? 'von' : 'an' }} {{ t.otherManagerName ?? 'Kickbase' }}</p>
+                          <p>
+                            <span class="badge" [class.buy]="t.type === 'Buy'">
+                              {{ t.type === 'Buy' ? 'Kauf' : 'Verkauf' }}
+                            </span>
+                            {{ day(t.occurredAt) }} · {{ t.type === 'Buy' ? 'von' : 'an' }}
+                            {{ t.otherManagerName ?? 'Kickbase' }}
+                          </p>
                         </ion-label>
-                        <div slot="end" class="num">{{ money(t.price) }}</div>
+                        <div slot="end" class="price">
+                          <div class="num mv">{{ money(t.price) }}</div>
+                          @if (t.type === 'Sell') {
+                            @if (t.profit !== undefined && t.profit !== null) {
+                              <div class="num delta" [class]="trend(t.profit)">{{ signed(t.profit) }}</div>
+                            } @else if (t.profit === null) {
+                              <div class="small">Kauf unbekannt</div>
+                            }
+                          }
+                        </div>
                       </ion-item>
                     }
                   </ion-list>
@@ -159,16 +207,15 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-    }
-    .summary {
       margin: 12px 16px 8px;
-      padding: 12px;
-      border-radius: 12px;
+      padding: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 14px;
       background: var(--ion-card-background);
     }
-    .grid {
-      margin: 12px 16px 4px;
-      font-weight: 600;
+    .summary {
+      background:
+        linear-gradient(135deg, rgba(var(--ion-color-primary-rgb), 0.16), transparent 60%), var(--ion-card-background);
     }
     .label {
       color: var(--ion-color-medium);
@@ -185,6 +232,48 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
     .small {
       color: var(--ion-color-medium);
       font-size: 12px;
+    }
+    .delta {
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .place {
+      display: inline-block;
+      margin-top: 2px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--ion-color-medium-tint);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 18px;
+    }
+    .r1 {
+      background: rgba(250, 204, 21, 0.18);
+      color: #facc15;
+    }
+    .r2 {
+      background: rgba(203, 213, 225, 0.16);
+      color: #e2e8f0;
+    }
+    .r3 {
+      background: rgba(217, 119, 6, 0.2);
+      color: #f59e0b;
+    }
+    .badge {
+      display: inline-block;
+      margin-right: 2px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--ion-color-danger);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 17px;
+    }
+    .badge.buy {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--ion-color-success);
     }
     ion-segment {
       margin: 4px 12px 0;
@@ -206,7 +295,18 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
     h3 {
       font-weight: 600 !important;
     }
+    ion-item p {
+      white-space: normal;
+    }
     .strong {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .price {
+      text-align: right;
+    }
+    .mv {
+      font-size: 15px;
       font-weight: 700;
     }
   `,
@@ -226,6 +326,7 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
     IonList,
     IonItem,
     IonSpinner,
+    PlayerAvatarComponent,
     PlayerListComponent,
     LineChartComponent,
     BarChartComponent,
@@ -274,6 +375,11 @@ export class ManagerPage {
 
   protected day(iso: string): string {
     return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  }
+
+  /** Gold, Silber und Bronze für die Plätze 1 bis 3. */
+  protected medal(rank: number): string {
+    return rank >= 1 && rank <= 3 ? `r${rank}` : '';
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {

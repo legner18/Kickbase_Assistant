@@ -20,6 +20,7 @@ import {
   PushSettings,
   PushSubscriptionRequest,
 } from './models';
+import type { PlayerFixture, TeamInfo } from './models';
 import { SettingsService } from './settings.service';
 
 /**
@@ -165,5 +166,13 @@ export class ApiService {
 
   sendPushTest(endpoint: string): Observable<{ delivered: boolean }> {
     return this.http.post<{ delivered: boolean }>(this.url('push/test'), { endpoint });
+  }
+
+  getPlayerFixtures(playerId: string): Observable<PlayerFixture[]> {
+    return this.http.get<PlayerFixture[]>(this.url(`players/${playerId}/fixtures`));
+  }
+
+  getTeams(): Observable<TeamInfo[]> {
+    return this.http.get<TeamInfo[]>(this.url('teams'));
   }
 }

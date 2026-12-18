@@ -25,6 +25,27 @@ public class LineupOptimizerTests
     }
 
     [Fact]
+    public void FindBestLineup_SixStrongMidfielders_Picks361()
+    {
+        // Nur 3 Abwehrspieler und 1 Stürmer: ohne 3-6-1 ginge gar keine Formation auf.
+        var squad = new List<LineupCandidate> { Candidate("tw1", 1, 50), Candidate("st1", 4, 40) };
+        for (var i = 1; i <= 3; i++)
+        {
+            squad.Add(Candidate($"ab{i}", 2, 40));
+        }
+        for (var i = 1; i <= 6; i++)
+        {
+            squad.Add(Candidate($"mf{i}", 3, 60));
+        }
+
+        var result = LineupOptimizer.FindBestLineup(squad);
+
+        Assert.NotNull(result);
+        Assert.Equal(new Formation(3, 6, 1), result!.Value.Formation);
+        Assert.Equal(11, result.Value.PlayerIds.Count);
+    }
+
+    [Fact]
     public void FindBestLineup_DeepSquad_ReturnsElevenPlayers()
     {
         var result = LineupOptimizer.FindBestLineup(BuildDeepSquad());
@@ -109,10 +130,10 @@ public class LineupOptimizerTests
     }
 
     [Fact]
-    public void FindClosestFormation_OneMidfielderShort_ReportsExactGap()
+    public void FindBestLineup_OnlyTwoMidfielders_UsesTwoMidfielderFormation()
     {
-        // Entspricht dem real beobachteten Bousching-Kader: viele ABW/ST, nur 2 MF - jede
-        // Standard-Formation braucht mindestens 3, am nächsten liegt die mit nur 1 fehlendem MF.
+        // Entspricht dem real beobachteten Bousching-Kader: viele ABW/ST, nur 2 MF. Kickbase
+        // erlaubt dafür 4-2-4 und 5-2-3.
         var squad = new List<LineupCandidate> { Candidate("tw1", 1, 50) };
         for (var i = 1; i <= 7; i++)
         {
@@ -125,6 +146,29 @@ public class LineupOptimizerTests
             squad.Add(Candidate($"st{i}", 4, 40));
         }
 
+        var result = LineupOptimizer.FindBestLineup(squad);
+
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.Value.Formation.Midfielders);
+        Assert.Equal(11, result.Value.PlayerIds.Count);
+    }
+
+    [Fact]
+    public void FindClosestFormation_OneMidfielderShort_ReportsExactGap()
+    {
+        // Viele ABW/ST, nur 1 MF - jede Kickbase-Formation braucht mindestens 2, am nächsten
+        // liegt die mit nur 1 fehlendem MF.
+        var squad = new List<LineupCandidate> { Candidate("tw1", 1, 50) };
+        for (var i = 1; i <= 7; i++)
+        {
+            squad.Add(Candidate($"ab{i}", 2, 40));
+        }
+        squad.Add(Candidate("mf1", 3, 40));
+        for (var i = 1; i <= 5; i++)
+        {
+            squad.Add(Candidate($"st{i}", 4, 40));
+        }
+
         Assert.Null(LineupOptimizer.FindBestLineup(squad));
 
         var (formation, missing) = LineupOptimizer.FindClosestFormation(squad);
@@ -132,7 +176,7 @@ public class LineupOptimizerTests
         var missingEntry = Assert.Single(missing);
         Assert.Equal(3, missingEntry.Key); // Mittelfeld
         Assert.Equal(1, missingEntry.Value);
-        Assert.True(formation.Midfielders is 3); // 4-3-3 oder 5-3-2, beide mit minimalem MF-Bedarf
+        Assert.True(formation.Midfielders is 2); // 4-2-4 oder 5-2-3, beide mit minimalem MF-Bedarf
     }
 
     [Fact]

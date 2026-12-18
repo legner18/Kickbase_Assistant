@@ -13,8 +13,10 @@ import {
 import { ApiService } from '../core/api.service';
 import { money, relativeTime, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
+import { LeagueService } from '../core/league.service';
 import { detailLinks } from '../core/links';
 import { LeagueTransfer } from '../core/models';
+import { PlayerAvatarComponent } from './player-avatar.component';
 
 interface DayGroup {
   label: string;
@@ -41,13 +43,19 @@ interface DayGroup {
           <div class="section-title">{{ group.label }}</div>
           <ion-list>
             @for (t of group.transfers; track t.id) {
-              <ion-item [routerLink]="links.player(t.playerId)" [queryParams]="{ name: t.playerName }" detail="false">
-                <div slot="start" class="badge" [class.buy]="t.type === 'Buy'">
-                  {{ t.type === 'Buy' ? 'Kauf' : 'Verkauf' }}
-                </div>
-                <ion-label class="ion-text-wrap">
+              <ion-item
+                [class.me]="t.managerId === ownId()"
+                [routerLink]="links.player(t.playerId)"
+                [queryParams]="{ name: t.playerName }"
+                detail="false"
+              >
+                <app-player-avatar slot="start" [playerId]="t.playerId" [name]="t.playerName" />
+                <ion-label class="ion-text-nowrap">
                   <h3>{{ t.playerName }}</h3>
                   <p>
+                    <span class="badge" [class.buy]="t.type === 'Buy'">
+                      {{ t.type === 'Buy' ? 'Kauf' : 'Verkauf' }}
+                    </span>
                     <strong>{{ t.managerName }}</strong>
                     @if (t.type === 'Buy') {
                       kauft {{ t.otherManagerName ? 'von ' + t.otherManagerName : 'vom Markt' }}
@@ -58,7 +66,7 @@ interface DayGroup {
                   </p>
                 </ion-label>
                 <div slot="end" class="price">
-                  <div class="num">{{ money(t.price) }}</div>
+                  <div class="num mv">{{ money(t.price) }}</div>
                   @if (t.overpayPercent !== null) {
                     <div class="num small" [class]="trend(-t.overpayPercent)">
                       {{ t.overpayPercent > 0 ? '+' : '' }}{{ t.overpayPercent.toFixed(0) }} % MW
@@ -78,14 +86,15 @@ interface DayGroup {
   `,
   styles: `
     .badge {
-      width: 58px;
-      padding: 4px 0;
-      border-radius: 6px;
+      display: inline-block;
+      margin-right: 2px;
+      padding: 0 6px;
+      border-radius: 5px;
       background: rgba(239, 68, 68, 0.15);
       color: var(--ion-color-danger);
       font-size: 11px;
       font-weight: 700;
-      text-align: center;
+      line-height: 17px;
     }
     .badge.buy {
       background: rgba(34, 197, 94, 0.15);
@@ -94,25 +103,46 @@ interface DayGroup {
     h3 {
       font-weight: 600 !important;
     }
+    p {
+      white-space: normal;
+    }
     .price {
       text-align: right;
       font-weight: 600;
+    }
+    .mv {
+      font-size: 15px;
+      font-weight: 700;
     }
     .small {
       font-size: 12px;
       font-weight: 500;
     }
   `,
-  imports: [IonContent, IonRefresher, IonRefresherContent, IonList, IonItem, IonLabel, IonSpinner, RouterLink],
+  imports: [
+    IonContent,
+    IonRefresher,
+    IonRefresherContent,
+    IonList,
+    IonItem,
+    IonLabel,
+    IonSpinner,
+    RouterLink,
+    PlayerAvatarComponent,
+  ],
 })
 export class LeagueFeedPage {
   private readonly api = inject(ApiService);
+  private readonly leagues = inject(LeagueService);
   protected readonly links = detailLinks();
 
   protected readonly feed = leagueResource(
     (leagueId) => this.api.getTransfers(leagueId),
     'Liga-News konnten nicht geladen werden.',
   );
+
+  /** Eigene Transfers werden hervorgehoben (wie die eigene Zeile in der Tabelle). */
+  protected readonly ownId = computed(() => this.leagues.selected()?.ownUserId ?? null);
 
   protected readonly groups = computed<DayGroup[]>(() => {
     const transfers = [...(this.feed.value() ?? [])].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));

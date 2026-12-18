@@ -196,3 +196,83 @@ INSERT INTO "DreamTeamPlans" ("UserId", "LeagueId", "Formation", "Budget", "UseO
   ('u1', 't1', '4-4-2', 200000000, false, false,
    ARRAY['d2', 'd6', 'd7', 'd8', '', 'd15', 'd16', 'd17', 'd18', 'd25', 'd99'], now())
 ON CONFLICT ("LeagueId", "UserId") DO NOTHING;
+
+-- Wappen: Vereine der Beispiel-Competition. ImageUrl bleibt NULL, damit die App lokal den
+-- Ersatz (Kreis mit Kürzel) zeigt; auf dem Server füllt TransferMarketScanJob die Bilder.
+INSERT INTO "Teams" ("Id", "CompetitionId", "Name", "ImageUrl", "UpdatedAt") VALUES
+  ('2', '1', 'Team Nord', NULL, now()),
+  ('3', '1', 'Team Süd', NULL, now()),
+  ('4', '1', 'Team West', NULL, now()),
+  ('5', '1', 'Team Ost', NULL, now()),
+  ('6', '1', 'Team Mitte', NULL, now()),
+  ('7', '1', 'Team Hafen', NULL, now());
+
+-- Beendete Spiele der Spieltage 1-13, damit die Spieltagspunkte auf der Spielerseite einen
+-- Gegner mit Wappen, Heim/Auswärts und Ergebnis haben. Drei Paarungsmuster im Wechsel.
+WITH t(id, name, sym) AS (VALUES
+  ('2', 'Team Nord', 'NOR'), ('3', 'Team Süd', 'SÜD'), ('4', 'Team West', 'WES'),
+  ('5', 'Team Ost', 'OST'), ('6', 'Team Mitte', 'MIT'), ('7', 'Team Hafen', 'HAF'))
+INSERT INTO "LiveMatches" ("Id", "CompetitionId", "MatchdayNumber", "KickoffAt", "HomeTeamId", "HomeTeamName", "HomeTeamSymbol", "AwayTeamId", "AwayTeamName", "AwayTeamSymbol", "HomeGoals", "AwayGoals", "Status", "Minute", "HomeTeamPoints", "AwayTeamPoints", "PointsUpdatedAt", "FinishedAt")
+SELECT 'lp-s' || md || '-' || pr.n, '1', md, now() - (14 - md) * interval '7 days',
+       h.id, h.name, h.sym, a.id, a.name, a.sym,
+       (md * 3 + pr.n) % 4, (md + pr.n * 2) % 3, 'Finished', NULL, NULL, NULL, NULL,
+       now() - (14 - md) * interval '7 days' + interval '2 hours'
+FROM generate_series(1, 13) md
+CROSS JOIN (VALUES (0, 1, '2', '3'), (0, 2, '4', '5'), (0, 3, '6', '7'),
+                   (1, 1, '2', '4'), (1, 2, '3', '6'), (1, 3, '5', '7'),
+                   (2, 1, '2', '5'), (2, 2, '3', '7'), (2, 3, '4', '6')) pr(k, n, t1, t2)
+JOIN t h ON h.id = CASE WHEN md % 2 = 0 THEN pr.t1 ELSE pr.t2 END
+JOIN t a ON a.id = CASE WHEN md % 2 = 0 THEN pr.t2 ELSE pr.t1 END
+WHERE pr.k = md % 3;
+
+-- Transfers Bilanz: Einstand je Kaderspieler (TransferLedger.FindAcquisitions) und Gewinn je
+-- Verkauf auf der Managerseite. u1/p8: gekauft und verkauft, der Rückkauf ist noch nicht erfasst
+-- -> "Kaufpreis unbekannt" statt alter Kaufpreis. u1/p1: Startspieler mit Startwert. Anna: ein
+-- Verkauf mit Gewinn, Chris: ein gehaltener Kauf (Bilanz auch bei anderen Managern).
+INSERT INTO "LeagueTransfers" ("LeagueId", "ManagerId", "ManagerName", "PlayerId", "PlayerName", "Type", "Price", "OtherManagerName", "MarketValueAtTransfer", "OverpayPercent", "OccurredAt") VALUES
+  ('t1', 'u1', 'Owner Test', 'p8', 'Nico Links', 'Buy', 3000000, NULL, NULL, NULL, now() - interval '20 days'),
+  ('t1', 'u1', 'Owner Test', 'p8', 'Nico Links', 'Sell', 4000000, NULL, NULL, NULL, now() - interval '5 days'),
+  ('t1', 'm2', 'Anna', 'd28', 'Xaver Joker', 'Buy', 6000000, NULL, NULL, NULL, now() - interval '30 days'),
+  ('t1', 'm2', 'Anna', 'd28', 'Xaver Joker', 'Sell', 7500000, NULL, NULL, NULL, now() - interval '12 days'),
+  ('t1', 'm3', 'Chris', 'd5', 'Arne Turm', 'Buy', 1000000, NULL, NULL, NULL, now() - interval '10 days');
+
+INSERT INTO "AssignedPlayerValues" ("LeagueId", "ManagerId", "PlayerId", "AssignedAt", "MarketValue") VALUES
+  ('t1', 'u1', 'p1', now() - interval '90 days', 5000000)
+ON CONFLICT ("LeagueId", "ManagerId", "PlayerId") DO NOTHING;
+
+-- Startelf-Wahrscheinlichkeit (LigaInsider, StartProbability 1-5): alle fünf Stufen im eigenen
+-- Kader und damit in der Aufstellung, dazu im Transfermarkt. p9 und p10 sind wegen eines Symbols
+-- unsicher (Status Doubtful), p8 als Ersatz auf seiner Position (Bench). p3 hat einen Verlauf mit
+-- Wiederholungen und einer alten Zeile ohne Stufe; die Spielerseite fasst gleiche Folgen zusammen.
+-- p17 hat nur eine Prognose von vor 5 Tagen - zu alt, die Api liefert dafür null.
+INSERT INTO "LineupPredictions" ("PlayerId", "MatchdayNumber", "Status", "StartProbability", "Source", "ScrapedAt") VALUES
+  ('p1', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p2', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p3', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p3', 0, 'Starting', 1, 'LigaInsider', now() - interval '8 hours'),
+  ('p3', 0, 'Starting', 1, 'LigaInsider', now() - interval '1 day'),
+  ('p3', 0, 'Doubtful', 3, 'LigaInsider', now() - interval '2 days'),
+  ('p3', 0, 'Starting', 2, 'LigaInsider', now() - interval '5 days'),
+  ('p3', 0, 'Starting', NULL, 'LigaInsider', now() - interval '6 days'),
+  ('p7', 0, 'Starting', 2, 'LigaInsider', now() - interval '3 hours'),
+  ('p8', 0, 'Bench', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('p9', 0, 'Doubtful', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('p10', 0, 'Doubtful', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('p11', 0, 'Starting', 2, 'LigaInsider', now() - interval '3 hours'),
+  ('p12', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p13', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours'),
+  ('p14', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours'),
+  ('p15', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p16', 0, 'Out', 5, 'LigaInsider', now() - interval '3 hours'),
+  ('p17', 0, 'Bench', 4, 'LigaInsider', now() - interval '5 days'),
+  -- Transfermarkt: p4 verletzt, p5 erwartet, p6 unsicher, d19 sicher, d26 vermutlich Bank.
+  ('p4', 0, 'Out', 5, 'LigaInsider', now() - interval '3 hours'),
+  ('p5', 0, 'Starting', 2, 'LigaInsider', now() - interval '3 hours'),
+  ('p6', 0, 'Bench', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('d19', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('d26', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours');
+
+-- Zwei weitere Angebote von Kickbase, damit der Markt alle fünf Stufen zeigt.
+INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent") VALUES
+  ('t1', 'd19', 8300000, 1, now() + interval '14 hours', 55, 100, 50, 68, now(), 90000, 1.1, 15000, 0.2),
+  ('t1', 'd26', 21700000, 0, now() + interval '1 day', 40, 20, 70, 41, now(), -300000, -1.4, -50000, -0.2);

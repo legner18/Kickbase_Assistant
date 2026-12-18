@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,11 +13,18 @@ namespace KickbaseAssistant.Api.Controllers;
 [Route("api")]
 public class PlayersController(AppDbContext dbContext, PlayerMetricsService playerMetricsService) : ControllerBase
 {
+    /// <summary>Einträge im LigaInsider-Verlauf der Spielerseite (nach dem Zusammenfassen).</summary>
+    private const int LineupHistoryEntries = 30;
+
+    /// <summary>Gelesene Prognosen dafür; 30 Tage Aufbewahrung mal 3 Läufe am Tag passen hinein.</summary>
+    private const int LineupHistoryRowsToScan = 500;
+
     [HttpGet("leagues/{leagueId}/squad")]
     public async Task<ActionResult> GetSquad(string leagueId, [FromQuery] string? managerId, CancellationToken ct)
     {
         var userId = User.UserId();
         var effectiveManagerId = managerId ?? userId;
+        var startProbabilities = dbContext.CurrentStartProbabilities(DateTimeOffset.UtcNow);
 
         var players = await dbContext.SquadMemberships
             .Where(m => m.LeagueId == leagueId && m.ManagerId == effectiveManagerId)
@@ -39,6 +47,10 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
                     .OrderByDescending(l => l.ScrapedAt)
                     .Select(l => (string?)l.Status.ToString())
                     .FirstOrDefault(),
+                startProbability = startProbabilities
+                    .Where(l => l.PlayerId == p.Id)
+                    .Select(l => (int?)l.StartProbability)
+                    .FirstOrDefault(),
                 latestMarketValueChange = dbContext.MarketValueSnapshots
                     .Where(s => s.PlayerId == p.Id)
                     .OrderByDescending(s => s.Date)
@@ -60,20 +72,49 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
                     .Where(r => r.LeagueId == leagueId && r.UserId == userId && r.PlayerId == p.Id)
                     .Select(r => (double?)r.FixtureScore)
                     .FirstOrDefault(),
-                // Umbauplan: Kaufpreis darf als Info angezeigt werden, darf aber nirgends in eine
-                // Entscheidung (Sortierung, Verkaufsplaner-Ziel) einfließen - reiner Anzeigewert.
-                // Letzter bekannter Kauf dieses Managers für diesen Spieler; null, wenn der Spieler
-                // vor Beginn des Transfer-Trackings da war oder zugelost wurde (kein Buy-Eintrag).
-                purchasePrice = dbContext.LeagueTransfers
-                    .Where(t => t.LeagueId == leagueId && t.ManagerId == effectiveManagerId && t.PlayerId == p.Id && t.Type == TransferType.Buy)
-                    .OrderByDescending(t => t.OccurredAt)
-                    .Select(t => (int?)t.Price)
-                    .FirstOrDefault(),
             })
             .ToListAsync(ct);
 
-        return Ok(players);
+        // Umbauplan: Kaufpreis darf als Info angezeigt werden, darf aber nirgends in eine
+        // Entscheidung (Sortierung, Verkaufsplaner-Ziel) einfließen - reiner Anzeigewert.
+        // Gilt nur der Kauf, der zum heutigen Besitz gehört (TransferLedger.FindAcquisitions):
+        // nach Verkauf und Rückkauf nicht der alte Preis. purchasePrice bleibt der reine Kaufpreis,
+        // acquisitionValue/profit zählen auch den Startwert zugeloster Spieler.
+        var acquisitions = await dbContext.LoadAcquisitionsAsync(leagueId, effectiveManagerId, players.Select(p => p.id).ToList(), ct);
+
+        return Ok(players.Select(p =>
+        {
+            var acquisition = acquisitions.GetValueOrDefault(p.id, new Acquisition(AcquisitionKind.Unknown, null, null));
+            return new
+            {
+                p.id,
+                p.name,
+                p.teamId,
+                p.teamName,
+                p.position,
+                p.marketValue,
+                p.totalPoints,
+                p.averagePoints,
+                p.statusCode,
+                p.lastSeenAt,
+                p.latestLineupStatus,
+                p.startProbability,
+                p.latestMarketValueChange,
+                p.sellScore,
+                p.sellMomentumScore,
+                p.sellLineupScore,
+                p.sellFixtureScore,
+                purchasePrice = acquisition.Kind == AcquisitionKind.Bought ? (int?)acquisition.Value : null,
+                acquisitionValue = acquisition.Value,
+                acquiredAt = acquisition.AcquiredAt,
+                acquisitionKind = AcquisitionKindName(acquisition.Kind),
+                profit = acquisition.ProfitAt(p.marketValue),
+            };
+        }).ToList());
     }
+
+    /// <summary>"bought", "assigned", "unknown" oder "sold" - siehe <see cref="AcquisitionKind"/>.</summary>
+    internal static string AcquisitionKindName(AcquisitionKind kind) => kind.ToString().ToLowerInvariant();
 
     [HttpGet("players/search")]
     public async Task<ActionResult> Search([FromQuery] string q, CancellationToken ct)
@@ -191,12 +232,20 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
             return NotFound();
         }
 
-        var lineupHistory = await dbContext.LineupPredictions
+        var currentStartProbability = await dbContext.CurrentStartProbabilities(DateTimeOffset.UtcNow)
+            .Where(l => l.PlayerId == id)
+            .Select(l => new { l.StartProbability, l.ScrapedAt })
+            .FirstOrDefaultAsync(ct);
+
+        // Der Scraper schreibt mehrmals täglich; gleiche Folgen zusammenfassen, damit der Verlauf
+        // die Wechsel zeigt (je Eintrag der Zeitpunkt, seit dem der Stand gilt).
+        var lineupRows = await dbContext.LineupPredictions
             .Where(l => l.PlayerId == id)
             .OrderByDescending(l => l.ScrapedAt)
-            .Take(30)
-            .Select(l => new { status = l.Status.ToString(), scrapedAt = l.ScrapedAt, source = l.Source })
+            .Take(LineupHistoryRowsToScan)
+            .Select(l => new { status = l.Status.ToString(), startProbability = (int?)l.StartProbability, scrapedAt = l.ScrapedAt, source = l.Source })
             .ToListAsync(ct);
+        var lineupHistory = LineupHistory.CollapseRuns(lineupRows, row => (row.status, row.startProbability), LineupHistoryEntries);
 
         var sellAlerts = await dbContext.SellAlerts
             .Where(a => a.PlayerId == id && a.UserId == userId)
@@ -309,6 +358,8 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
             medianPoints = matchdayMetrics?.MedianPoints,
             startingXiQuota = matchdayMetrics?.StartingXiQuota,
             pointsPerMinute = matchdayMetrics?.PointsPerMinute,
+            startProbability = (int?)currentStartProbability?.StartProbability,
+            startProbabilityAt = currentStartProbability?.ScrapedAt,
             lineupHistory,
             sellAlerts,
             owners,

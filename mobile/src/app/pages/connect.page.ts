@@ -18,7 +18,7 @@ import { SettingsService, normalizeServerUrl } from '../core/settings.service';
   template: `
     <ion-content class="ion-padding">
       <div class="wrap">
-        <div class="logo">KA</div>
+        <img class="logo" src="assets/logo.svg" alt="" />
         <h1>Kickbase Assistant</h1>
         <p class="lead">Gib die Adresse des Servers ein, so wie du sie im Browser öffnest, und melde dich mit deinem Kickbase-Konto an.</p>
 
@@ -88,16 +88,12 @@ import { SettingsService, normalizeServerUrl } from '../core/settings.service';
       margin: 12vh auto 0;
     }
     .logo {
-      display: grid;
-      place-items: center;
-      width: 64px;
-      height: 64px;
+      display: block;
+      width: 72px;
+      height: 72px;
       margin-bottom: 16px;
       border-radius: 18px;
-      background: var(--ion-color-primary);
-      color: #fff;
-      font-size: 24px;
-      font-weight: 800;
+      box-shadow: 0 8px 28px rgba(var(--ion-color-primary-rgb), 0.35);
     }
     h1 {
       margin: 0 0 6px;

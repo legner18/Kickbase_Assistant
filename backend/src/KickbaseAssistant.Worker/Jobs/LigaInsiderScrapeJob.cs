@@ -1,225 +1,145 @@
-using KickbaseAssistant.Domain.Notifications;
-using System.Text;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
-using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.LigaInsider;
-using KickbaseAssistant.Infrastructure.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
 /// <summary>
-/// Phase 4 (Aufstellungs-Wächter): scrapes LigaInsider's predicted lineup for every team that
-/// has a player in the user's squad, and pushes a single combined ntfy notification whenever a
-/// player's predicted status changes to something other than Starting. Always writes a
-/// LineupPrediction row per player per run (append-only history), regardless of whether a push
-/// was sent - the push itself is deduped by only firing on an actual status transition, so
-/// running this a few times a day doesn't repeat the same alert.
+/// Startelf-Wahrscheinlichkeit und Aufstellungs-Wächter (Phase 4). Je Lauf einmal LigaInsiders Seite
+/// der Verletzten und Gesperrten, danach nacheinander (1 s Pause) die voraussichtliche Aufstellung
+/// jedes Vereins aus der Liga-Tabelle der Competitions mit eigenen Kaderspielern. Für jeden
+/// Kickbase-Spieler dieser Vereine (in den letzten 10 Tagen gesehen) entsteht eine LineupPrediction,
+/// alle mit demselben ScrapedAt. Einstufung, Meldungen und Verkaufs-Alarme stehen im
+/// StartingChanceService, den auch der LigaInsiderNewsJob für die offizielle Startelf nutzt.
 ///
-/// Also feeds Phase 5's Verkaufs-Alarm: a player who *was* predicted Starting and now isn't is
-/// exactly the "Startelf"-signal from the plan, so it's raised here (via SellAlertHelper, same
-/// per-player-per-signal dedup as SellAlertJob) rather than re-deriving it from LineupPrediction
-/// history a second time.
+/// Vereine, deren offizielle Aufstellung in den letzten 4 Stunden übernommen wurde, bleiben aus: die
+/// Vereinsseite zeigt dann womöglich noch die Vorschau. Fehlt die Seite der Verletzten, geht es ohne
+/// sie weiter. Prognosen älter als 30 Tage werden am Ende gelöscht.
 /// </summary>
+[DisallowConcurrentExecution]
 public class LigaInsiderScrapeJob(
     KickbaseApiClient kickbaseApiClient,
-    LigaInsiderClient ligaInsiderClient,
-    AlertPushService alertPushService,
+    StartingChanceService startingChanceService,
     AppDbContext dbContext,
     ILogger<LigaInsiderScrapeJob> logger) : IJob
 {
+    /// <summary>Pause zwischen zwei Seitenabrufen bei LigaInsider.</summary>
+    private static readonly TimeSpan RequestPause = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// So lange gilt eine offizielle Aufstellung vor der Vorschau: von etwa einer Stunde vor dem Anpfiff
+    /// bis nach dem Spiel (z. B. Aufstellung 17:30 fürs 18:30-Spiel, regulärer Lauf um 18 Uhr).
+    /// </summary>
+    private static readonly TimeSpan OfficialLineupProtection = TimeSpan.FromHours(4);
+
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
-        var now = DateTimeOffset.UtcNow;
+        var requests = 0;
 
-        var ownersByPlayer = await dbContext.SquadOwnersByPlayerAsync(ct);
-        var ownPlayerIds = ownersByPlayer.Keys.ToList();
-        var squadPlayers = await dbContext.Players.Where(p => ownPlayerIds.Contains(p.Id)).ToListAsync(ct);
-        var playersByTeam = squadPlayers.GroupBy(p => p.TeamId).ToList();
+        async Task PauseBeforeRequestAsync()
+        {
+            if (requests++ > 0)
+            {
+                await Task.Delay(RequestPause, ct);
+            }
+        }
 
-        var competitionIds = squadPlayers.Select(p => p.CompetitionId.ToString()).Distinct().ToList();
-        var teamNamesByCompetition = new Dictionary<string, Dictionary<string, string>>();
+        var batch = await startingChanceService.StartBatchAsync(DateTimeOffset.UtcNow, ct);
+        var ownPlayerIds = batch.OwnersByPlayer.Keys.ToList();
+        var competitionIds = await dbContext.Players
+            .Where(p => ownPlayerIds.Contains(p.Id))
+            .Select(p => p.CompetitionId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        IReadOnlyList<LigaInsiderInjury> injuries = [];
+        if (competitionIds.Count > 0)
+        {
+            await PauseBeforeRequestAsync();
+            injuries = await startingChanceService.LoadInjuriesAsync(ct);
+        }
+
+        var summary = batch.Summary;
+        var officialTeams = await startingChanceService.TeamsWithOfficialLineupSinceAsync(
+            batch.ScrapedAt - OfficialLineupProtection, ct);
         foreach (var competitionId in competitionIds)
         {
-            try
+            var teams = await LoadTeamsAsync(competitionId.ToString(), ct);
+            var playersByTeam = (await startingChanceService.CountingPlayers(competitionId, batch.ScrapedAt).ToListAsync(ct))
+                .GroupBy(p => p.TeamId)
+                .ToDictionary(group => group.Key, group => group.ToList());
+
+            foreach (var (teamId, teamName) in teams)
             {
-                var table = await kickbaseApiClient.GetCompetitionTableAsync(competitionId, ct);
-                teamNamesByCompetition[competitionId] = table.ToDictionary(t => t.Id, t => t.Name);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "LigaInsider: Liga-Tabelle für Competition {CompetitionId} konnte nicht geladen werden.", competitionId);
+                if (!LigaInsiderTeamMap.TryGetTeamPage(teamName, out var teamPage))
+                {
+                    logger.LogWarning("LigaInsider: kein Mapping für Team {TeamName} ({TeamId}) hinterlegt - übersprungen.", teamName, teamId);
+                    summary.SkippedTeams++;
+                    continue;
+                }
+
+                if (!playersByTeam.TryGetValue(teamId, out var teamPlayers))
+                {
+                    logger.LogInformation("LigaInsider: keine Kickbase-Spieler zu {TeamName} ({TeamId}) gespeichert - übersprungen.", teamName, teamId);
+                    summary.SkippedTeams++;
+                    continue;
+                }
+
+                if (officialTeams.Contains(teamId))
+                {
+                    logger.LogInformation("LigaInsider: für {TeamName} gilt noch die offizielle Aufstellung - übersprungen.", teamName);
+                    summary.SkippedTeams++;
+                    continue;
+                }
+
+                await PauseBeforeRequestAsync();
+                await startingChanceService.ScrapeTeamAsync(
+                    batch, teamName, teamPage, teamPlayers, injuries, StartingChanceOrigin.PredictedLineup, ct);
             }
         }
 
-        var changedPlayers = new List<(Player Player, LineupStatus NewStatus, string? RawLabel)>();
-        var newSellAlerts = new List<(string UserId, Player Player, string Reason)>();
+        await startingChanceService.SaveAndNotifyAsync(batch, ct);
 
-        foreach (var group in playersByTeam)
-        {
-            var teamId = group.Key;
-            var competitionId = group.First().CompetitionId.ToString();
-            if (!teamNamesByCompetition.TryGetValue(competitionId, out var teamNames)
-                || !teamNames.TryGetValue(teamId, out var teamName))
-            {
-                logger.LogWarning("LigaInsider: Kickbase-Team {TeamId} nicht in der Liga-Tabelle gefunden - übersprungen.", teamId);
-                continue;
-            }
-
-            if (!LigaInsiderTeamMap.TryGetTeamPage(teamName, out var teamPage))
-            {
-                logger.LogWarning("LigaInsider: kein Mapping für Team {TeamName} ({TeamId}) hinterlegt - übersprungen.", teamName, teamId);
-                continue;
-            }
-
-            IReadOnlyList<LigaInsiderPlayerStatus> scraped;
-            try
-            {
-                scraped = await ligaInsiderClient.GetPredictedLineupAsync(teamPage.Slug, teamPage.Id, ct);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "LigaInsider: Scrape für {TeamName} fehlgeschlagen.", teamName);
-                continue;
-            }
-
-            foreach (var player in group)
-            {
-                var match = scraped.FirstOrDefault(s => string.Equals(s.Name, player.Name, StringComparison.OrdinalIgnoreCase))
-                    ?? scraped.FirstOrDefault(s =>
-                        s.Name.Contains(player.Name, StringComparison.OrdinalIgnoreCase)
-                        || player.Name.Contains(s.Name, StringComparison.OrdinalIgnoreCase));
-
-                var newStatus = match is null
-                    ? LineupStatus.Bench
-                    : MapStatus(match.Status);
-                var rawLabel = match?.RawIconLabel;
-
-                if (match is null)
-                {
-                    logger.LogInformation(
-                        "LigaInsider: {PlayerName} ({TeamName}) nicht in der Aufstellungs-Vorschau gefunden - als Bank eingestuft.",
-                        player.Name, teamName);
-                }
-
-                var previous = await dbContext.LineupPredictions
-                    .Where(l => l.PlayerId == player.Id)
-                    .OrderByDescending(l => l.ScrapedAt)
-                    .FirstOrDefaultAsync(ct);
-
-                dbContext.LineupPredictions.Add(new LineupPrediction
-                {
-                    PlayerId = player.Id,
-                    MatchdayNumber = 0, // Phase 4 MVP: nicht getrackt, ScrapedAt ist die verlässliche Reihenfolge
-                    Status = newStatus,
-                    Source = "LigaInsider",
-                    ScrapedAt = now,
-                });
-
-                var statusChanged = previous is null ? newStatus != LineupStatus.Starting : previous.Status != newStatus;
-                if (statusChanged && newStatus != LineupStatus.Starting)
-                {
-                    changedPlayers.Add((player, newStatus, rawLabel));
-                }
-
-                if (previous?.Status == LineupStatus.Starting && statusChanged && newStatus != LineupStatus.Starting)
-                {
-                    var label = string.IsNullOrEmpty(rawLabel) ? StatusLabel(newStatus) : rawLabel;
-                    var reason = $"Laut LigaInsider nicht mehr in der Startelf ({label})";
-                    foreach (var userId in ownersByPlayer[player.Id])
-                    {
-                        if (await SellAlertHelper.TryCreateAsync(dbContext, userId, player.Id, SellAlertSignal.LineupDowngrade, reason, ct))
-                        {
-                            newSellAlerts.Add((userId, player, reason));
-                        }
-                    }
-                }
-            }
-        }
-
-        await dbContext.SaveChangesAsync(ct);
-
-        if (changedPlayers.Count > 0)
-        {
-            foreach (var userId in ownersByPlayer.Values.SelectMany(ids => ids).Distinct())
-            {
-                var userChanges = changedPlayers.Where(change => ownersByPlayer[change.Player.Id].Contains(userId)).ToList();
-                if (userChanges.Count > 0)
-                {
-                    await PushChangesAsync(userId, userChanges, ct);
-                }
-            }
-        }
-
-        if (newSellAlerts.Count > 0)
-        {
-            foreach (var userAlerts in newSellAlerts.GroupBy(alert => alert.UserId))
-            {
-                await PushSellAlertsAsync(userAlerts.Key, userAlerts.Select(alert => (alert.Player, alert.Reason)).ToList(), ct);
-            }
-        }
+        var retentionLimit = batch.ScrapedAt - Retention;
+        var deleted = await dbContext.LineupPredictions.Where(l => l.ScrapedAt < retentionLimit).ExecuteDeleteAsync(ct);
 
         logger.LogInformation(
-            "LigaInsider-Scrape fertig: {TeamCount} Teams, {PlayerCount} Spieler geprüft, {ChangeCount} Statusänderungen, {SellAlertCount} neue Verkaufs-Alarme.",
-            playersByTeam.Count, squadPlayers.Count, changedPlayers.Count, newSellAlerts.Count);
+            "LigaInsider-Scrape fertig: {TeamCount} Vereine ausgewertet, {SkippedCount} übersprungen, {PredictionCount} Prognosen "
+            + "({Certain} sicher, {Expected} erwartet, {Uncertain} unsicher, {Unlikely} unwahrscheinlich, {RuledOut} fallen aus), "
+            + "{InjuryCount} Einträge auf der Seite der Verletzten, {UnmatchedCount} LigaInsider-Spieler ohne Kickbase-Treffer, "
+            + "{AmbiguousCount} Spieler wegen mehrdeutiger Namen ausgelassen, "
+            + "{DowngradeCount} Meldungen zu eigenen Spielern, {SellAlertCount} neue Verkaufs-Alarme, {DeletedCount} alte Prognosen gelöscht.",
+            summary.Teams, summary.SkippedTeams, summary.Predictions,
+            summary.ByChance[StartingChance.Certain], summary.ByChance[StartingChance.Expected], summary.ByChance[StartingChance.Uncertain],
+            summary.ByChance[StartingChance.Unlikely], summary.ByChance[StartingChance.RuledOut],
+            injuries.Count, summary.Unmatched, summary.Ambiguous, batch.Notifications.Count, batch.NewSellAlerts.Count, deleted);
     }
 
-    private async Task PushSellAlertsAsync(string userId, List<(Player Player, string Reason)> alerts, CancellationToken ct)
+    /// <summary>
+    /// Vereine der Competition aus Kickbases Liga-Tabelle (ein Aufruf je Competition, wie bisher).
+    /// Scheitert er, die zuletzt gespeicherten Vereine (TransferMarketScanJob schreibt sie).
+    /// </summary>
+    private async Task<IReadOnlyList<(string Id, string Name)>> LoadTeamsAsync(string competitionId, CancellationToken ct)
     {
-        var body = new StringBuilder();
-        foreach (var (player, reason) in alerts)
+        try
         {
-            body.AppendLine($"{player.Name}: {reason}");
+            var table = await kickbaseApiClient.GetCompetitionTableAsync(competitionId, ct);
+            return table.Select(team => (team.Id, team.Name)).ToList();
         }
-
-        await alertPushService.SendAsync(
-            userId: userId,
-            kind: AlertKind.SellAlert,
-            title: "Verkaufs-Alarm 💰",
-            message: body.ToString().TrimEnd(),
-            tags: "money_with_wings,warning",
-            route: "verkaufs-alarm",
-            ct: ct);
-    }
-
-    private async Task PushChangesAsync(
-        string userId, List<(Player Player, LineupStatus NewStatus, string? RawLabel)> changedPlayers, CancellationToken ct)
-    {
-        var body = new StringBuilder();
-        foreach (var (player, status, rawLabel) in changedPlayers)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            var label = string.IsNullOrEmpty(rawLabel) ? StatusLabel(status) : rawLabel;
-            body.AppendLine($"{player.Name}: {label}");
+            logger.LogWarning(ex, "LigaInsider: Liga-Tabelle für Competition {CompetitionId} konnte nicht geladen werden - nehme die gespeicherten Vereine.", competitionId);
+            var stored = await dbContext.Teams.AsNoTracking()
+                .Where(team => team.CompetitionId == competitionId)
+                .Select(team => new { team.Id, team.Name })
+                .ToListAsync(ct);
+            return stored.Select(team => (team.Id, team.Name)).ToList();
         }
-
-        await alertPushService.SendAsync(
-            userId: userId,
-            kind: AlertKind.Lineup,
-            title: "Aufstellungs-Wächter",
-            message: body.ToString().TrimEnd(),
-            tags: "warning,soccer",
-            route: "aufstellung",
-            ct: ct);
     }
-
-    private static LineupStatus MapStatus(LigaInsiderLineupStatus status) => status switch
-    {
-        LigaInsiderLineupStatus.Starting => LineupStatus.Starting,
-        LigaInsiderLineupStatus.Doubtful => LineupStatus.Doubtful,
-        LigaInsiderLineupStatus.Out => LineupStatus.Out,
-        LigaInsiderLineupStatus.Bench => LineupStatus.Bench,
-        _ => LineupStatus.Bench,
-    };
-
-    private static string StatusLabel(LineupStatus status) => status switch
-    {
-        LineupStatus.Bench => "vermutlich Bank",
-        LineupStatus.Doubtful => "fraglich",
-        LineupStatus.Out => "fehlt",
-        _ => status.ToString(),
-    };
 }

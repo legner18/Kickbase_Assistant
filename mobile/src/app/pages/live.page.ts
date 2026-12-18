@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonContent,
@@ -23,11 +23,14 @@ import {
   LiveProjectionService,
   playerStateLabel,
 } from '../core/live-projection';
+import { LiveMatchesComponent } from './live-matches.component';
+import { PlayerAvatarComponent } from './player-avatar.component';
 
 /** Alle so viele Sekunden neu laden, solange der Tab offen ist. */
 const REFRESH_SECONDS = 30;
 
 type RankingMode = 'matchday' | 'season';
+type LiveView = 'managers' | 'matches';
 
 const whole = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -35,6 +38,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
 /**
  * Tab 5: Live-Punkte des Spieltags mit Hochrechnung bis Spielende, als Rangliste für Spieltag
  * oder Gesamt. Ein Manager klappt auf und zeigt seine Elf mit Stand, Punkten und Prognose.
+ * Umschaltbar auf die einzelnen Spiele des Spieltags ({@link LiveMatchesComponent}).
  */
 @Component({
   selector: 'app-live',
@@ -44,7 +48,14 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
         <ion-refresher-content></ion-refresher-content>
       </ion-refresher>
 
-      @if (live.loading()) {
+      <ion-segment class="view" [value]="view()" (ionChange)="setView($event.detail.value)">
+        <ion-segment-button value="managers"><ion-label>Manager</ion-label></ion-segment-button>
+        <ion-segment-button value="matches"><ion-label>Spiele</ion-label></ion-segment-button>
+      </ion-segment>
+
+      @if (view() === 'matches') {
+        <app-live-matches />
+      } @else if (live.loading()) {
         <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
       } @else if (live.error()) {
         <div class="state">{{ live.error() }}</div>
@@ -82,7 +93,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                 [attr.aria-expanded]="isExpanded(m)"
               >
                 <div slot="start" class="rank">
-                  <span class="num">{{ rankOf(m) }}</span>
+                  <span class="badge num" [attr.data-rank]="rankOf(m) <= 3 ? rankOf(m) : null">{{ rankOf(m) }}</span>
                   @if (shiftOf(m); as shift) {
                     <span class="shift num" [class.trend-up]="shift > 0" [class.trend-down]="shift < 0">
                       {{ shift > 0 ? '▲' : '▼' }}{{ abs(shift) }}
@@ -126,10 +137,18 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                   </div>
                   @for (p of m.players; track p.playerId) {
                     <div class="prow" [class.link]="p.hasDetail" (click)="openPlayer(p)">
-                      <span class="pill">{{ p.position ? labels[p.position] : '–' }}</span>
+                      <app-player-avatar
+                        [playerId]="p.playerId"
+                        [name]="p.playerName"
+                        [position]="p.position"
+                        [size]="32"
+                      />
                       <div class="pname">
                         <div class="name">{{ p.playerName }}</div>
                         <div class="pstate">
+                          @if (p.position && labels[p.position]; as pos) {
+                            <span [class]="'pill mini pos-' + p.position">{{ pos }}</span>
+                          }
                           <span [class]="'sdot ' + p.state"></span>
                           {{ stateLabel(p) }}{{ matchInfo(p) }}
                         </div>
@@ -158,6 +177,10 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     </ion-content>
   `,
   styles: `
+    .view {
+      margin: 10px 16px 0;
+      width: auto;
+    }
     .head {
       display: flex;
       justify-content: space-between;
@@ -192,14 +215,41 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
       display: flex;
       flex-direction: column;
       align-items: center;
-      width: 26px;
+      gap: 2px;
+      width: 30px;
       margin-inline-end: 12px;
-      color: var(--ion-color-medium);
-      font-weight: 700;
+    }
+    .badge {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--ion-color-medium-tint);
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .badge[data-rank='1'] {
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      color: #422006;
+    }
+    .badge[data-rank='2'] {
+      background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+      color: #1e293b;
+    }
+    .badge[data-rank='3'] {
+      background: linear-gradient(135deg, #fdba74, #c2410c);
+      color: #431407;
+    }
+    ion-item.me .badge:not([data-rank]) {
+      background: rgba(var(--ion-color-primary-rgb), 0.25);
+      color: var(--ion-color-primary-tint);
     }
     .shift {
       font-size: 10px;
       font-weight: 600;
+      line-height: 1;
     }
     h3 {
       font-weight: 600 !important;
@@ -250,9 +300,16 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     .detail-head,
     .prow {
       display: grid;
-      grid-template-columns: 38px minmax(0, 1fr) 40px 56px;
+      grid-template-columns: 32px minmax(0, 1fr) 40px 56px;
       align-items: center;
-      column-gap: 8px;
+      column-gap: 10px;
+    }
+    .mini {
+      min-width: 0;
+      margin-right: 4px;
+      padding: 0 5px;
+      font-size: 10px;
+      line-height: 15px;
     }
     .detail-head {
       padding: 6px 0 4px;
@@ -358,6 +415,8 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     IonSegmentButton,
     IonSpinner,
     RouterLink,
+    LiveMatchesComponent,
+    PlayerAvatarComponent,
   ],
 })
 export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
@@ -373,6 +432,9 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   );
 
   protected readonly mode = signal<RankingMode>('matchday');
+  /** Manager-Hochrechnung (Standard) oder die einzelnen Spiele des Spieltags. */
+  protected readonly view = signal<LiveView>('managers');
+  private readonly matchesView = viewChild(LiveMatchesComponent);
   /** Aufgeklappte Manager; bleibt beim automatischen Neuladen erhalten. */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
 
@@ -388,9 +450,9 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   protected readonly abs = Math.abs;
 
   ionViewDidEnter(): void {
-    void this.live.reload();
+    void this.reloadView();
     clearInterval(this.timer);
-    this.timer = setInterval(() => void this.live.reload(), REFRESH_SECONDS * 1000);
+    this.timer = setInterval(() => void this.reloadView(), REFRESH_SECONDS * 1000);
   }
 
   ionViewDidLeave(): void {
@@ -402,8 +464,27 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
-    await this.live.reload();
+    await this.reloadView();
     await event.target.complete();
+  }
+
+  /** Lädt nur die sichtbare Ansicht neu; die Spiele laden beim ersten Anzeigen selbst. */
+  private async reloadView(): Promise<void> {
+    if (this.view() === 'matches') {
+      await this.matchesView()?.reload();
+    } else {
+      await this.live.reload();
+    }
+  }
+
+  protected setView(value: unknown): void {
+    const view: LiveView = value === 'matches' ? 'matches' : 'managers';
+    if (view !== this.view()) {
+      this.view.set(view);
+      if (view === 'managers') {
+        void this.live.reload();
+      }
+    }
   }
 
   protected setMode(value: unknown): void {

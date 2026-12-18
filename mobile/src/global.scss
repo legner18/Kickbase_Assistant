@@ -60,6 +60,30 @@
   --ion-item-background: #161920;
   --ion-card-background: #161920;
   --ion-border-color: rgba(255, 255, 255, 0.07);
+
+  /* Farben der Positionen als RGB, damit sie mit Transparenz nutzbar sind (TW, ABW, MF, ST). */
+  --pos-0-rgb: 138, 143, 152;
+  --pos-1-rgb: 251, 191, 36;
+  --pos-2-rgb: 56, 189, 248;
+  --pos-3-rgb: 167, 139, 250;
+  --pos-4-rgb: 251, 113, 133;
+}
+
+/* Position als Klasse, z. B. <span class="pill pos-3">MF</span> */
+.pos-0 {
+  --pos-color: var(--pos-0-rgb);
+}
+.pos-1 {
+  --pos-color: var(--pos-1-rgb);
+}
+.pos-2 {
+  --pos-color: var(--pos-2-rgb);
+}
+.pos-3 {
+  --pos-color: var(--pos-3-rgb);
+}
+.pos-4 {
+  --pos-color: var(--pos-4-rgb);
 }
 
 ion-content {
@@ -91,6 +115,10 @@ ion-content {
 .pill.primary {
   background: rgba(var(--ion-color-primary-rgb), 0.18);
   color: var(--ion-color-primary-tint);
+}
+.pill[class*='pos-'] {
+  background: rgba(var(--pos-color), 0.16);
+  color: rgb(var(--pos-color));
 }
 
 .section-title {

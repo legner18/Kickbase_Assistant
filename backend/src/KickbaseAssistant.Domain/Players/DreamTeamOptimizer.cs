@@ -36,24 +36,14 @@ public static class DreamTeamOptimizer
     /// <summary>"4-4-2" → Formation, nur die Standard-Formationen von Kickbase.</summary>
     public static bool TryParseFormation(string? text, out Formation formation)
     {
+        if (LineupValidator.ParseFormation(text) is { } standard)
+        {
+            formation = standard;
+            return true;
+        }
+
         formation = default;
-        var parts = (text ?? string.Empty).Trim().Split('-');
-        if (parts.Length != 3
-            || !int.TryParse(parts[0], out var defenders)
-            || !int.TryParse(parts[1], out var midfielders)
-            || !int.TryParse(parts[2], out var forwards))
-        {
-            return false;
-        }
-
-        var candidate = new Formation(defenders, midfielders, forwards);
-        if (!LineupOptimizer.StandardFormations.Contains(candidate))
-        {
-            return false;
-        }
-
-        formation = candidate;
-        return true;
+        return false;
     }
 
     /// <summary>Plätze je Position (1 TW, 2 ABW, 3 MF, 4 ST) für eine Formation.</summary>

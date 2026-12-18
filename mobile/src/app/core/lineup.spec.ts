@@ -13,6 +13,8 @@ describe('lineup', () => {
   it('liest Formationen', () => {
     expect(parseFormation('4-4-2')).toEqual({ 1: 1, 2: 4, 3: 4, 4: 2 });
     expect(parseFormation(' 3 - 5 - 2 ')).toEqual({ 1: 1, 2: 3, 3: 5, 4: 2 });
+    expect(parseFormation('3-6-1')).toEqual({ 1: 1, 2: 3, 3: 6, 4: 1 });
+    expect(parseFormation('4-2-4')).toEqual({ 1: 1, 2: 4, 3: 2, 4: 4 });
     expect(parseFormation('4-4-3')).toBeNull();
     expect(parseFormation('4-4')).toBeNull();
     expect(parseFormation(null)).toBeNull();

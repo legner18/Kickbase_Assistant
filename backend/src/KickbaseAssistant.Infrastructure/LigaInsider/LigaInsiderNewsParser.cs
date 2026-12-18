@@ -6,7 +6,14 @@ using HtmlAgilityPack;
 namespace KickbaseAssistant.Infrastructure.LigaInsider;
 
 public record LigaInsiderNews(
-    long Id, string Title, string Url, string? PlayerName, string? TeamName, string? TeamSlug, string? Category);
+    long Id, string Title, string Url, string? PlayerName, string? TeamName, string? TeamSlug, string? Category)
+{
+    /// <summary>
+    /// Vereins-News (/{verein}/{id}/..., etwa die offizielle Startelf): ohne Spieler, der Verein kommt
+    /// aus der Adresse. Redaktions-News haben weder Spieler noch Verein, Spieler-News immer einen Namen.
+    /// </summary>
+    public bool IsClubNews => PlayerName is null && TeamSlug is not null;
+}
 
 /// <summary>
 /// Liest die News-Übersicht (ligainsider.de/bundesliga-news/uebersicht/), Aufbau geprüft am
@@ -14,6 +21,11 @@ public record LigaInsiderNews(
 /// (/{spieler-slug}_{spieler-id}/{titel-slug}-{news-id}/) und den Bildpfaden: jede News besteht aus
 /// mehreren Links mit derselben URL, dazwischen Spielerfoto, Vereinswappen und Kategorie-Icon.
 /// Die Seite wird in Dokumentreihenfolge durchlaufen, Bilder gehören zur zuletzt gesehenen News.
+///
+/// Vereins-News wie die offizielle Startelf haben stattdessen die Adresse
+/// /{vereins-slug}/{vereins-id}/{titel-slug}-{news-id}/ (z. B. /fc-st-pauli/20/aufstellung-vom-fc-st-pauli-407062/):
+/// ohne Spieler, der Verein kommt aus der Adresse. Ihr Titel ("Startelf: Vasilj – Dźwigała, ...") hat
+/// mit dem Slug kein Wort gemeinsam; ein Linktext, der mit "Startelf:" beginnt, hat deshalb Vorrang.
 /// </summary>
 public static partial class LigaInsiderNewsParser
 {
@@ -43,7 +55,13 @@ public static partial class LigaInsiderNewsParser
 
                 if (!draftsById.TryGetValue(id, out current))
                 {
-                    current = new Draft(id, match.Groups["path"].Value, match.Groups["player"].Value, match.Groups["title"].Value);
+                    var team = match.Groups["team"];
+                    current = new Draft(
+                        id,
+                        match.Groups["path"].Value,
+                        match.Groups["player"].Value,
+                        team.Success ? team.Value.ToLowerInvariant() : null,
+                        match.Groups["title"].Value);
                     draftsById[id] = current;
                     drafts.Add(current);
                 }
@@ -88,8 +106,13 @@ public static partial class LigaInsiderNewsParser
         string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries)
             .Select(word => char.ToUpperInvariant(word[0]) + word[1..]));
 
+    /// <summary>
+    /// Spieler-News (/{spieler}_{id}/...) oder Vereins-News (/{verein}/{id}/...). Bei Vereins-News
+    /// hat die News-Id mindestens fünf Stellen, damit Seiten wie /{verein}/{id}/spielplan-2026/
+    /// nicht als News gelten.
+    /// </summary>
     [GeneratedRegex(
-        @"^(?:https?://(?:www\.)?ligainsider\.de)?(?<path>/(?<player>[^/_]+)_\d+/(?<title>[^/]+)-(?<id>\d+)/?)(?<fragment>#.*)?$",
+        @"^(?:https?://(?:www\.)?ligainsider\.de)?(?<path>/(?:(?<player>[^/_]+)_\d+/(?<title>[^/]+)-(?<id>\d+)|(?<team>[a-z0-9]+(?:-[a-z0-9]+)*)/\d+/(?<title>[^/]+)-(?<id>\d{5,}))/?)(?<fragment>#.*)?$",
         RegexOptions.IgnoreCase)]
     private static partial Regex NewsUrlPattern();
 
@@ -99,8 +122,12 @@ public static partial class LigaInsiderNewsParser
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespacePattern();
 
-    private sealed class Draft(long id, string path, string playerSlug, string titleSlug)
+    /// <param name="teamSlug">Verein aus der Adresse einer Vereins-News; null bei Spieler-News.</param>
+    private sealed class Draft(long id, string path, string playerSlug, string? teamSlug, string titleSlug)
     {
+        /// <summary>Elf Namen sind gut 100 Zeichen; deutlich Längeres ist ein Anreißer, kein Titel.</summary>
+        private const int MaxStartingElevenLength = 300;
+
         private string? _playerName;
         private string? _teamName;
         private string? _teamSlug;
@@ -138,10 +165,23 @@ public static partial class LigaInsiderNewsParser
         public LigaInsiderNews ToNews()
         {
             var url = SiteUrl + path;
+            if (teamSlug is not null)
+            {
+                // Vereins-News: kein Spieler. Den Vereinsnamen nur aus einem Wappen desselben Vereins
+                // übernehmen, nicht etwa aus dem des Gegners.
+                var teamName = _teamSlug is not null && LigaInsiderTeamMap.IsSameTeam(teamSlug, _teamSlug) ? _teamName : null;
+                return new LigaInsiderNews(id, FindStartingElevenText() ?? FindTitle(), url, null, teamName, teamSlug, _category);
+            }
+
             return playerSlug.Equals(EditorialSlug, StringComparison.OrdinalIgnoreCase)
                 ? new LigaInsiderNews(id, FindTitle(), url, null, null, null, _category)
                 : new LigaInsiderNews(id, FindTitle(), url, _playerName ?? Humanize(playerSlug), _teamName, _teamSlug, _category);
         }
+
+        /// <summary>Linktext mit der offiziellen Startelf ("Startelf: Baumann – Coufal, ..."), falls es einen gibt.</summary>
+        private string? FindStartingElevenText() =>
+            LinkTexts.FirstOrDefault(text =>
+                LigaInsiderLineupNews.StartsWithStartingEleven(text) && text.Length <= MaxStartingElevenLength);
 
         /// <summary>
         /// Mehrere Links zeigen auf dieselbe News (Foto, Titel, ggf. Anreißer). Der Titel ist der, der

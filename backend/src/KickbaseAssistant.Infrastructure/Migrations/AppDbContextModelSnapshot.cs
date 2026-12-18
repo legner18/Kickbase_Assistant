@@ -776,6 +776,9 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<int?>("StartProbability")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -784,6 +787,8 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PlayerId", "MatchdayNumber");
+
+                    b.HasIndex("PlayerId", "ScrapedAt");
 
                     b.ToTable("LineupPredictions");
                 });
@@ -1471,6 +1476,34 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.HasIndex("LeagueId", "UserId", "OverallScore");
 
                     b.ToTable("SquadPlayerScores");
+                });
+
+            modelBuilder.Entity("KickbaseAssistant.Domain.Players.Team", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("CompetitionId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Teams");
                 });
 
             modelBuilder.Entity("KickbaseAssistant.Domain.Players.TeamFixture", b =>

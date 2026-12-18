@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -42,15 +43,10 @@ public class SimulatorController(AppDbContext dbContext, PlayerMetricsService pl
             .ToListAsync(ct);
         var squadPlayerIds = squadPlayers.Select(player => player.Id).ToHashSet();
 
-        var purchasePrices = await dbContext.LeagueTransfers
-            .Where(transfer => transfer.LeagueId == leagueId && transfer.ManagerId == userId && transfer.Type == TransferType.Buy)
-            .GroupBy(transfer => transfer.PlayerId)
-            .Select(playerBuys => new
-            {
-                PlayerId = playerBuys.Key,
-                Price = playerBuys.OrderByDescending(transfer => transfer.OccurredAt).First().Price,
-            })
-            .ToDictionaryAsync(buy => buy.PlayerId, buy => buy.Price, ct);
+        // Nur der Kauf, der zum heutigen Besitz gehört - nach Verkauf und Rückkauf nicht der alte.
+        var purchasePrices = (await dbContext.LoadAcquisitionsAsync(leagueId, userId, squadPlayerIds, ct))
+            .Where(acquisition => acquisition.Value.Kind == AcquisitionKind.Bought)
+            .ToDictionary(acquisition => acquisition.Key, acquisition => (int)acquisition.Value.Value!.Value);
 
         var forecasts = (await playerMetricsService.ComputeForecastsAsync(
                 squadPlayers.Select(player => (player.Id, player.MarketValue)), updatesUntilKickoff, ct))

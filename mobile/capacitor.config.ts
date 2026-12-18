@@ -4,6 +4,8 @@ const config: CapacitorConfig = {
   appId: 'de.lukasegner.kickbaseassistant',
   appName: 'Kickbase Assistant',
   webDir: 'www',
+  // Hintergrund der WebView, bis die Seite gezeichnet ist (wie --ion-background-color): kein weißer Blitz.
+  backgroundColor: '#0f1115',
   android: {
     // Nur HTTPS zum Server; die App selbst läuft unter https://localhost.
     allowMixedContent: false,
