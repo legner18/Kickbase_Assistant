@@ -29,11 +29,12 @@ import { firstValueFrom } from 'rxjs';
 
 import type { BudgetChoice, DreamTeam, DreamTeamPlan, DreamTeamPlayer, SavedDreamTeam } from '../core/dreamteam';
 import { DreamTeamService, budgetChoiceOf, flattenSlots, unflattenSlots } from '../core/dreamteam';
-import { POSITION_LABELS, money, signedMoney } from '../core/format';
+import { POSITION_LABELS, groupWhileTyping, money, parseMoney, signedMoney } from '../core/format';
 import { LeagueService } from '../core/league.service';
 import { POSITIONS, type Position, isPosition, parseFormation, shortName } from '../core/lineup';
 import { detailLinks } from '../core/links';
 import { actionError } from '../core/market-actions';
+import { onRefresh } from '../core/refresh.service';
 
 import { PitchComponent, PitchTokenComponent } from './lineup-pitch.component';
 import { PlayerAvatarComponent } from './player-avatar.component';
@@ -52,10 +53,9 @@ interface Picking {
   current: DreamTeamPlayer | null;
 }
 
-const MIO = 1_000_000;
 const DEFAULT_FORMATION = '4-4-2';
 const FALLBACK_FORMATIONS = ['3-4-3', '3-5-2', '3-6-1', '4-2-4', '4-3-3', '4-4-2', '4-5-1', '5-2-3', '5-3-2', '5-4-1'];
-const FIXED_BUDGETS = [50, 100, 150];
+const FIXED_BUDGETS = [50_000_000, 100_000_000, 150_000_000];
 const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'Mittelfeld', 4: 'Sturm' };
 
 /**
@@ -132,11 +132,11 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
               <button
                 type="button"
                 class="chip"
-                [class.active]="isFixed(value * mio)"
+                [class.active]="isFixed(value)"
                 [disabled]="opening()"
-                (click)="choose({ kind: 'fixed', value: value * mio })"
+                (click)="choose({ kind: 'fixed', value })"
               >
-                {{ value }} Mio.
+                {{ money(value) }}
               </button>
             }
             <button type="button" class="chip" [class.active]="isCustom()" [disabled]="opening()" (click)="askBudget()">
@@ -493,6 +493,10 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     .small.trend-up {
       color: var(--ion-color-success);
     }
+    /* Zweite Zeile der Kacheln, damit z. B. "über Budget 12.345.678" auch auf 360 px passt. */
+    .summary .small {
+      font-size: 11px;
+    }
     .strong {
       font-weight: 700;
     }
@@ -576,6 +580,8 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     }
     .delta {
       font-size: 12px !important;
+      /* Lieber zwei Zeilen als abgeschnittene Beträge. */
+      white-space: normal;
     }
     .info {
       margin: 0 -8px 0 0;
@@ -631,6 +637,11 @@ export class DreamTeamPage implements OnDestroy {
   protected readonly planNote = signal<string | null>(null);
   /** Budget aus dem gespeicherten Plan, solange "Mein Wert" noch unbekannt ist. */
   private planBudget: number | null = null;
+  /** Der gezeigte Stand kann veraltet sein und wird still neu geladen, sobald die Seite {@link idle} ist. */
+  private readonly stale = signal(false);
+  /** Liga der gezeigten Elf. Auf einer verdeckten oder schon verlassenen Seite nicht immer die gewählte. */
+  private leagueId: string | null = null;
+  private destroyed = false;
 
   protected readonly saveState = computed(() => {
     const leagueId = this.leagues.selectedId();
@@ -657,6 +668,10 @@ export class DreamTeamPage implements OnDestroy {
   });
 
   protected readonly picking = signal<Picking | null>(null);
+  /** Stilles Neuladen stört nicht: keine Auswahl offen, kein anderes Laden, keine ungespeicherte Änderung. */
+  private readonly idle = computed(
+    () => !this.picking() && !this.loading() && !this.opening() && ['none', 'saved'].includes(this.saveState()),
+  );
   protected readonly query = signal('');
   private readonly candidates = signal<DreamTeamPlayer[] | null>(null);
   protected readonly candidatesLoading = signal(false);
@@ -728,7 +743,6 @@ export class DreamTeamPage implements OnDestroy {
 
   protected readonly labels = POSITION_LABELS;
   protected readonly fixedBudgets = FIXED_BUDGETS;
-  protected readonly mio = MIO;
   protected readonly money = money;
   protected readonly short = shortName;
   protected readonly round = Math.round;
@@ -737,12 +751,13 @@ export class DreamTeamPage implements OnDestroy {
   constructor() {
     addIcons({ informationCircleOutline });
 
-    // Beim Öffnen und bei jedem Ligawechsel: gemerkten Stand der Liga zeigen, sonst den
-    // gespeicherten Plan vom Server laden (oder, ohne Plan, nur den Vorschlag).
+    // Beim Öffnen und bei jedem Ligawechsel: gemerkten Stand der Liga zeigen und still neu laden, sonst
+    // den gespeicherten Plan vom Server laden (oder, ohne Plan, nur den Vorschlag).
     effect(() => {
       const leagueId = this.leagues.selectedId();
       untracked(() => {
         void this.service.flush();
+        this.leagueId = leagueId;
         this.candidateCache.clear();
         this.closePicker();
         const saved = leagueId ? this.service.recall(leagueId) : null;
@@ -757,15 +772,27 @@ export class DreamTeamPage implements OnDestroy {
           this.error.set(null);
           this.opening.set(false);
           this.loading.set(false);
+          this.stale.set(true);
         } else {
           this.team.set(null);
           void this.open(leagueId);
         }
       });
     });
+    onRefresh(() => {
+      this.candidateCache.clear();
+      this.stale.set(true);
+      void this.service.retryFailed(); // solange etwas nicht gespeichert ist, lädt die Seite nicht still neu
+    });
+    effect(() => {
+      if (this.stale() && this.idle()) {
+        untracked(() => void this.open(this.leagues.selectedId(), true));
+      }
+    });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     // Wartende Änderung nicht erst nach der Wartezeit, sondern gleich speichern.
     void this.service.flush();
   }
@@ -777,23 +804,33 @@ export class DreamTeamPage implements OnDestroy {
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
     this.candidateCache.clear();
     const leagueId = this.leagues.selectedId();
+    const request = this.request;
     // Erst eigene Änderungen loswerden, dann den Stand vom Server holen (evtl. von einem anderen Gerät).
     if (leagueId) {
       await this.service.retryFailed();
       await this.service.flush();
     }
-    await this.open(leagueId);
+    // Lädt schon etwas Neueres (andere Liga, anderes Budget, andere Formation)? Dann nicht dazwischenfunken.
+    if (request === this.request && !(this.loading() && this.team())) {
+      await this.open(leagueId);
+    }
     await event.target.complete();
   }
 
-  /** Gespeicherten Plan laden und den Vorschlag für seine Formation und sein Budget dazu. */
-  private async open(leagueId: string | null): Promise<void> {
+  /**
+   * Gespeicherten Plan laden und den Vorschlag für seine Formation und sein Budget dazu. `silent`: ohne
+   * Ladeanzeige und ohne etwas zu sperren; geht etwas schief, bleibt der alte Stand.
+   */
+  private async open(leagueId: string | null, silent = false): Promise<void> {
+    this.stale.set(false);
     if (!leagueId) {
       return;
     }
     const current = ++this.request;
-    this.opening.set(true);
-    this.loading.set(true);
+    const changes = this.service.changeCount(leagueId);
+    const unsaved = ['pending', 'saving', 'offline'].includes(this.service.planState(leagueId));
+    this.opening.set(!silent);
+    this.loading.set(!silent);
     let plan: DreamTeamPlan | null = null;
     let planFailed = false;
     try {
@@ -801,14 +838,16 @@ export class DreamTeamPage implements OnDestroy {
     } catch {
       planFailed = true;
     }
-    if (current !== this.request) {
+    // Was beim Anfragen noch nicht gespeichert war oder seitdem geändert wurde (z. B. ein getauschter Platz), fehlt
+    // in der Antwort. Dann gilt die eigene Elf, und die Seite lädt nach dem Speichern noch einmal.
+    const keepOwn = unsaved || changes !== this.service.changeCount(leagueId);
+    if (this.superseded(current, keepOwn) || (silent && (this.postponed(keepOwn) || planFailed))) {
       return;
     }
-    this.opening.set(false);
-
-    // Während des Ladens doch etwas geändert (z. B. Platz getauscht)? Dann gilt die Änderung.
-    const changedMeanwhile = ['pending', 'saving'].includes(this.service.planState(leagueId));
-    if (plan && !changedMeanwhile) {
+    if (keepOwn) {
+      this.stale.set(true);
+    }
+    if (plan && !keepOwn) {
       this.planBudget = plan.budget;
       this.formation.set(plan.formation);
       this.choice.set(budgetChoiceOf(plan));
@@ -821,7 +860,7 @@ export class DreamTeamPage implements OnDestroy {
           : null,
       );
       this.service.markLoaded(leagueId, true);
-    } else if (!plan && !changedMeanwhile) {
+    } else if (!plan && !keepOwn) {
       this.planBudget = null;
       this.hasPlan.set(false);
       this.planNote.set(planFailed ? 'Gespeicherter Plan konnte nicht geladen werden.' : null);
@@ -829,39 +868,70 @@ export class DreamTeamPage implements OnDestroy {
         this.service.markLoaded(leagueId, false);
       }
     }
-    await this.load(leagueId, { keepSlots: (plan !== null || changedMeanwhile) && this.hasPlan() });
+    await this.load(leagueId, { keepSlots: (plan !== null || keepOwn) && this.hasPlan(), silent });
+  }
+
+  /**
+   * Antwort verwerfen: Es gibt eine neuere Anfrage, oder die Seite ist schon verlassen und die Elf danach
+   * geändert (`changed`) - auf der wieder geöffneten Seite.
+   */
+  private superseded(request: number, changed: boolean): boolean {
+    return request !== this.request || (this.destroyed && changed);
+  }
+
+  /**
+   * Antwort eines stillen Ladens nicht übernehmen, sondern es nachholen: Seit der Anfrage wurde eine Auswahl
+   * geöffnet oder die Elf geändert (`changed`) - die Antwort kennt das nicht.
+   */
+  private postponed(changed: boolean): boolean {
+    if (this.idle() && !changed) {
+      return false;
+    }
+    this.stale.set(true);
+    return true;
   }
 
   /**
    * Vorschlag des Servers für Formation und Budget. `keepSlots`: die eigene Elf bleibt stehen
-   * (gespeicherter Plan); `save`: danach speichern, weil der Benutzer etwas geändert hat.
+   * (gespeicherter Plan); `save`: die Elf des Vorschlags übernehmen und speichern, weil der Benutzer
+   * Formation oder Budget geändert hat; `silent`: wie bei {@link open}.
    */
-  private async load(leagueId: string | null, options: { keepSlots?: boolean; save?: boolean } = {}): Promise<void> {
+  private async load(
+    leagueId: string | null,
+    options: { keepSlots?: boolean; save?: boolean; silent?: boolean } = {},
+  ): Promise<void> {
     if (!leagueId) {
       return;
     }
     const current = ++this.request;
+    const changes = this.service.changeCount(leagueId);
     const formation = this.formation();
     const budget = this.choice().kind === 'own' ? (this.ownBudget() ?? this.planBudget) : this.budget();
-    this.loading.set(true);
+    this.opening.set(false);
+    this.loading.set(!options.silent);
     try {
       const team = await firstValueFrom(this.service.getDreamTeam(leagueId, formation, budget));
-      if (current !== this.request) {
+      const changed = changes !== this.service.changeCount(leagueId);
+      if (this.superseded(current, changed) || (options.silent && this.postponed(changed))) {
         return;
       }
-      // "Mein Wert" aus einem gespeicherten Plan ist der Wert beim Speichern – mit dem aktuellen neu rechnen.
-      if (this.choice().kind === 'own' && team.ownBudget !== null && budget !== team.ownBudget) {
-        this.team.set(team);
-        return this.load(leagueId, options);
+      // Die eigene Elf kann auch erst während des Ladens entstanden sein, sogar noch auf der zuvor verlassenen Seite.
+      const keepSlots = options.keepSlots || (changed && !options.save);
+      if (changed) {
+        this.stale.set(true);
+      }
+      if (!keepSlots) {
+        this.slots.set(toSlots(team.formation, team.players));
       }
       this.team.set(team);
-      this.formation.set(team.formation);
+      this.formation.set(formationOf(this.slots()));
+      // "Mein Wert" aus einem gespeicherten Plan ist der Wert beim Speichern – mit dem aktuellen neu rechnen.
+      if (this.choice().kind === 'own' && team.ownBudget !== null && budget !== team.ownBudget) {
+        return this.load(leagueId, { ...options, keepSlots });
+      }
       // "Mein Wert" ist erst nach der ersten Antwort bekannt; ohne Kontostand gibt es ihn nicht.
       if (this.choice().kind === 'own' && team.ownBudget === null) {
         this.choice.set({ kind: 'none' });
-      }
-      if (!options.keepSlots) {
-        this.slots.set(toSlots(team.formation, team.players));
       }
       this.error.set(null);
       if (options.save) {
@@ -870,7 +940,10 @@ export class DreamTeamPage implements OnDestroy {
         this.remember();
       }
     } catch (error) {
-      if (current === this.request) {
+      if (current === this.request && !options.silent) {
+        if (options.save) {
+          this.formation.set(formationOf(this.slots())); // Wechsel gescheitert: wieder die der gezeigten Elf
+        }
         this.error.set(actionError(error, 'Dreamteam konnte nicht berechnet werden.'));
       }
     } finally {
@@ -900,21 +973,25 @@ export class DreamTeamPage implements OnDestroy {
 
   protected isCustom(): boolean {
     const choice = this.choice();
-    return choice.kind === 'fixed' && !FIXED_BUDGETS.some((value) => value * MIO === choice.value);
+    return choice.kind === 'fixed' && !FIXED_BUDGETS.includes(choice.value);
   }
 
   protected async askBudget(): Promise<void> {
     const current = this.budget();
     const alert = await this.alerts.create({
-      header: 'Budget',
+      header: 'Budget in €',
       message: 'Höchstens so viel Marktwert darf die Elf zusammen haben.',
       inputs: [
         {
-          name: 'millions',
-          type: 'number',
-          placeholder: 'in Mio. €, z. B. 120',
-          value: current !== null ? String(Math.round((current / MIO) * 10) / 10) : '',
-          attributes: { min: 1, step: 0.1, inputmode: 'decimal' },
+          name: 'budget',
+          type: 'text',
+          placeholder: 'z. B. 120.000.000',
+          value: current !== null ? money(current) : '',
+          attributes: {
+            inputmode: 'numeric',
+            maxlength: '999.999.999'.length,
+            onInput: (event: Event) => groupWhileTyping(event.target as HTMLInputElement),
+          },
         },
       ],
       buttons: [
@@ -923,15 +1000,11 @@ export class DreamTeamPage implements OnDestroy {
       ],
     });
     await alert.present();
-    const { role, data } = await alert.onDidDismiss<{ values: { millions?: string } }>();
-    if (role !== 'confirm') {
-      return;
+    const { role, data } = await alert.onDidDismiss<{ values: { budget?: string } }>();
+    const value = parseMoney(data?.values?.budget);
+    if (role === 'confirm' && value) {
+      this.choose({ kind: 'fixed', value });
     }
-    const millions = Number(String(data?.values?.millions ?? '').replace(',', '.'));
-    if (!Number.isFinite(millions) || millions <= 0) {
-      return;
-    }
-    this.choose({ kind: 'fixed', value: Math.round(millions * MIO) });
   }
 
   /** Elf des Vorschlags übernehmen und speichern – Formation und Budget bleiben im Plan erhalten. */
@@ -1049,14 +1122,15 @@ export class DreamTeamPage implements OnDestroy {
     return budget === null || this.totalValue() + this.swapCost(player) <= budget;
   }
 
+  /** Mit geschützten Leerzeichen, damit eine umbrechende Zeile keinen Betrag von seiner Angabe trennt. */
   protected swapText(player: DreamTeamPlayer): string {
     const budget = this.budget();
     const cost = signedMoney(this.swapCost(player));
     if (budget === null) {
-      return `${cost} MW`;
+      return `${cost}\u00a0MW`;
     }
     const left = budget - this.totalValue() - this.swapCost(player);
-    return left >= 0 ? `${cost} · Rest ${money(left)}` : `${cost} · ${money(-left)} über Budget`;
+    return left >= 0 ? `${cost} · Rest\u00a0${money(left)}` : `${cost} · ${money(-left)}\u00a0über\u00a0Budget`;
   }
 
   protected pointsClass(player: DreamTeamPlayer): string {
@@ -1081,13 +1155,13 @@ export class DreamTeamPage implements OnDestroy {
 
   /** Stand der Liga im Dienst merken, damit er Detailseiten und Tabwechsel übersteht. */
   private remember(): void {
-    const leagueId = this.leagues.selectedId();
+    const leagueId = this.leagueId;
     const team = this.team();
     if (!leagueId || !team) {
       return;
     }
     const state: SavedDreamTeam = {
-      formation: this.formation(),
+      formation: formationOf(this.slots()),
       choice: this.choice(),
       team,
       slots: flattenSlots(this.slots()),
@@ -1099,14 +1173,14 @@ export class DreamTeamPage implements OnDestroy {
 
   /** Nach einer Änderung: im Speicher merken und kurz danach auf dem Server speichern. */
   private queueSave(): void {
-    const leagueId = this.leagues.selectedId();
+    const leagueId = this.leagueId;
     if (!leagueId) {
       return;
     }
     const budget = this.budget();
     this.hasPlan.set(true);
     this.service.schedulePlanSave(leagueId, {
-      formation: this.formation(),
+      formation: formationOf(this.slots()),
       budget: budget === null ? null : Math.round(budget),
       useOwnBudget: this.choice().kind === 'own',
       includeInjured: this.team()?.includeInjured ?? false,
@@ -1119,6 +1193,11 @@ export class DreamTeamPage implements OnDestroy {
 /** Plätze in Server-Reihenfolge (Torwart, Abwehr, Mittelfeld, Sturm) auf die Formation verteilen. */
 function toPlanSlots(formation: string, flat: readonly (DreamTeamPlayer | null)[]): Slots {
   return unflattenSlots(parseFormation(formation) ?? parseFormation(DEFAULT_FORMATION)!, flat);
+}
+
+/** Formation der belegten Reihen. Die gewählte ist schon eine andere, solange der Vorschlag für sie noch fehlt. */
+function formationOf(slots: Slots): string {
+  return [slots[2], slots[3], slots[4]].map((row) => row.length).join('-');
 }
 
 function emptySlots(formation: string): Slots {

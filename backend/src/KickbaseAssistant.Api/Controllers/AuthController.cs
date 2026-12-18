@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Auth;
 using KickbaseAssistant.Infrastructure.Auth;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -74,7 +75,7 @@ public class AuthController(
         {
             result = await signInService.SignInAsync(request.Email, request.Password, ct);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException || KickbaseApiClient.IsTimeout(ex))
         {
             logger.LogWarning(ex, "Kickbase war bei der Anmeldung nicht erreichbar.");
             return Problem("Kickbase ist gerade nicht erreichbar. Versuch es gleich noch einmal.", statusCode: StatusCodes.Status502BadGateway);

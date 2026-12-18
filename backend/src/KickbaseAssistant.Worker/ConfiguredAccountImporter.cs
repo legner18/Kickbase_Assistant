@@ -47,7 +47,7 @@ public class ConfiguredAccountImporter(
             var result = await signIn.SignInAsync(email, password, stoppingToken);
             logger.LogInformation("Kickbase-Konto aus der Konfiguration übernommen: {Outcome} ({UserName}).", result.Outcome, result.User?.Name);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Kickbase-Konto aus der Konfiguration konnte nicht übernommen werden.");
         }

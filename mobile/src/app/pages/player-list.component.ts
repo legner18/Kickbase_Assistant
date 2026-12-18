@@ -84,9 +84,10 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
             @if (showProfit()) {
               @let value = profit(p);
               @if (value !== null) {
-                <div class="num small" [class]="trend(value)">
-                  Bilanz {{ signed(value) }}{{ p.acquisitionKind === 'assigned' ? ' (Start)' : '' }}
-                </div>
+                <div class="num small profit" [class]="trend(value)">Bilanz {{ signed(value) }}</div>
+                @if (p.acquisitionKind === 'assigned') {
+                  <div class="note">(Start)</div>
+                }
               } @else {
                 <div class="note">Kaufpreis unbekannt</div>
               }
@@ -168,6 +169,9 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
     .small {
       font-size: 12px;
       font-weight: 500;
+    }
+    .profit {
+      font-size: 11px;
     }
     .note {
       color: var(--ion-color-medium);

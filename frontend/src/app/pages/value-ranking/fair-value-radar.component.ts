@@ -23,11 +23,13 @@ const VALUE_BINS: ValueBin[] = [
 const CHART_WIDTH = 720;
 const CHART_HEIGHT = 380;
 const PAD_LEFT = 48;
-const PAD_RIGHT = 16;
+const PAD_RIGHT = 36;
 const PAD_TOP = 30;
 const PAD_BOTTOM = 40;
 const HOVER_RADIUS = 12;
 const MARKET_VALUE_STEP = 10_000_000;
+/** Mehr Beträge mit allen Stellen passen nicht nebeneinander unter die Achse. */
+const MAX_VALUE_LABELS = 7;
 const POINTS_STEP = 50;
 
 interface RadarDot {
@@ -70,9 +72,9 @@ function binIndexFor(deltaPercent: number): number {
           <text class="axis-label" [attr.x]="plotLeft - 8" [attr.y]="tick.y + 4" text-anchor="end">{{ tick.value }}</text>
         }
         @for (tick of xTicks(); track tick.value) {
-          <text class="axis-label" [attr.x]="tick.x" [attr.y]="plotBottom + 16" text-anchor="middle">{{ tick.value / 1000000 }} M</text>
+          <text class="axis-label" [attr.x]="tick.x" [attr.y]="plotBottom + 16" text-anchor="middle">{{ tick.value | number: '1.0-0' : 'de' }}</text>
         }
-        <text class="axis-title" [attr.x]="plotRight" [attr.y]="height - 4" text-anchor="end">Marktwert (Mio €)</text>
+        <text class="axis-title" [attr.x]="plotRight" [attr.y]="height - 4" text-anchor="end">Marktwert (€)</text>
         <text class="axis-title" x="4" y="12">Ø Punkte</text>
         @if (fairValueLine(); as line) {
           <line class="fair-line" [attr.x1]="line.x1" [attr.y1]="line.y1" [attr.x2]="line.x2" [attr.y2]="line.y2" />
@@ -296,7 +298,9 @@ export class FairValueRadarComponent {
 
   protected readonly xTicks = computed(() => {
     const ticks: { value: number; x: number }[] = [];
-    for (let value = 0; value <= this.domain().maximumValue; value += MARKET_VALUE_STEP) {
+    const { maximumValue } = this.domain();
+    const step = Math.ceil(maximumValue / MARKET_VALUE_STEP / (MAX_VALUE_LABELS - 1)) * MARKET_VALUE_STEP;
+    for (let value = 0; value <= maximumValue; value += step) {
       ticks.push({ value, x: this.scaleX(value) });
     }
     return ticks;

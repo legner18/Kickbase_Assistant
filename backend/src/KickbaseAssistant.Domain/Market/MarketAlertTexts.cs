@@ -15,7 +15,7 @@ public static class MarketAlertTexts
 
     public static AlertText OfferReceived(ReceivedOffer offer) => new(
         $"Neues Gebot auf {offer.PlayerName}",
-        $"{offer.BidderName} bietet {Euro(offer.Price)} (Marktwert {Millions(offer.MarketValue)})");
+        $"{offer.BidderName} bietet {Euro(offer.Price)} (Marktwert {Euro(offer.MarketValue)})");
 
     public static AlertText TransferResult(OwnBid bid, TransferResultDecision decision)
     {
@@ -29,7 +29,7 @@ public static class MarketAlertTexts
         var buyer = decision.Transfer?.BuyerName;
         var message = string.IsNullOrWhiteSpace(buyer)
             ? $"Dein Gebot von {Euro(bid.OfferPrice)} hat nicht gereicht."
-            : $"{buyer} bekommt ihn für {Millions(decision.Transfer!.Price)}, dein Gebot: {Euro(bid.OfferPrice)}.";
+            : $"{buyer} bekommt ihn für {Euro(decision.Transfer!.Price)}, dein Gebot: {Euro(bid.OfferPrice)}.";
         return new($"Kein Zuschlag: {bid.PlayerName}", message);
     }
 
@@ -45,11 +45,10 @@ public static class MarketAlertTexts
         return new(title, string.Join("\n", lines));
     }
 
-    /// <summary>"Anna kauft Ole Knipser für 11,5 Mio." bzw. "… von Ben …" oder "Ben verkauft …".</summary>
+    /// <summary>"Anna kauft Ole Knipser für 11.500.000 €." bzw. "… von Ben …" oder "Ben verkauft …".</summary>
     public static string TransferLine(TransferActivity transfer)
     {
-        // Satzende: bei "Mio." ist der Punkt schon da.
-        var price = Millions(transfer.Price).TrimEnd('.') + ".";
+        var price = Euro(transfer.Price) + ".";
         if (string.IsNullOrWhiteSpace(transfer.BuyerName))
         {
             return $"{transfer.SellerName} verkauft {transfer.PlayerName} für {price}";
@@ -62,8 +61,4 @@ public static class MarketAlertTexts
 
     /// <summary>"9.100.000 €"</summary>
     public static string Euro(long value) => value.ToString("#,0", German) + " €";
-
-    /// <summary>"11,5 Mio."; unter einer Million der genaue Betrag.</summary>
-    public static string Millions(long value) =>
-        value >= 1_000_000 ? (value / 1_000_000d).ToString("0.#", German) + " Mio." : Euro(value);
 }

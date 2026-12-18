@@ -28,7 +28,7 @@ public class LeagueSyncJob(LeagueSyncService leagueSyncService, AppDbContext dbC
                         user.Name, result.Created, result.Joined, result.Left, result.Archived);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Liga-Sync: Ligen von {UserName} konnten nicht geladen werden.", user.Name);
             }

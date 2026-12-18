@@ -33,7 +33,7 @@ public class KickbaseHealthCheckJob(
                 using var account = KickbaseAccountContext.Use(user.Id);
                 await kickbaseApiClient.GetMeAsync(ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogError(ex, "Kickbase-Healthcheck für {UserName} fehlgeschlagen", user.Name);
             }

@@ -17,7 +17,9 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Restprogramm kommt aus den Daten des letzten Scans (<see cref="MarketScanState"/>), nicht aus eigenen
 /// Aufrufen; fehlen sie (etwa nach einem Neustart), bleiben neue Spieler bis zum nächsten Scan weg.
 /// Löschen und Aktualisieren brauchen keinen Aufruf und laufen immer. Schreibt der Scan gerade die
-/// ganze Liste neu, setzt der Abgleich eine Runde aus.
+/// ganze Liste neu, wartet der Abgleich kurz darauf - sonst stünde ein eben verkaufter Spieler bei der
+/// Benachrichtigung noch auf dem Markt. Dauert der Scan länger als <see cref="MaxScanWait"/>, setzt er
+/// eine Runde aus.
 /// </summary>
 public class MarketScanLiveUpdater(
     MarketPlayerScorer scorer,
@@ -26,8 +28,11 @@ public class MarketScanLiveUpdater(
     ILogger<MarketScanLiveUpdater> logger)
 {
     public const int MaxNewPlayersPerRun = 10;
+    public static readonly TimeSpan MaxScanWait = TimeSpan.FromSeconds(30);
 
-    public async Task UpdateAsync(League league, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
+    /// <param name="loadedAt">Wann der Markt geladen wurde - ab da zählen die Restlaufzeiten.</param>
+    public async Task UpdateAsync(
+        League league, IReadOnlyList<KickbaseMarketPlayerDto> listings, DateTimeOffset loadedAt, CancellationToken ct)
     {
         if (listings.Count == 0)
         {
@@ -35,14 +40,14 @@ public class MarketScanLiveUpdater(
             return;
         }
 
-        if (!await scanState.WriteLock.WaitAsync(TimeSpan.Zero, ct))
+        if (!await scanState.WriteLock.WaitAsync(MaxScanWait, ct))
         {
             return;
         }
 
         try
         {
-            await UpdateRowsAsync(league, listings, ct);
+            await UpdateRowsAsync(league, listings, loadedAt, ct);
         }
         finally
         {
@@ -50,9 +55,9 @@ public class MarketScanLiveUpdater(
         }
     }
 
-    private async Task UpdateRowsAsync(League league, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
+    private async Task UpdateRowsAsync(
+        League league, IReadOnlyList<KickbaseMarketPlayerDto> listings, DateTimeOffset now, CancellationToken ct)
     {
-        var now = DateTimeOffset.UtcNow;
         var rows = await dbContext.MarketScanResults.Where(row => row.LeagueId == league.Id).ToListAsync(ct);
         var update = MarketScanSync.Plan(
             rows.Select(row => new MarketScanRowState(row.PlayerId, row.Price, row.OfferCount, row.ExpiresAt)).ToList(),

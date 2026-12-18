@@ -37,7 +37,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 ///
 /// Die Bewertung eines Spielers steckt im MarketPlayerScorer. Zwischen zwei Scans führt LiveMarketJob
 /// die Liste jede Minute nach (MarketScanLiveUpdater) und bewertet neue Angebote mit den hier geladenen
-/// Tabellen- und Spielplandaten (MarketScanState) - während der Scan läuft, setzt er aus.
+/// Tabellen- und Spielplandaten (MarketScanState) - läuft gerade der Scan, wartet er kurz darauf.
 /// </summary>
 public class TransferMarketScanJob(
     KickbaseApiClient kickbaseApiClient,

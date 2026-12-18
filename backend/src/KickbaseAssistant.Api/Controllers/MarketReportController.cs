@@ -68,10 +68,13 @@ public class MarketReportController(AppDbContext dbContext) : ControllerBase
             .Where(player => involvedPlayerIds.Contains(player.Id))
             .Select(player => new { player.Id, player.Name, player.TeamName, player.Position })
             .ToDictionaryAsync(player => player.Id, ct);
-        var owners = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && involvedPlayerIds.Contains(membership.PlayerId))
-            .Select(membership => new { membership.PlayerId, membership.ManagerName })
-            .ToDictionaryAsync(membership => membership.PlayerId, membership => membership.ManagerName, ct);
+        // Kurz nach einem Transfer kann ein Spieler noch bei beiden Managern stehen, deshalb gruppieren.
+        var owners = (await dbContext.SquadMemberships
+                .Where(membership => membership.LeagueId == leagueId && involvedPlayerIds.Contains(membership.PlayerId))
+                .Select(membership => new { membership.PlayerId, membership.ManagerName })
+                .ToListAsync(ct))
+            .GroupBy(membership => membership.PlayerId)
+            .ToDictionary(player => player.Key, player => player.First().ManagerName);
 
         object MapChange(PlayerValueChange change)
         {

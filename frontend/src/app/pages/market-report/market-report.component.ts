@@ -19,7 +19,7 @@ interface ChartBar {
 
 const CHART_WIDTH = 720;
 const CHART_HEIGHT = 220;
-const PAD_LEFT = 64;
+const PAD_LEFT = 100;
 const PAD_RIGHT = 8;
 const PAD_TOP = 12;
 const PAD_BOTTOM = 26;
@@ -43,9 +43,10 @@ function roundedBarPath(x: number, width: number, baselineY: number, endY: numbe
   ].join(' ');
 }
 
-export function formatMillions(value: number): string {
-  const formatted = formatNumber(value / 1_000_000, 'de', '1.2-2');
-  return `${value > 0 ? '+' : ''}${formatted} Mio €`;
+/** Betrag mit allen Stellen und Vorzeichen: +12.345.678 € / -300.000 € */
+export function formatEuros(value: number): string {
+  const formatted = formatNumber(value, 'de', '1.0-0');
+  return `${value > 0 ? '+' : ''}${formatted}\u00a0€`;
 }
 
 @Component({
@@ -68,7 +69,7 @@ export class MarketReportComponent {
   readonly plotLeft = PAD_LEFT;
   readonly plotRight = CHART_WIDTH - PAD_RIGHT;
   readonly positionLabels = POSITION_LABELS;
-  readonly formatMillions = formatMillions;
+  readonly formatEuros = formatEuros;
 
   private readonly valueRange = computed(() => {
     const changes = (this.report()?.history ?? []).map((day) => day.totalChange);

@@ -132,11 +132,11 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                     }
                   </div>
                   <h3>{{ c.playerNames.join(', ') }}</h3>
-                  <p class="num">
-                    Erlös {{ money(c.proceeds) }} · danach {{ money(c.resultingBalance) }} · −{{
-                      points(c.lostExpectedPoints)
-                    }}
-                    erw. Pkt.
+                  <!-- Bricht zwischen den Angaben um, nicht in ihnen – so bleiben alle Stellen sichtbar. -->
+                  <p>
+                    <span class="num">Erlös {{ money(c.proceeds) }}</span> ·
+                    <span class="num">danach {{ money(c.resultingBalance) }}</span> ·
+                    <span class="num">−{{ points(c.lostExpectedPoints) }} erw. Pkt.</span>
                   </p>
                 </ion-label>
                 <ion-button slot="end" size="small" fill="outline" (click)="applyCombination(c)">Übernehmen</ion-button>
@@ -165,11 +165,11 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                 <div class="name">{{ p.playerName }}</div>
                 <div class="meta num">
                   <span [class]="'pill mini pos-' + p.position">{{ labels[p.position] ?? '–' }}</span>
-                  MW {{ money(p.marketValue) }}
+                  MW&nbsp;{{ money(p.marketValue) }}
                   @if (p.purchasePrice !== null) {
                     ·
                     <span [class]="trend(saleFor(p) - p.purchasePrice)"
-                      >Bilanz {{ signed(saleFor(p) - p.purchasePrice) }}</span
+                      >Bilanz&nbsp;{{ signed(saleFor(p) - p.purchasePrice) }}</span
                     >
                   }
                 </div>
@@ -259,7 +259,7 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                     </div>
                     <div class="meta num">
                       <span [class]="'pill mini pos-' + m.position">{{ labels[m.position] ?? '–' }}</span>
-                      MW {{ money(m.marketValue) }} · Preis {{ money(m.price) }}
+                      MW&nbsp;{{ money(m.marketValue) }} · Preis&nbsp;{{ money(m.price) }}
                     </div>
                     <div class="meta">{{ m.ownerManagerName ?? 'Kickbase' }} · bis {{ kickoff(m.expiresAt) }}</div>
                   </ion-toggle>

@@ -17,8 +17,9 @@ export class LiveHubService {
   private hasConnected = false;
 
   readonly lastMarketUpdate = signal<LiveMarketUpdate | null>(null);
-  // Nur ein Signal "Kader/Kontostand dieser Liga hat sich geändert" (OwnSquadSyncJob) - das Objekt
-  // ist pro Push neu, damit zwei Pushes für dieselbe Liga trotzdem jeweils einen Effekt auslösen.
+  // Nur ein Signal "Kader/Kontostand dieser Liga hat sich geändert" (OwnSquadSyncJob, nach einem Transfer
+  // LiveMarketJob) - das Objekt ist pro Push neu, damit zwei Pushes für dieselbe Liga trotzdem jeweils
+  // einen Effekt auslösen.
   readonly lastSquadUpdate = signal<{ leagueId: string } | null>(null);
   readonly lastLiveMatchesUpdate = signal<{ competitionId: string } | null>(null);
   readonly lastResync = signal<{ requestedAt: number } | null>(null);

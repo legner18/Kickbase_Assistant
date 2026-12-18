@@ -40,9 +40,9 @@ import { leagueResource } from '../core/league-resource';
               <ion-label class="ion-text-nowrap">
                 <h3>{{ m.managerName }}</h3>
                 <p>
-                  Teamwert {{ money(m.teamValue) }} · {{ m.squadSize }} Spieler
+                  Teamwert&nbsp;{{ money(m.teamValue) }} · {{ m.squadSize }}&nbsp;Spieler
                   @if (m.averageMatchdayPoints !== null) {
-                    · Ø {{ m.averageMatchdayPoints.toFixed(0) }}
+                    · Ø&nbsp;{{ m.averageMatchdayPoints.toFixed(0) }}
                   }
                 </p>
               </ion-label>

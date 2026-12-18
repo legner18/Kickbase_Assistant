@@ -1,3 +1,4 @@
+using System.Globalization;
 using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
@@ -30,6 +31,7 @@ public class BalanceGuardJob(
     ILogger<BalanceGuardJob> logger) : IJob
 {
     private static readonly TimeZoneInfo GermanyTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     private static readonly (BalanceAlertWindow Window, TimeSpan Threshold)[] AlertWindows =
     [
@@ -52,7 +54,7 @@ public class BalanceGuardJob(
                 await ProcessLeagueAsync(member.League, member.UserId, now, ct);
                 checkedCount++;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Kontostand-Wächter: Liga {LeagueName} von {UserName} konnte nicht geprüft werden.", member.League.Name, member.UserName);
             }
@@ -175,7 +177,7 @@ public class BalanceGuardJob(
         else
         {
             var names = string.Join(", ", best.PlayerIds.Select(id => candidates.First(c => c.PlayerId == id).PlayerName));
-            message = $"Verkaufe {names} ({best.Proceeds:+#,0 €;-#,0 €;0 €}) -> Kontostand danach {best.ResultingBalance:+#,0 €;-#,0 €;0 €}, {best.LostExpectedPoints:0.#} erwartete Punkte weniger.";
+            message = string.Create(German, $"Verkaufe {names} ({best.Proceeds:+#,0 €;-#,0 €;0 €}) -> Kontostand danach {best.ResultingBalance:+#,0 €;-#,0 €;0 €}, {best.LostExpectedPoints:0.#} erwartete Punkte weniger.");
         }
 
         await alertPushService.SendAsync(
@@ -209,11 +211,12 @@ public class BalanceGuardJob(
 
         var windowLabel = window == BalanceAlertWindow.TwentyFourHour ? "24 Stunden" : "3 Stunden";
         var statusLabel = status == BalanceStatus.Red ? "ROT" : "GELB";
+        var kickoffLocal = TimeZoneInfo.ConvertTime(kickoff, GermanyTimeZone);
         await alertPushService.SendAsync(
             userId: userId,
             kind: AlertKind.Balance,
             title: $"Kontostand {statusLabel} - noch {windowLabel} bis Anpfiff ⚠️",
-            message: $"{league.Name}: Kontostand {balance:+#,0 €;-#,0 €;0 €} - Anpfiff {kickoff:dd.MM. HH:mm} Uhr. Bei Minus zum Spieltagsbeginn gibt es 0 Punkte.",
+            message: string.Create(German, $"{league.Name}: Kontostand {balance:+#,0 €;-#,0 €;0 €} - Anpfiff {kickoffLocal:dd.MM. HH:mm} Uhr. Bei Minus zum Spieltagsbeginn gibt es 0 Punkte."),
             tags: "rotating_light,money_with_wings",
             route: "verkaufsplaner",
             ct: ct);

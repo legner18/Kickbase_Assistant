@@ -9,8 +9,8 @@ namespace KickbaseAssistant.Infrastructure.Leagues;
 /// <summary>
 /// Überträgt einen bereits von Kickbase geladenen eigenen Kader einer Liga in SquadMembership und
 /// die Spieler-Stammdaten. Geteilt von MarketValueSnapshotJob (abends, zusätzlich mit Marktwert-
-/// Snapshots) und OwnSquadSyncJob (tagsüber alle 2 Minuten), damit beide Schreiber derselben Zeilen
-/// exakt dieselbe Logik nutzen.
+/// Snapshots) und AppUserSquadSyncService (tagsüber alle 2 Minuten und gleich nach einem Transfer),
+/// damit alle Schreiber derselben Zeilen exakt dieselbe Logik nutzen.
 ///
 /// Diff statt Drop-and-Rebuild: unveränderte Mitgliedschaften bleiben unangetastet, damit der
 /// häufige Lauf ohne Kaderänderung keine Membership-Writes erzeugt und zurückmelden kann, ob sich

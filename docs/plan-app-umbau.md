@@ -73,10 +73,10 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
   Unter-Tabs Kader, Teamwert-Verlauf, Punkte je Spieltag, Transfers mit Bilanz und Ø Aufpreis
 - Api: `GET api/leagues/{leagueId}/players/{playerId}/details` und
   `GET api/leagues/{leagueId}/managers/{managerId}/details`
-- Der Marktwert-Verlauf kommt für jeden Spieler direkt von Kickbase (92 Tage, eine Stunde
-  zwischengespeichert), weil der Server täglich nur die Kader der App-Benutzer speichert. Den
-  Teamwert-Verlauf rechnet `TeamValueHistoryCalculator` aus dem heutigen Kader und den Transfers
-  zurück; Kickbase selbst liefert keinen.
+- Der Marktwert-Verlauf kommt für jeden Spieler direkt von Kickbase (92 Tage, zwischengespeichert
+  bis zum Marktwert-Update gegen 22 Uhr, höchstens sechs Stunden), weil der Server täglich nur die
+  Kader der App-Benutzer speichert. Den Teamwert-Verlauf rechnet `TeamValueHistoryCalculator` aus
+  dem heutigen Kader und den Transfers zurück; Kickbase selbst liefert keinen.
 
 ### Phase 4 – Markt und Kader mit Aktionen ✅ gebaut (Schreibzugriffe noch nicht live geprüft)
 
@@ -87,7 +87,8 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
 - **Vorbereitete Gebote:** mehrere mit Spieler und Betrag anlegen, Kontostand nach allen Geboten
   sehen, später einzeln oder gesammelt mit einem Tippen abschicken
 - **Kader:** Spielfeld-Ansicht, Aufstellung tauschen und speichern, Vorschlag aus dem Optimierer
-- **Neue Pushes** (aus LiveMarketJob, ohne zusätzliche Kickbase-Aufrufe, je Gerät abschaltbar):
+- **Neue Pushes** (aus LiveMarketJob, ohne zusätzliche Kickbase-Aufrufe, je Gerät abschaltbar; nur nach
+  einem neuen Transfer lädt er vorher Kader und Transfers der Beteiligten nach):
   - *Gebot auf meinen Spieler* (`OfferReceived`): neues Gebot eines Managers auf einen eigenen
     Spieler auf dem Markt, mit Betrag und Marktwert
   - *Ergebnis meines Gebots* (`TransferResult`): Listung mit eigenem Gebot ist zu Ende →

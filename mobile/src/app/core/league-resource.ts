@@ -1,6 +1,7 @@
 import { Signal, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { LeagueService } from './league.service';
+import { onRefresh } from './refresh.service';
 
 export interface LeagueResource<T> {
   readonly value: Signal<T | null>;
@@ -11,12 +12,15 @@ export interface LeagueResource<T> {
 }
 
 /**
- * Lädt Daten der gewählten Liga und lädt neu, sobald eine andere Liga gewählt wird.
+ * Lädt Daten der gewählten Liga und lädt neu, sobald eine andere Liga gewählt wird. Kommt die App
+ * zurück oder trifft eine Benachrichtigung ein (RefreshService), lädt sie still neu - außer mit
+ * `autoRefresh: false`, wenn die Komponente das selbst übernimmt (onRefresh).
  * Muss im Konstruktor (Injection-Kontext) aufgerufen werden.
  */
 export function leagueResource<T>(
   loader: (leagueId: string) => Observable<T>,
   errorText = 'Daten konnten nicht geladen werden.',
+  { autoRefresh = true } = {},
 ): LeagueResource<T> {
   const leagues = inject(LeagueService);
   const value = signal<T | null>(null);
@@ -24,7 +28,8 @@ export function leagueResource<T>(
   const error = signal<string | null>(null);
   let request = 0;
 
-  const load = async (leagueId: string | null) => {
+  /** `silent`: Geht es schief, bleiben die alten Daten ohne Fehlermeldung stehen. */
+  const load = async (leagueId: string | null, silent = false) => {
     if (!leagueId) {
       return;
     }
@@ -36,7 +41,7 @@ export function leagueResource<T>(
         error.set(null);
       }
     } catch {
-      if (current === request) {
+      if (current === request && !(silent && value() !== null)) {
         error.set(errorText);
       }
     } finally {
@@ -54,6 +59,10 @@ export function leagueResource<T>(
       void load(leagueId);
     });
   });
+
+  if (autoRefresh) {
+    onRefresh(() => void load(leagues.selectedId(), true));
+  }
 
   return {
     value,

@@ -39,10 +39,14 @@ public static class DependencyInjection
     {
         services.Configure<KickbaseOptions>(configuration.GetSection(KickbaseOptions.SectionName));
 
+        // Ein Aufruf ohne Antwort soll Jobs, Benachrichtigungen und die App nicht lange aufhalten (Vorgabe: 100 s).
+        var timeout = TimeSpan.FromSeconds(20);
+
         services.AddHttpClient(KickbaseHttpClientNames.Anonymous, (sp, client) =>
         {
             client.BaseAddress = new Uri(
                 configuration[$"{KickbaseOptions.SectionName}:BaseUrl"] ?? "https://api.kickbase.com");
+            client.Timeout = timeout;
         });
 
         services.AddTransient<KickbaseAuthHandler>();
@@ -56,6 +60,7 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri(
                 configuration[$"{KickbaseOptions.SectionName}:BaseUrl"] ?? "https://api.kickbase.com");
+            client.Timeout = timeout;
         }).AddHttpMessageHandler<KickbaseAuthHandler>();
 
         services.AddScoped<KickbaseApiClient>();
