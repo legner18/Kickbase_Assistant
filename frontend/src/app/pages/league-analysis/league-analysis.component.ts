@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, NgStyle } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -11,6 +11,7 @@ import { RankChartMode, RankHistoryChartComponent } from './rank-history-chart.c
   selector: 'app-league-analysis',
   imports: [DecimalPipe, DatePipe, NgStyle, RouterLink, RankHistoryChartComponent, SignedNumberPipe],
   templateUrl: './league-analysis.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './league-analysis.component.css',
 })
 export class LeagueAnalysisComponent {

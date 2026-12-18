@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { AdminApiService } from '../admin-api.service';
 import { StateBadge, WhenPipe, describeError } from '../admin-format';
 import { AdminLoadErrorComponent } from '../admin-load-error.component';
@@ -43,6 +43,7 @@ function statusOf(items: DataItem[]): StateBadge | null {
   selector: 'app-admin-data',
   imports: [AdminDataTableComponent, AdminLoadErrorComponent, WhenPipe],
   templateUrl: './admin-data.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-shared.css', './admin-data.component.css'],
 })
 export class AdminDataComponent implements OnInit {

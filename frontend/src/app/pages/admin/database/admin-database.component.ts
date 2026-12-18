@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { AdminApiService } from '../admin-api.service';
 import { BytesPipe, describeError } from '../admin-format';
 import { AdminLoadErrorComponent } from '../admin-load-error.component';
@@ -45,6 +45,7 @@ import { DatabaseStateService } from './database-state.service';
       <div class="card"><div class="skeleton" style="height: 320px"></div></div>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-shared.css'],
 })
 export class AdminDatabaseComponent implements OnInit {

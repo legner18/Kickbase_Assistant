@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -14,6 +14,7 @@ import { PlayerSearchComponent } from '../../shared/player-search/player-search.
   imports: [RouterOutlet, RouterLink, RouterLinkActive, PlayerSearchComponent],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   host: { '(document:keydown.escape)': 'onEscape()' },
 })
 export class ShellComponent implements OnInit {

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FairValueRadar, FairValueRadarPlayer, POSITION_LABELS } from '../../core/models';
 import { SignedNumberPipe } from '../../shared/signed-number.pipe';
 
@@ -115,6 +115,7 @@ function binIndexFor(deltaPercent: number): number {
       <span class="legend-item"><span class="legend-dot legend-market"></span>auf dem Markt</span>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       display: block;

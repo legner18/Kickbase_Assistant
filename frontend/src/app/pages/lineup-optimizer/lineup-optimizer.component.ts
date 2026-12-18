@@ -1,5 +1,5 @@
 import { DecimalPipe, PercentPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -11,6 +11,7 @@ const POSITION_ORDER = [1, 2, 3, 4];
   selector: 'app-lineup-optimizer',
   imports: [DecimalPipe, PercentPipe],
   templateUrl: './lineup-optimizer.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './lineup-optimizer.component.css',
 })
 export class LineupOptimizerComponent {

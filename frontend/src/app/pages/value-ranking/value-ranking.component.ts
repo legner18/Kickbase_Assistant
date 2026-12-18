@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -11,6 +11,7 @@ import { FairValueRadarComponent } from './fair-value-radar.component';
   selector: 'app-value-ranking',
   imports: [DecimalPipe, FairValueRadarComponent],
   templateUrl: './value-ranking.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './value-ranking.component.css',
 })
 export class ValueRankingComponent {

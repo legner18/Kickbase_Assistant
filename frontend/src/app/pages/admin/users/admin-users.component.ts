@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { AdminApiService } from '../admin-api.service';
 import { StateBadge, WhenPipe, describeError, formatCount } from '../admin-format';
 import { AdminLoadErrorComponent } from '../admin-load-error.component';
@@ -29,6 +29,7 @@ const NEWS_SCOPES: Record<AdminPushDevice['newsScope'], string> = { All: 'alle N
   selector: 'app-admin-users',
   imports: [AdminLoadErrorComponent, WhenPipe],
   templateUrl: './admin-users.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-shared.css', './admin-users.component.css'],
 })
 export class AdminUsersComponent implements OnInit {

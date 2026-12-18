@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { AuthService } from './core/auth.service';
 import { ShellComponent } from './layout/shell/shell.component';
 import { LoginComponent } from './pages/login/login.component';
@@ -7,6 +7,7 @@ import { LoginComponent } from './pages/login/login.component';
 @Component({
   selector: 'app-root',
   imports: [ShellComponent, LoginComponent],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @switch (auth.state()) {
       @case ('loggedIn') {

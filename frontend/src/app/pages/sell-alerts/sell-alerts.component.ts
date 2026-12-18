@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
 import { SellAlert } from '../../core/models';
@@ -15,6 +15,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   selector: 'app-sell-alerts',
   imports: [DatePipe],
   templateUrl: './sell-alerts.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './sell-alerts.component.css',
 })
 export class SellAlertsComponent {

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { AdminApiService } from '../admin-api.service';
 import { DurationPipe, StateBadge, WhenPipe, describeError, formatCount } from '../admin-format';
 import { AdminLoadErrorComponent } from '../admin-load-error.component';
@@ -29,6 +29,7 @@ const KICKBASE_STATES: Record<KickbaseHealth['state'], StateBadge> = {
   selector: 'app-admin-jobs',
   imports: [AdminCallsChartComponent, AdminJobRunsComponent, AdminLoadErrorComponent, DecimalPipe, DurationPipe, WhenPipe],
   templateUrl: './admin-jobs.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-shared.css', './admin-jobs.component.css'],
 })
 export class AdminJobsComponent {

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { POSITION_LABELS, PlayerSearchResult } from '../../core/models';
@@ -7,6 +7,7 @@ import { POSITION_LABELS, PlayerSearchResult } from '../../core/models';
   selector: 'app-player-search',
   imports: [],
   templateUrl: './player-search.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './player-search.component.css',
 })
 export class PlayerSearchComponent {

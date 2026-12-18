@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -20,6 +20,7 @@ function sumBy<T>(items: T[], selector: (item: T) => number): number {
   selector: 'app-simulator',
   imports: [DatePipe, DecimalPipe, SignedNumberPipe],
   templateUrl: './simulator.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './simulator.component.css',
 })
 export class SimulatorComponent {

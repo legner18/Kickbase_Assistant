@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppInstallService } from '../../core/app-install.service';
 import { AuthService, AuthSessionInfo } from '../../core/auth.service';
@@ -17,6 +17,7 @@ const NEWS_SCOPES: { value: NewsPushScope; label: string; description: string }[
   selector: 'app-app-settings',
   imports: [DatePipe, RouterLink],
   templateUrl: './app-settings.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app-settings.component.css',
 })
 export class AppSettingsComponent implements OnInit {

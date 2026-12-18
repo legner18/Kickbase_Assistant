@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -10,6 +10,7 @@ import { POSITION_LABELS, SellPlan } from '../../core/models';
   selector: 'app-sell-plan',
   imports: [DecimalPipe],
   templateUrl: './sell-plan.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './sell-plan.component.css',
 })
 export class SellPlanComponent implements OnInit, OnDestroy {

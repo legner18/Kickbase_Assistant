@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { LeagueOverviewManager } from '../../core/models';
 
 export type RankChartMode = 'rank' | 'points';
@@ -90,6 +90,7 @@ interface ChartSeries {
       }
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       display: block;

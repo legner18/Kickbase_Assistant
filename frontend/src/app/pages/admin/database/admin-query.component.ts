@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, computed, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, inject, input, signal, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { AdminApiService } from '../admin-api.service';
 import { DurationPipe, describeError, formatCount } from '../admin-format';
 import { DbOverview, DbQueryResult } from '../admin-models';
@@ -26,6 +26,7 @@ function toQueryError(error: unknown, sql: string): QueryError {
   selector: 'app-admin-query',
   imports: [AdminResultTableComponent, DurationPipe],
   templateUrl: './admin-query.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './admin-query.component.css',
 })
 export class AdminQueryComponent {

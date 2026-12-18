@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -10,6 +10,7 @@ import { SignedNumberPipe } from '../../shared/signed-number.pipe';
   selector: 'app-transfer-balance',
   imports: [DatePipe, DecimalPipe, SignedNumberPipe],
   templateUrl: './transfer-balance.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './transfer-balance.component.css',
 })
 export class TransferBalanceComponent {

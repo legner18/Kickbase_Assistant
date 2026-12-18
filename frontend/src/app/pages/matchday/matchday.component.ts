@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -10,6 +10,7 @@ import { OutcomeBarComponent } from '../../shared/outcome-bar/outcome-bar.compon
   selector: 'app-matchday',
   imports: [DatePipe, DecimalPipe, OutcomeBarComponent],
   templateUrl: './matchday.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './matchday.component.css',
 })
 export class MatchdayComponent {
