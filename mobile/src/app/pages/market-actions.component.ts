@@ -10,6 +10,7 @@ import { LeagueService } from '../core/league.service';
 import type { PricePreset } from '../core/market-actions';
 import { ActionDialogs, actionError, euros, marketValuePresets } from '../core/market-actions';
 import type { IncomingOffer, MarketPlayerState, PlayerLeagueDetails } from '../core/models';
+import { onRefresh } from '../core/refresh.service';
 
 import { PriceEditorComponent } from './price-editor.component';
 
@@ -251,6 +252,8 @@ export class MarketActionsComponent {
   /** Welche Aktion gerade läuft; solange sind alle Knöpfe gesperrt. */
   protected readonly busy = signal<string | null>(null);
   protected readonly editor = signal<Editor | null>(null);
+  /** Neu laden, sobald kein Betragsfeld offen ist und keine Aktion läuft. */
+  private readonly missed = signal(false);
   private request = 0;
 
   /** Kontostand, von dem ein neues Gebot abgeht: nach allen offenen Geboten, ohne mein altes. */
@@ -301,6 +304,21 @@ export class MarketActionsComponent {
         void this.load(leagueId, playerId);
       });
     });
+    onRefresh(
+      () => {
+        if (this.editor() || this.busy()) {
+          this.missed.set(true);
+        } else {
+          void this.reloadSilently();
+        }
+      },
+      { whenVisible: true },
+    );
+    effect(() => {
+      if (this.missed() && !this.editor() && !this.busy()) {
+        untracked(() => void this.reloadSilently());
+      }
+    });
   }
 
   /** Frisch von Kickbase laden (Herunterziehen auf der Spielerseite). */
@@ -308,7 +326,13 @@ export class MarketActionsComponent {
     return this.load(this.leagues.selectedId(), this.playerId());
   }
 
-  private async load(leagueId: string | null, playerId: string): Promise<void> {
+  private reloadSilently(): Promise<void> {
+    return this.load(this.leagues.selectedId(), this.playerId(), true);
+  }
+
+  /** `silent`: Ist inzwischen ein Betragsfeld offen, kommt der neue Stand erst danach - er würde die Eingabe ersetzen. */
+  private async load(leagueId: string | null, playerId: string, silent = false): Promise<void> {
+    this.missed.set(false);
     if (!leagueId) {
       return;
     }
@@ -317,8 +341,12 @@ export class MarketActionsComponent {
     try {
       const state = await firstValueFrom(this.api.getMarketState(leagueId, playerId));
       if (current === this.request) {
-        this.state.set(state);
-        this.error.set(null);
+        if (silent && this.editor()) {
+          this.missed.set(true);
+        } else {
+          this.state.set(state);
+          this.error.set(null);
+        }
       }
     } catch (error) {
       if (current === this.request) {
@@ -469,6 +497,7 @@ export class MarketActionsComponent {
       return;
     }
     this.busy.set(key);
+    this.missed.set(false); // die Antwort zeigt alles bis hierhin; was ab jetzt gemeldet wird, vielleicht nicht
     try {
       const state = await firstValueFrom(call(leagueId));
       if (leagueId === this.leagues.selectedId()) {
@@ -481,6 +510,8 @@ export class MarketActionsComponent {
       await this.dialogs.toast(success, 'success');
       this.changed.emit();
     } catch (error) {
+      // Ein Teil kann trotzdem bei Kickbase angekommen sein, z. B. das alte Gebot schon zurückgezogen.
+      this.missed.set(true);
       await this.dialogs.error(error);
     } finally {
       this.busy.set(null);

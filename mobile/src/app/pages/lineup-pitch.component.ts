@@ -32,6 +32,7 @@ import {
 } from '../core/lineup';
 import { detailLinks } from '../core/links';
 import type { Lineup, LineupPlayer } from '../core/models';
+import { onRefresh } from '../core/refresh.service';
 import { startProbabilityInfo } from '../core/start-probability';
 import { PlayerAvatarComponent } from './player-avatar.component';
 import { StartProbabilityLegendComponent } from './start-probability.component';
@@ -437,6 +438,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
     .summary {
       display: grid;
       grid-auto-flow: column;
@@ -553,6 +557,7 @@ export class LineupPitchComponent {
   protected readonly resource = leagueResource(
     (leagueId) => this.api.getLineup(leagueId),
     'Aufstellung konnte nicht geladen werden.',
+    { autoRefresh: false },
   );
 
   /** Stand bei Kickbase; nach dem Speichern die Antwort des Servers. */
@@ -652,6 +657,17 @@ export class LineupPitchComponent {
   protected readonly groupNames = GROUP_NAMES;
   protected readonly short = shortName;
   protected readonly round = Math.round;
+
+  constructor() {
+    onRefresh(
+      () => {
+        if (!this.saving()) {
+          void this.reload();
+        }
+      },
+      { whenVisible: true },
+    );
+  }
 
   /** Neu laden, z. B. beim Herunterziehen; nicht gespeicherte Änderungen bleiben. */
   reload(): Promise<void> {

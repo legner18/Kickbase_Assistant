@@ -191,6 +191,7 @@ export class MatchdayPage {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   private readonly matchday = signal<number | undefined>(undefined);
+  private request = 0;
 
   protected readonly previous = computed(() => this.neighbour(-1));
   protected readonly next = computed(() => this.neighbour(1));
@@ -221,7 +222,12 @@ export class MatchdayPage {
       const matchday = this.matchday();
       untracked(() => void this.load(leagueId, matchday));
     });
-    onRefresh(() => void this.load(this.leagues.selectedId(), this.matchday(), true));
+    onRefresh(() => {
+      // Lädt gerade ein anderer Spieltag, kommt er ohnehin frisch.
+      if (!this.loading()) {
+        void this.load(this.leagues.selectedId(), this.matchday(), true);
+      }
+    });
   }
 
   protected go(matchday: number | null): void {
@@ -252,21 +258,29 @@ export class MatchdayPage {
     return day.availableMatchdays[index + step] ?? null;
   }
 
-  /** `silent`: ohne Ladeanzeige, der alte Stand bleibt stehen, bis der neue da ist. */
+  /** `silent`: ohne Ladeanzeige und Fehlermeldung, der alte Stand bleibt stehen, bis der neue da ist. */
   private async load(leagueId: string | null, matchday: number | undefined, silent = false): Promise<void> {
     if (!leagueId) {
       return;
     }
+    const current = ++this.request;
     if (!silent) {
       this.loading.set(true);
     }
     try {
-      this.data.set(await firstValueFrom(this.api.getMatchday(leagueId, matchday)));
-      this.error.set(null);
+      const data = await firstValueFrom(this.api.getMatchday(leagueId, matchday));
+      if (current === this.request) {
+        this.data.set(data);
+        this.error.set(null);
+      }
     } catch {
-      this.error.set('Spieltag konnte nicht geladen werden.');
+      if (current === this.request && !(silent && this.data())) {
+        this.error.set('Spieltag konnte nicht geladen werden.');
+      }
     } finally {
-      this.loading.set(false);
+      if (current === this.request) {
+        this.loading.set(false);
+      }
     }
   }
 }

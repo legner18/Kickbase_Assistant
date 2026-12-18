@@ -21,6 +21,7 @@ import {
   summarizeEvents,
   teamKey,
 } from '../core/live-matches';
+import { onRefresh } from '../core/refresh.service';
 import { PlayerAvatarComponent } from './player-avatar.component';
 import { TeamCrestComponent } from './team-crest.component';
 
@@ -53,7 +54,7 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
   template: `
     @if (data.loading()) {
       <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
-    } @else if (data.error()) {
+    } @else if (data.error() && !data.value()) {
       <div class="state">{{ data.error() }}</div>
     } @else if (matches().length === 0) {
       <div class="state">Noch keine Spiele. Sobald der Spielplan geladen ist, erscheinen hier die Spiele des Spieltags.</div>
@@ -213,6 +214,7 @@ export class LiveMatchesComponent {
   protected readonly data = leagueResource(
     (leagueId) => this.service.matchday(leagueId),
     'Spiele konnten nicht geladen werden.',
+    { autoRefresh: false },
   );
 
   /** Aufgeklappte Mannschaft je Spiel (Spiel-Id → Mannschafts-Id). */
@@ -242,6 +244,8 @@ export class LiveMatchesComponent {
         this.teamDeltas.set(new Map());
       });
     });
+    // Nicht nur die Spiele, auch aufgeklappte Mannschaften und die Änderungen dazu.
+    onRefresh(() => void this.reload());
   }
 
   /** Spiele und aufgeklappte Mannschaften neu laden; die alten Daten bleiben bis dahin stehen. */

@@ -29,6 +29,7 @@ import { detailLinks } from '../core/links';
 import type { PricePreset } from '../core/market-actions';
 import { ActionDialogs, actionError, euros, marketValuePresets } from '../core/market-actions';
 import type { PreparedBid, PreparedBidStatus, PreparedBids } from '../core/models';
+import { onRefresh } from '../core/refresh.service';
 
 import { PlayerAvatarComponent } from './player-avatar.component';
 import { PriceEditorComponent } from './price-editor.component';
@@ -353,6 +354,8 @@ export class PreparedBidsPage {
   protected readonly busy = signal<string | null>(null);
   protected readonly editingId = signal<number | null>(null);
   protected readonly results = signal<SendResultView[] | null>(null);
+  /** Neu laden, sobald kein Preis geändert wird und keine Aktion läuft. */
+  private readonly missed = signal(false);
   private request = 0;
 
   /** Was "Alle abschicken" abgibt: noch nicht abgeschickt und der Spieler steht noch auf dem Markt. */
@@ -376,6 +379,21 @@ export class PreparedBidsPage {
         void this.load(leagueId);
       });
     });
+    onRefresh(
+      () => {
+        if (this.editingId() !== null || this.busy()) {
+          this.missed.set(true);
+        } else {
+          void this.reload();
+        }
+      },
+      { whenVisible: true },
+    );
+    effect(() => {
+      if (this.missed() && this.editingId() === null && !this.busy()) {
+        untracked(() => void this.reload());
+      }
+    });
   }
 
   protected reload(): Promise<void> {
@@ -383,6 +401,7 @@ export class PreparedBidsPage {
   }
 
   private async load(leagueId: string | null): Promise<void> {
+    this.missed.set(false);
     if (!leagueId) {
       return;
     }
@@ -393,6 +412,10 @@ export class PreparedBidsPage {
       if (current === this.request) {
         this.bids.set(bids);
         this.error.set(null);
+        // Das Gebot mit offenem Betragsfeld kann weg sein, z. B. auf einem anderen Gerät gelöscht.
+        if (!bids.items.some((bid) => bid.id === this.editingId())) {
+          this.editingId.set(null);
+        }
       }
     } catch (error) {
       if (current === this.request) {
@@ -403,6 +426,17 @@ export class PreparedBidsPage {
         this.loading.set(false);
       }
     }
+  }
+
+  /** Stand aus der Antwort einer Aktion übernehmen; eine noch laufende Abfrage von vorher zählt nicht mehr. */
+  private apply(leagueId: string, bids: PreparedBids): void {
+    if (leagueId !== this.leagues.selectedId()) {
+      return;
+    }
+    this.request++;
+    this.bids.set(bids);
+    this.error.set(null);
+    this.loading.set(false);
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
@@ -508,6 +542,7 @@ export class PreparedBidsPage {
       return;
     }
     this.busy.set(key);
+    this.missed.set(false); // die Antwort zeigt alles bis hierhin; was ab jetzt gemeldet wird, vielleicht nicht
     try {
       const response = await firstValueFrom(
         this.api.sendPreparedBids(
@@ -516,7 +551,7 @@ export class PreparedBidsPage {
         ),
       );
       const names = new Map(list.map((bid) => [bid.id, bid.playerName]));
-      this.bids.set(response.bids);
+      this.apply(leagueId, response.bids);
       this.editingId.set(null);
       this.results.set(
         response.results.map((r) => ({ id: r.id, name: names.get(r.id) ?? `Gebot ${r.id}`, ok: r.ok, error: r.error })),
@@ -529,6 +564,7 @@ export class PreparedBidsPage {
         failed === 0 ? 'success' : 'warning',
       );
     } catch (error) {
+      this.missed.set(true); // ein Teil kann schon abgeschickt sein
       await this.dialogs.error(error, 'Abschicken hat nicht geklappt.');
     } finally {
       this.busy.set(null);
@@ -545,11 +581,13 @@ export class PreparedBidsPage {
       return;
     }
     this.busy.set(key);
+    this.missed.set(false);
     try {
-      this.bids.set(await firstValueFrom(call(leagueId)));
+      this.apply(leagueId, await firstValueFrom(call(leagueId)));
       this.editingId.set(null);
       await this.dialogs.toast(success, 'success');
     } catch (error) {
+      this.missed.set(true); // z. B. auf einem anderen Gerät schon gelöscht
       await this.dialogs.error(error);
     } finally {
       this.busy.set(null);

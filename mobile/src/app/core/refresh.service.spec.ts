@@ -1,4 +1,13 @@
-import { MIN_BACKGROUND_MS, shouldReloadOnReturn } from './refresh.service';
+import { Component, ElementRef, inject, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import {
+  MIN_BACKGROUND_MS,
+  MIN_REQUEST_GAP_MS,
+  RefreshService,
+  onRefresh,
+  shouldReloadOnReturn,
+} from './refresh.service';
 
 describe('shouldReloadOnReturn', () => {
   const now = 1_000_000;
@@ -15,5 +24,106 @@ describe('shouldReloadOnReturn', () => {
 
   it('lädt nicht neu, wenn die App nie im Hintergrund war', () => {
     expect(shouldReloadOnReturn(null, now)).toBe(false);
+  });
+});
+
+describe('RefreshService.request', () => {
+  let refresh: RefreshService;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    refresh = TestBed.inject(RefreshService);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('fasst Anlässe kurz hintereinander zusammen', () => {
+    refresh.request();
+    vi.advanceTimersByTime(MIN_REQUEST_GAP_MS - 1);
+    refresh.request();
+    vi.advanceTimersByTime(60_000);
+    expect(refresh.tick()).toBe(1);
+
+    refresh.request();
+    expect(refresh.tick()).toBe(2);
+  });
+
+  it('holt eine Meldung kurz nach dem letzten Laden einmal nach', () => {
+    refresh.request();
+    vi.advanceTimersByTime(500);
+    refresh.request({ catchUp: true });
+    refresh.request({ catchUp: true });
+    expect(refresh.tick()).toBe(1);
+
+    vi.advanceTimersByTime(MIN_REQUEST_GAP_MS - 500);
+    expect(refresh.tick()).toBe(2);
+    vi.advanceTimersByTime(60_000);
+    expect(refresh.tick()).toBe(2);
+  });
+});
+
+describe('onRefresh', () => {
+  /** Im jsdom gibt es keinen IntersectionObserver; hier meldet der Test selbst, was zu sehen ist. */
+  class FakeObserver {
+    static readonly active = new Set<FakeObserver>();
+    constructor(private readonly callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe(): void {
+      FakeObserver.active.add(this);
+    }
+    disconnect(): void {
+      FakeObserver.active.delete(this);
+    }
+    static report(isIntersecting: boolean): void {
+      [...FakeObserver.active].forEach((observer) => observer.callback([{ isIntersecting }]));
+    }
+  }
+
+  const reloads = signal<string[]>([]);
+
+  @Component({ selector: 'app-refresh-test', template: '' })
+  class RefreshTestComponent {
+    readonly host = inject(ElementRef);
+
+    constructor() {
+      onRefresh(() => reloads.update((list) => [...list, 'immer']));
+      onRefresh(() => reloads.update((list) => [...list, 'sichtbar']), { whenVisible: true });
+    }
+  }
+
+  beforeEach(() => {
+    FakeObserver.active.clear();
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    reloads.set([]);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lädt verdeckte Komponenten mit whenVisible erst beim Erscheinen, und nur einmal', () => {
+    const fixture = TestBed.createComponent(RefreshTestComponent);
+    fixture.detectChanges();
+    const refresh = TestBed.inject(RefreshService);
+    expect(reloads()).toEqual([]);
+
+    refresh.tick.set(1);
+    fixture.detectChanges();
+    FakeObserver.report(false);
+    expect(reloads()).toEqual(['immer']);
+
+    refresh.tick.set(2);
+    fixture.detectChanges();
+    FakeObserver.report(true);
+    FakeObserver.report(true);
+    expect(reloads()).toEqual(['immer', 'immer', 'sichtbar']);
+  });
+
+  it('beobachtet nichts mehr, wenn die Komponente weg ist', () => {
+    const fixture = TestBed.createComponent(RefreshTestComponent);
+    fixture.detectChanges();
+    TestBed.inject(RefreshService).tick.set(1);
+    fixture.detectChanges();
+    expect(FakeObserver.active.size).toBe(1);
+
+    fixture.destroy();
+    expect(FakeObserver.active.size).toBe(0);
   });
 });

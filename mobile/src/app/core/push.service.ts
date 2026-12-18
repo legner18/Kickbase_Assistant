@@ -138,9 +138,11 @@ export class PushService {
       }),
     );
 
-    // Bei offener App zeigt Android die Benachrichtigung nicht an. Der Server hat die Daten vor dem
-    // Senden schon nachgeführt (z. B. Kader nach einem Transfer) - die offenen Seiten holen sie.
-    void PushNotifications.addListener('pushNotificationReceived', () => this.zone.run(() => this.refresh.request()));
+    // Bei offener App: Anzeigen übernimmt das Plugin (presentationOptions). Der Server hat die Daten vor
+    // dem Senden schon nachgeführt (z. B. Kader nach einem Transfer) - die offenen Seiten holen sie.
+    void PushNotifications.addListener('pushNotificationReceived', () =>
+      this.zone.run(() => this.refresh.request({ catchUp: true })),
+    );
 
     void PushNotifications.addListener('pushNotificationActionPerformed', (action) =>
       this.zone.run(() => {

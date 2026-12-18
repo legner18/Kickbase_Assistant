@@ -132,11 +132,17 @@ export class NewsPage {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly time = relativeTime;
+  private request = 0;
 
   constructor() {
     addIcons({ newspaperOutline });
     void this.load();
-    onRefresh(() => void this.load());
+    onRefresh(() => {
+      // Läuft schon das erste Laden oder ein Filterwechsel, kommt ohnehin alles frisch.
+      if (!this.loading()) {
+        void this.load(true);
+      }
+    });
   }
 
   protected setFilter(value: unknown): void {
@@ -150,14 +156,23 @@ export class NewsPage {
     await event.target.complete();
   }
 
-  private async load(): Promise<void> {
+  /** `silent`: Geht es schief, bleiben die alten News ohne Fehlermeldung stehen. */
+  private async load(silent = false): Promise<void> {
+    const current = ++this.request;
     try {
-      this.items.set(await firstValueFrom(this.api.getNews(this.onlySquad())));
-      this.error.set(null);
+      const items = await firstValueFrom(this.api.getNews(this.onlySquad()));
+      if (current === this.request) {
+        this.items.set(items);
+        this.error.set(null);
+      }
     } catch {
-      this.error.set('News konnten nicht geladen werden.');
+      if (current === this.request && !(silent && this.items().length > 0)) {
+        this.error.set('News konnten nicht geladen werden.');
+      }
     } finally {
-      this.loading.set(false);
+      if (current === this.request) {
+        this.loading.set(false);
+      }
     }
   }
 }
