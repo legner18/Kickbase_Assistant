@@ -14,6 +14,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { LeagueService } from '../core/league.service';
 import { MatchdayMatch, MatchdayOverview } from '../core/models';
+import { onRefresh } from '../core/refresh.service';
 import { TeamCrestComponent } from './team-crest.component';
 
 interface DayGroup {
@@ -220,6 +221,7 @@ export class MatchdayPage {
       const matchday = this.matchday();
       untracked(() => void this.load(leagueId, matchday));
     });
+    onRefresh(() => void this.load(this.leagues.selectedId(), this.matchday(), true));
   }
 
   protected go(matchday: number | null): void {
@@ -250,11 +252,14 @@ export class MatchdayPage {
     return day.availableMatchdays[index + step] ?? null;
   }
 
-  private async load(leagueId: string | null, matchday: number | undefined): Promise<void> {
+  /** `silent`: ohne Ladeanzeige, der alte Stand bleibt stehen, bis der neue da ist. */
+  private async load(leagueId: string | null, matchday: number | undefined, silent = false): Promise<void> {
     if (!leagueId) {
       return;
     }
-    this.loading.set(true);
+    if (!silent) {
+      this.loading.set(true);
+    }
     try {
       this.data.set(await firstValueFrom(this.api.getMatchday(leagueId, matchday)));
       this.error.set(null);

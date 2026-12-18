@@ -1,6 +1,7 @@
 import { Signal, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { LeagueService } from './league.service';
+import { onRefresh } from './refresh.service';
 
 export interface LeagueResource<T> {
   readonly value: Signal<T | null>;
@@ -11,7 +12,8 @@ export interface LeagueResource<T> {
 }
 
 /**
- * Lädt Daten der gewählten Liga und lädt neu, sobald eine andere Liga gewählt wird.
+ * Lädt Daten der gewählten Liga und lädt neu, sobald eine andere Liga gewählt wird. Kommt die App
+ * zurück oder trifft eine Benachrichtigung ein (RefreshService), lädt sie still neu.
  * Muss im Konstruktor (Injection-Kontext) aufgerufen werden.
  */
 export function leagueResource<T>(
@@ -54,6 +56,9 @@ export function leagueResource<T>(
       void load(leagueId);
     });
   });
+
+  // Still: die alten Daten bleiben stehen, bis die neuen da sind.
+  onRefresh(() => void load(leagues.selectedId()));
 
   return {
     value,

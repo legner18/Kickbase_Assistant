@@ -7,6 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import { PushSettings, PushSubscriptionRequest } from './models';
 import { PUSH_CONFIGURED } from './push-config.generated';
+import { RefreshService } from './refresh.service';
 
 const TOKEN_KEY = 'fcmToken';
 
@@ -36,6 +37,7 @@ export class PushService {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly zone = inject(NgZone);
+  private readonly refresh = inject(RefreshService);
 
   /** false, solange die App ohne google-services.json gebaut ist: dann gibt es keinen Push. */
   readonly available = PUSH_CONFIGURED && Capacitor.getPlatform() === 'android';
@@ -136,8 +138,13 @@ export class PushService {
       }),
     );
 
+    // Bei offener App zeigt Android die Benachrichtigung nicht an. Der Server hat die Daten vor dem
+    // Senden schon nachgeführt (z. B. Kader nach einem Transfer) - die offenen Seiten holen sie.
+    void PushNotifications.addListener('pushNotificationReceived', () => this.zone.run(() => this.refresh.request()));
+
     void PushNotifications.addListener('pushNotificationActionPerformed', (action) =>
       this.zone.run(() => {
+        this.refresh.request();
         const target = String(action.notification.data?.url ?? '').replace(/^\/+/, '');
         const player = PLAYER_ROUTE.exec(target);
         void this.router.navigateByUrl(

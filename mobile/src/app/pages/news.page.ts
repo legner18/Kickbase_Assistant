@@ -18,6 +18,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { relativeTime } from '../core/format';
 import { NewsItem } from '../core/models';
+import { onRefresh } from '../core/refresh.service';
 import { PlayerAvatarComponent } from './player-avatar.component';
 
 /** Tab 1: LigaInsider-News, auf Wunsch nur zu Spielern aus dem eigenen Kader. */
@@ -135,6 +136,7 @@ export class NewsPage {
   constructor() {
     addIcons({ newspaperOutline });
     void this.load();
+    onRefresh(() => void this.load());
   }
 
   protected setFilter(value: unknown): void {
