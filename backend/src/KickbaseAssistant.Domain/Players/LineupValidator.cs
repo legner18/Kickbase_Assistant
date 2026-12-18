@@ -10,20 +10,10 @@ public static class LineupValidator
     public const int LineupSize = 11;
 
     /// <summary>"4-4-2" → Formation; nur die Standardformationen aus <see cref="LineupOptimizer"/>.</summary>
-    public static Formation? ParseFormation(string? text)
-    {
-        var parts = (text ?? "").Split('-');
-        if (parts.Length != 3
-            || !int.TryParse(parts[0], out var defenders)
-            || !int.TryParse(parts[1], out var midfielders)
-            || !int.TryParse(parts[2], out var forwards))
-        {
-            return null;
-        }
-
-        var formation = new Formation(defenders, midfielders, forwards);
-        return LineupOptimizer.StandardFormations.Contains(formation) ? formation : null;
-    }
+    public static Formation? ParseFormation(string? text) =>
+        Formation.TryParse(text, out var formation) && LineupOptimizer.StandardFormations.Contains(formation)
+            ? formation
+            : null;
 
     /// <param name="ownPlayerPositions">Eigener Kader: Spieler-Id → Position.</param>
     /// <returns>Deutscher Fehlertext oder null, wenn die Aufstellung passt.</returns>

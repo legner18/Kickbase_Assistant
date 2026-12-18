@@ -111,9 +111,14 @@ builder.Services.AddQuartz(q =>
     q.AddTrigger(t => t
         .ForJob(leagueSquadSyncJobKey)
         .WithIdentity($"{nameof(LeagueSquadSyncJob)}-trigger")
-        // Einmal täglich, kurz nach dem eigenen Marktwert-Snapshot - Kader von Mitspielern
-        // ändern sich nicht sekündlich, tägliche Sichtbarkeit reicht.
+        // Kurz nach dem eigenen Marktwert-Snapshot: holt die neuen Marktwerte der fremden Kader.
         .WithCronSchedule("0 55 22 * * ?", x => x.InTimeZone(germanyTimeZone)));
+    q.AddTrigger(t => t
+        .ForJob(leagueSquadSyncJobKey)
+        .WithIdentity($"{nameof(LeagueSquadSyncJob)}-daytime-trigger")
+        // Tagsüber alle 2 Stunden (7:50 bis 21:50), damit Käufe und Verkäufe der Mitspieler nicht
+        // erst abends auf den Managerseiten stehen. Ein Ranking- und ein Kader-Aufruf je Manager.
+        .WithCronSchedule("0 50 7-21/2 * * ?", x => x.InTimeZone(germanyTimeZone)));
 
     var bundesligaMarketValueJobKey = new JobKey(nameof(BundesligaMarketValueJob));
     q.AddJob<BundesligaMarketValueJob>(options => options.WithIdentity(bundesligaMarketValueJobKey));

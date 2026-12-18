@@ -95,7 +95,8 @@ public class LineupService(
                 p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode, inLineup.Contains(p.Id), p.StartProbability))
             .ToList();
 
-        var formation = LineupValidator.ParseFormation(kickbase.Formation)?.ToString()
+        // Kickbases Formation so, wie sie dort steht - auch wenn sie keine der Standardformationen ist.
+        var formation = (Formation.TryParse(kickbase.Formation, out var reported) ? reported.ToString() : null)
             ?? FormationFromPositions(lineupIds, positions)
             ?? suggestion?.Formation
             ?? DefaultFormation;
@@ -229,6 +230,6 @@ public class LineupService(
 
         int Count(int position) => lineupIds.Count(id => positions.GetValueOrDefault(id) == position);
         var formation = new Formation(Count(2), Count(3), Count(4));
-        return LineupOptimizer.StandardFormations.Contains(formation) ? formation.ToString() : null;
+        return Count(1) == 1 && formation.IsComplete ? formation.ToString() : null;
     }
 }

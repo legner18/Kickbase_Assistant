@@ -31,6 +31,39 @@ public class LineupValidatorTests
         Assert.Contains("Formation", LineupValidator.Validate(formation, Valid442, Squad));
     }
 
+    [Theory]
+    [InlineData("3-6-1")]
+    [InlineData("4-2-4")]
+    [InlineData("5-2-3")]
+    public void ParseFormation_AcceptsKickbasesExtraFormations(string text)
+    {
+        Assert.Equal(text, LineupValidator.ParseFormation(text)?.ToString());
+    }
+
+    [Fact]
+    public void Validate_Matching523_IsValid()
+    {
+        string[] lineup = ["tw1", "ab1", "ab2", "ab3", "ab4", "ab5", "mf1", "mf2", "st1", "st2", "st3"];
+
+        Assert.Null(LineupValidator.Validate("5-2-3", lineup, Squad));
+    }
+
+    [Theory]
+    [InlineData("3-6-1", true)]
+    [InlineData(" 2-5-3 ", true)] // keine Kickbase-Formation, aber vollständig - wird angezeigt
+    [InlineData("4-4-3", false)]
+    [InlineData("0-5-5", false)]
+    [InlineData("4-4", false)]
+    [InlineData(null, false)]
+    public void Formation_TryParse_AcceptsEveryCompleteFormation(string? text, bool valid)
+    {
+        Assert.Equal(valid, Formation.TryParse(text, out var formation));
+        if (valid)
+        {
+            Assert.Equal(text!.Trim(), formation.ToString());
+        }
+    }
+
     [Fact]
     public void Validate_TenPlayers_IsRejected()
     {

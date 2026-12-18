@@ -54,7 +54,7 @@ interface Picking {
 
 const MIO = 1_000_000;
 const DEFAULT_FORMATION = '4-4-2';
-const FALLBACK_FORMATIONS = ['3-4-3', '3-5-2', '4-3-3', '4-4-2', '4-5-1', '5-3-2', '5-4-1'];
+const FALLBACK_FORMATIONS = ['3-4-3', '3-5-2', '3-6-1', '4-2-4', '4-3-3', '4-4-2', '4-5-1', '5-2-3', '5-3-2', '5-4-1'];
 const FIXED_BUDGETS = [50, 100, 150];
 const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'Mittelfeld', 4: 'Sturm' };
 
@@ -508,7 +508,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       justify-content: space-evenly;
     }
     .slot {
-      width: 19%;
+      /* Schrumpft bei 6 Plätzen in einer Reihe (3-6-1). */
+      flex: 0 1 19%;
+      min-width: 0;
       max-width: 78px;
       padding: 0;
       border: 0;

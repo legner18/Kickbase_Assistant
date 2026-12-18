@@ -483,7 +483,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
       justify-content: space-evenly;
     }
     .slot {
-      width: 19%;
+      /* Schrumpft bei 6 Plätzen in einer Reihe (3-6-1). */
+      flex: 0 1 19%;
+      min-width: 0;
       max-width: 78px;
       padding: 0;
       border: 0;
