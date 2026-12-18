@@ -5,6 +5,7 @@ using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Users;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -25,6 +26,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// player happens to be owned in. Holds LeagueDataLock.OwnSquadLock for the whole run, so a transfer
 /// follow-up (TransferFollowUpService) never writes the same squad rows at the same time.
 /// </summary>
+[JobInfo("Marktwerte der eigenen Kader", "Speichert die neuen Marktwerte, sobald Kickbase sie nach 22 Uhr berechnet hat.")]
 public class MarketValueSnapshotJob(
     KickbaseApiClient kickbaseApiClient,
     OwnSquadSyncService ownSquadSyncService,

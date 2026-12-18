@@ -54,6 +54,7 @@ main() {
   dir="$(backend_dir)"
   if ! $skip_tests; then
     step "Backend-Tests"
+    prepare_test_database
     local result
     result="$(cd "$dir" && dotnet test KickbaseAssistant.slnx 2>&1 || true)"
     echo "$result" | grep -E 'Passed!|Failed!| error ' | sort -u
@@ -106,7 +107,7 @@ main() {
 
   step "Hochladen"
   ssh_server 'rm -rf /root/kb-deploy && mkdir -m 700 /root/kb-deploy'
-  upload "$out/backend.tgz" "$out/frontend.tgz" "$out/migrate.sql" "$REPO/deploy/server.sh"
+  upload "$out/backend.tgz" "$out/frontend.tgz" "$out/migrate.sql" "$REPO/deploy/server.sh" "$REPO/backend/src/KickbaseAssistant.Infrastructure/Database/readonly-role.sql"
 
   step "Auf dem Server einspielen"
   ssh_server "bash /root/kb-deploy/server.sh apply '$DEPLOY_WEB_DIR' '$base_path'"

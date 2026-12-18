@@ -1,0 +1,66 @@
+<div class="scroll" tabindex="0" role="region" [attr.aria-label]="label()">
+  <table>
+    <thead>
+      <tr>
+        @for (header of headers(); track $index) {
+          <th scope="col" [class.num]="header.numeric" [attr.aria-sort]="header.direction">
+            @if (sortable() && header.index !== null) {
+              <button type="button" class="sort" [title]="'Nach ' + header.name + ' sortieren'" (click)="sortChange.emit(header.name)">
+                {{ header.name }}
+                <span class="arrow" aria-hidden="true">{{
+                  header.direction === 'ascending' ? '▲' : header.direction === 'descending' ? '▼' : ''
+                }}</span>
+              </button>
+            } @else {
+              {{ header.name }}
+            }
+            @if (header.index === null) {
+              <span class="badge badge-neutral">geheim</span>
+            }
+            <span class="type">{{ header.type }}</span>
+          </th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of cells(); track $index; let rowIndex = $index) {
+        <tr>
+          @for (cell of row; track $index) {
+            <td [class.num]="headers()[$index].numeric">
+              @switch (cell.kind) {
+                @case ('text') {
+                  {{ cell.text }}
+                }
+                @case ('long') {
+                  <button type="button" class="long" title="Ganzen Wert zeigen" (click)="onLongValueClick(rowIndex, headers()[$index])">
+                    {{ cell.text }}
+                  </button>
+                }
+                @default {
+                  <span class="special">{{ cell.text }}</span>
+                }
+              }
+            </td>
+          }
+        </tr>
+      } @empty {
+        <tr>
+          <td class="no-rows" [attr.colspan]="headers().length">Keine Zeilen</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+<dialog #dialog aria-labelledby="value-title" (click)="onDialogClick($event)">
+  @if (opened(); as value) {
+    <div class="dialog-body">
+      <h3 id="value-title">{{ value.column }}</h3>
+      <pre tabindex="0">{{ value.value }}</pre>
+      <div class="dialog-actions">
+        <button type="button" (click)="onCopyClick(value.value)">{{ copied() ? 'Kopiert' : 'Kopieren' }}</button>
+        <button type="button" class="primary" (click)="closeDialog()">Schließen</button>
+      </div>
+    </div>
+  }
+</dialog>

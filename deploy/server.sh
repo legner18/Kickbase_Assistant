@@ -6,7 +6,8 @@
 #
 # apply: Sicherung (Programm, Web-App, Konfiguration, Datenbank) nach
 # /opt/kickbaseassistant-backup-<Zeit>, Dienste stoppen, migrate.sql einspielen (falls vorhanden),
-# Api und Worker ersetzen, fehlende Konfiguration ergänzen, Dienste starten, Web-App ersetzen.
+# Nur-Lese-Rolle für den Admin-Bereich auffrischen, Api und Worker ersetzen, fehlende Konfiguration
+# ergänzen, Dienste starten, Web-App ersetzen.
 
 set -euo pipefail
 
@@ -15,6 +16,7 @@ APP=/opt/kickbaseassistant
 ETC=/etc/kickbaseassistant
 API_ENV="$ETC/kickbaseassistant-api.env"
 WORKER_ENV="$ETC/kickbaseassistant-worker.env"
+READONLY_USER=kickbaseassistant_readonly
 
 connection() {
   local cs
@@ -27,6 +29,27 @@ connection() {
   PGPORT="${PGPORT:-5432}"
   PGUSER="$(field Username)"
   PGDATABASE="$(field Database)"
+}
+
+# Rolle für die Datenbank-Seite im Admin-Bereich: anlegen, Leserechte nach jeder Migration neu
+# vergeben. Das Passwort entsteht hier einmal und steht danach nur in der Konfiguration der Api.
+# Klappt etwas nicht, bleibt nur diese Seite aus - das Einspielen läuft weiter.
+readonly_role() {
+  connection
+  local password="" admin=(sudo -u postgres psql -qAtX -v ON_ERROR_STOP=1 -d "$PGDATABASE")
+  {
+    echo "SELECT set_config('kb.readonly_role', '$READONLY_USER', false);"
+    cat "$IN/readonly-role.sql"
+  } | "${admin[@]}" >/dev/null || return 1
+
+  if ! grep -q '^ConnectionStrings__ReadOnly=' "$API_ENV"; then
+    password=$(openssl rand -hex 24) || return 1
+    # Über die Standardeingabe, damit es nicht in der Prozessliste steht.
+    echo "ALTER ROLE $READONLY_USER PASSWORD '$password';" | "${admin[@]}" || return 1
+    printf 'ConnectionStrings__ReadOnly=Host=%s;Port=%s;Database=%s;Username=%s;Password=%s\n' \
+      "$PGHOST" "$PGPORT" "$PGDATABASE" "$READONLY_USER" "$password" >> "$API_ENV"
+    echo "  Zugang in $(basename "$API_ENV") eingetragen"
+  fi
 }
 
 case "${1:-}" in
@@ -77,6 +100,11 @@ case "${1:-}" in
     done
     unset key
     grep -q '^Auth__CookiePath=' "$API_ENV" || { printf 'Auth__CookiePath=%s\n' "$base" >> "$API_ENV"; echo "  Cookie-Pfad gesetzt"; }
+    if readonly_role; then
+      echo "  Nur-Lese-Rolle für den Admin-Bereich aktuell"
+    else
+      echo "  WARNUNG: Nur-Lese-Rolle nicht eingerichtet - die Datenbank-Seite im Admin-Bereich bleibt aus"
+    fi
 
     echo "== Dienste starten"
     systemctl start kickbaseassistant-api kickbaseassistant-worker
@@ -97,7 +125,7 @@ case "${1:-}" in
     ;;
 
   *)
-    sed -n '2,9p' "$0"
+    sed -n '2,10p' "$0"
     exit 1
     ;;
 esac

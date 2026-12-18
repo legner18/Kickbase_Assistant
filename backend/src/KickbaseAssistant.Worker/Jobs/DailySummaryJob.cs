@@ -4,6 +4,7 @@ using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Users;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -17,6 +18,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// SellAlert isn't league-scoped, so the "new alerts today" count is reported once per user; the
 /// squad-value movement is reported per league since squad composition differs per league.
 /// </summary>
+[JobInfo("Tageszusammenfassung", "Schickt abends eine Übersicht als Push.")]
 public class DailySummaryJob(
     AlertPushService alertPushService,
     AppDbContext dbContext,

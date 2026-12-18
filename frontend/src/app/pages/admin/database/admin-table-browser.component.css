@@ -1,0 +1,155 @@
+:host {
+  display: block;
+  scroll-margin-top: 5rem;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.browser {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.table-list {
+  position: sticky;
+  top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: calc(100dvh - 3rem);
+  padding: 0.9rem;
+}
+
+.table-list ul {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.table-list a {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius);
+  color: var(--text-primary);
+}
+
+.table-list a:hover {
+  background: var(--surface-hover);
+  text-decoration: none;
+}
+
+.table-list .current,
+.table-list .current:hover {
+  background: var(--primary-soft);
+}
+
+.table-name {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.table-size {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.nothing {
+  padding: 0.45rem 0.6rem;
+  color: var(--text-muted);
+}
+
+.table-content {
+  min-width: 0;
+}
+
+.back {
+  display: none;
+}
+
+header,
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+header h2 {
+  margin: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+footer {
+  margin-top: 0.9rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filters {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.9rem 0;
+}
+
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.filter select,
+.filter input {
+  flex: 1 1 8rem;
+  min-width: 0;
+  max-width: 16rem;
+}
+
+.failed {
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--status-critical) 12%, var(--surface-card));
+  overflow-wrap: anywhere;
+}
+
+.reloading {
+  opacity: 0.55;
+}
+
+@media (max-width: 900px) {
+  .browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-list {
+    position: static;
+    max-height: none;
+  }
+
+  .browser-open .table-list,
+  .browser:not(.browser-open) .table-content {
+    display: none;
+  }
+
+  .back {
+    display: inline-block;
+    margin-bottom: 0.75rem;
+  }
+}

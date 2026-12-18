@@ -1,0 +1,115 @@
+@if (message(); as info) {
+  <p class="admin-message" [class.admin-message-bad]="info.failed" [attr.role]="info.failed ? 'alert' : 'status'">{{ info.text }}</p>
+}
+
+@if (loadError(); as text) {
+  <app-admin-load-error [message]="text" (retry)="load()" />
+} @else if (users()) {
+  @let list = users()!;
+  <div class="admin-bar">
+    <p>{{ summary() }}</p>
+  </div>
+
+  @for (user of list; track user.id) {
+    @let login = loginBadges[user.kickbaseLogin];
+    <article class="card" [class.waiting]="user.status === 'Pending'">
+      <header class="user-header">
+        <div class="user-title">
+          <h2>{{ user.name }}</h2>
+          <span class="badge" [class]="statusBadges[user.status].css">{{ statusBadges[user.status].text }}</span>
+          @if (user.isAdmin) {
+            <span class="badge badge-neutral">Admin</span>
+          }
+          <div class="user-mail">{{ user.email }}</div>
+        </div>
+        <div class="user-actions">
+          @if (user.status !== 'Approved') {
+            <button type="button" class="primary" [disabled]="busy()" (click)="onApproveClick(user)">Freigeben</button>
+          }
+          @if (user.status !== 'Blocked' && !user.isAdmin) {
+            <button type="button" [disabled]="busy()" (click)="onBlockClick(user)">Sperren</button>
+          }
+        </div>
+      </header>
+
+      <dl class="facts">
+        <div class="login-fact">
+          <dt>Kickbase-Login</dt>
+          <dd>
+            <span class="badge" [class]="login.css">{{ login.text }}</span>
+            @if (user.kickbaseCheckedAt) {
+              <span class="checked">geprüft {{ user.kickbaseCheckedAt | when }}</span>
+            }
+            @if (user.kickbaseError) {
+              <p class="login-note">{{ user.kickbaseError }}</p>
+            }
+            @if (login.hint) {
+              <p class="login-note">{{ login.hint }}</p>
+            }
+            @if (user.passwordRejected && user.kickbaseLogin !== 'PasswordRejected') {
+              <p class="login-note">Das gespeicherte Passwort wurde zuletzt abgelehnt.</p>
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Letzte Anmeldung</dt>
+          <dd>{{ user.lastLoginAt | when }}</dd>
+        </div>
+        <div>
+          <dt>Zuletzt aktiv</dt>
+          <dd>{{ user.lastActiveAt | when }}</dd>
+        </div>
+        <div>
+          <dt>Ligen</dt>
+          <dd>{{ user.leagueCount }}</dd>
+        </div>
+        <div>
+          <dt>Konto seit</dt>
+          <dd>{{ user.createdAt | when }}</dd>
+        </div>
+      </dl>
+
+      @if (user.sessions.length > 0 || user.pushDevices.length > 0) {
+        <details>
+          <summary>{{ devicesLabel(user) }}</summary>
+          <div class="device-groups">
+            @if (user.sessions.length > 0) {
+              <div>
+                <h3>Angemeldet</h3>
+                <ul>
+                  @for (session of user.sessions; track $index) {
+                    <li>
+                      {{ session.deviceName }} <span class="badge badge-neutral">{{ session.client === 'App' ? 'Android-App' : 'Web' }}</span>
+                      <div class="device-note">zuletzt {{ session.lastUsedAt | when }}, angemeldet {{ session.createdAt | when }}</div>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            @if (user.pushDevices.length > 0) {
+              <div>
+                <h3>Push</h3>
+                <ul>
+                  @for (device of user.pushDevices; track $index) {
+                    <li>
+                      {{ device.channel === 'Fcm' ? 'Android-App' : 'Browser' }} · {{ newsScopes[device.newsScope] }},
+                      {{ device.alertsEnabled }} von {{ device.alertsTotal }} Alarmen an
+                      <div class="device-note">zuletzt {{ device.lastSeenAt | when }}, eingerichtet {{ device.createdAt | when }}</div>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        </details>
+      } @else {
+        <p class="no-devices">Auf keinem Gerät angemeldet, kein Push.</p>
+      }
+    </article>
+  } @empty {
+    <div class="card"><p class="empty-state">Noch keine Konten.</p></div>
+  }
+} @else {
+  <div class="card"><div class="skeleton" style="height: 160px"></div></div>
+  <div class="card"><div class="skeleton" style="height: 160px"></div></div>
+}

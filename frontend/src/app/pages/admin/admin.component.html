@@ -1,0 +1,17 @@
+<div class="card-header page-header">
+  <div>
+    <h1>Admin</h1>
+    <p class="hint">Hier wird nur gelesen, außer beim Freigeben und Sperren.</p>
+  </div>
+</div>
+
+@if (auth.isAdmin()) {
+  <nav class="admin-tabs" aria-label="Admin-Bereich">
+    @for (tab of tabs; track tab.path) {
+      <a [routerLink]="tab.path" routerLinkActive="admin-tab-active" ariaCurrentWhenActive="page">{{ tab.label }}</a>
+    }
+  </nav>
+  <router-outlet />
+} @else {
+  <div class="card"><p class="empty-state">Dieser Bereich ist nur für Admins.</p></div>
+}

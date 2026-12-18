@@ -1,9 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { AppInstallService } from '../../core/app-install.service';
-import { AdminUserInfo, AuthService, AuthSessionInfo } from '../../core/auth.service';
+import { AuthService, AuthSessionInfo } from '../../core/auth.service';
 import { ALL_ALERT_KINDS, NewsPushScope } from '../../core/models';
 import { PushNotificationService } from '../../core/push-notification.service';
+import { AdminApiService } from '../admin/admin-api.service';
 
 const NEWS_SCOPES: { value: NewsPushScope; label: string; description: string }[] = [
   { value: 'All', label: 'Alle News', description: 'Jede LigaInsider-Meldung, dein Kader mit ⭐' },
@@ -13,7 +15,7 @@ const NEWS_SCOPES: { value: NewsPushScope; label: string; description: string }[
 
 @Component({
   selector: 'app-app-settings',
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   templateUrl: './app-settings.component.html',
   styleUrl: './app-settings.component.css',
 })
@@ -21,45 +23,17 @@ export class AppSettingsComponent implements OnInit {
   readonly appInstall = inject(AppInstallService);
   readonly push = inject(PushNotificationService);
   readonly auth = inject(AuthService);
+  private readonly adminApi = inject(AdminApiService);
 
   readonly newsScopes = NEWS_SCOPES;
   readonly busy = signal(false);
   readonly message = signal<string | null>(null);
   readonly sessions = signal<AuthSessionInfo[] | null>(null);
-  readonly users = signal<AdminUserInfo[] | null>(null);
+  readonly pendingAccounts = signal(0);
 
   ngOnInit(): void {
     void this.loadSessions();
-    void this.loadUsers();
-  }
-
-  onApproveClick(id: string): void {
-    this.run(async () => {
-      await this.auth.approveUser(id);
-      await this.loadUsers();
-      return 'Freigegeben. Die Ligen werden jetzt geladen.';
-    });
-  }
-
-  onBlockClick(id: string, name: string): void {
-    if (!confirm(`${name} sperren? Das Konto wird überall abgemeldet und nicht mehr geladen.`)) {
-      return;
-    }
-    this.run(async () => {
-      await this.auth.blockUser(id);
-      await this.loadUsers();
-    });
-  }
-
-  private async loadUsers(): Promise<void> {
-    if (!this.auth.isAdmin()) {
-      return;
-    }
-    try {
-      this.users.set(await this.auth.getUsers());
-    } catch (error) {
-      console.error('Konten konnten nicht geladen werden.', error);
-    }
+    void this.loadPendingAccounts();
   }
 
   onLogoutClick(): void {
@@ -78,6 +52,18 @@ export class AppSettingsComponent implements OnInit {
       this.sessions.set(await this.auth.getSessions());
     } catch (error) {
       console.error('Angemeldete Geräte konnten nicht geladen werden.', error);
+    }
+  }
+
+  private async loadPendingAccounts(): Promise<void> {
+    if (!this.auth.isAdmin()) {
+      return;
+    }
+    try {
+      const users = await this.adminApi.getUsers();
+      this.pendingAccounts.set(users.filter((user) => user.status === 'Pending').length);
+    } catch (error) {
+      console.error('Wartende Konten konnten nicht gezählt werden.', error);
     }
   }
 

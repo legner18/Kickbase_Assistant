@@ -2,11 +2,13 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
+[JobInfo("Punkte älterer Spiele", "Holt nach und nach fehlende Punkte vergangener Spiele nach.")]
 [DisallowConcurrentExecution]
 public class MatchPointsBackfillJob(
     KickbaseApiClient kickbaseApiClient,

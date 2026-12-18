@@ -2,6 +2,7 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.LigaInsider;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -19,6 +20,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Vereinsseite zeigt dann womöglich noch die Vorschau. Fehlt die Seite der Verletzten, geht es ohne
 /// sie weiter. Prognosen älter als 30 Tage werden am Ende gelöscht.
 /// </summary>
+[JobInfo("Aufstellungen von LigaInsider", "Liest die voraussichtlichen Aufstellungen und warnt bei Änderungen im eigenen Kader.")]
 [DisallowConcurrentExecution]
 public class LigaInsiderScrapeJob(
     KickbaseApiClient kickbaseApiClient,

@@ -1,0 +1,85 @@
+<ul class="legend" aria-hidden="true">
+  <li><span class="swatch ok"></span>geklappt</li>
+  <li><span class="swatch failed"></span>Fehler</li>
+  <li><span class="swatch blocked"></span>geblockt</li>
+</ul>
+
+<div
+  class="plot"
+  tabindex="0"
+  role="group"
+  aria-label="Aufrufe je Stunde, mit den Pfeiltasten durchblättern"
+  (focus)="onFocus()"
+  (blur)="onBlur()"
+  (keydown.arrowLeft)="onArrow($event, -1)"
+  (keydown.arrowRight)="onArrow($event, 1)"
+>
+  <svg
+    #chart
+    aria-hidden="true"
+    [attr.viewBox]="'0 0 ' + width() + ' ' + height"
+    [attr.height]="height"
+    (pointermove)="onPointerMove($event, chart)"
+    (pointerdown)="onPointerMove($event, chart)"
+    (pointerleave)="onPointerLeave($event)"
+  >
+    @for (tick of yTicks(); track $index) {
+      <line class="grid-line" [attr.x1]="plotLeft" [attr.x2]="width()" [attr.y1]="tick.y" [attr.y2]="tick.y" />
+      <text class="axis-label" [attr.x]="plotLeft - 8" [attr.y]="tick.y + 4" text-anchor="end">
+        {{ tick.value | number: '1.0-0' : 'de' }}
+      </text>
+    }
+    @if (active(); as bar) {
+      <rect class="active-band" [attr.x]="bar.left" [attr.y]="plotTop" [attr.width]="bar.band" [attr.height]="plotHeight" />
+    }
+    @for (bar of bars(); track bar.hour.hour) {
+      @for (segment of bar.segments; track segment.kind) {
+        <path [attr.class]="segment.kind" [attr.d]="segment.path" />
+      }
+      @if (bar.axisLabel) {
+        <text class="axis-label" [attr.x]="bar.center" [attr.y]="height - 6" text-anchor="middle">{{ bar.axisLabel }}</text>
+      }
+    }
+  </svg>
+
+  <div class="tooltip" role="status" [class.tooltip-visible]="active()" [class.tooltip-left]="tooltipLeft()" [style.left.px]="activeCenter() ?? 0">
+    @if (active(); as bar) {
+      <div class="tooltip-title">{{ bar.label }}</div>
+      <div>
+        <strong>{{ bar.hour.calls | number: '1.0-0' : 'de' }}</strong> {{ bar.hour.calls === 1 ? 'Aufruf' : 'Aufrufe' }}
+      </div>
+      @if (bar.hour.failed > 0) {
+        <div><span class="key failed"></span><strong>{{ bar.hour.failed | number: '1.0-0' : 'de' }}</strong> Fehler</div>
+      }
+      @if (bar.hour.blocked > 0) {
+        <div><span class="key blocked"></span><strong>{{ bar.hour.blocked | number: '1.0-0' : 'de' }}</strong> geblockt</div>
+      }
+    }
+  </div>
+</div>
+
+<details>
+  <summary>Als Tabelle</summary>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Aufrufe je Stunde als Tabelle">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Stunde</th>
+          <th scope="col" class="num">Aufrufe</th>
+          <th scope="col" class="num">Fehler</th>
+          <th scope="col" class="num">Geblockt</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of tableRows(); track row.hour) {
+          <tr>
+            <td>{{ row.label }}</td>
+            <td class="num">{{ row.calls | number: '1.0-0' : 'de' }}</td>
+            <td class="num">{{ row.failed | number: '1.0-0' : 'de' }}</td>
+            <td class="num">{{ row.blocked | number: '1.0-0' : 'de' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</details>

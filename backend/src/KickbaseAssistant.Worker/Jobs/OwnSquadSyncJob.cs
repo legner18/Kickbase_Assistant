@@ -1,6 +1,7 @@
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Realtime;
 using KickbaseAssistant.Infrastructure.Users;
+using KickbaseAssistant.Worker.Monitoring;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
@@ -19,6 +20,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Pusht "SquadUpdated" per SignalR nur, wenn sich Kader oder Kontostand tatsächlich geändert
 /// haben - der Verkaufsplaner lädt daraufhin selbst neu.
 /// </summary>
+[JobInfo("Eigener Kader und Kontostand", "Hält Kader und Kontostand der Benutzer aktuell; Pause nachts und beim Marktwert-Update.")]
 [DisallowConcurrentExecution]
 public class OwnSquadSyncJob(
     AppUserSquadSyncService squadSync,

@@ -1,12 +1,14 @@
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Odds;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
+[JobInfo("Wettquoten", "Lädt die Quoten der nächsten Spiele; ohne Api-Schlüssel passiert nichts.")]
 [DisallowConcurrentExecution]
 public class BettingOddsJob(
     OddsApiClient oddsApiClient,

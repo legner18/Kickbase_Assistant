@@ -49,6 +49,10 @@ Sitzung, die schon in WSL läuft, einfach `tools/backend.sh test`.
 | Lokale Testumgebung | `tools/dev/run-local.sh [--reset]` |
 | Deploy | `deploy/deploy.sh` (siehe unten) |
 
+Die Api-Tests (`KickbaseAssistant.Api.Tests`) laufen gegen eine eigene, frisch angelegte Datenbank;
+`tools/backend.sh test` richtet dafür in Postgres das Konto `kbtest` ein. Ohne Postgres werden sie
+übersprungen (`Skipped`).
+
 Git Bash unter Windows schreibt Argumente wie `/pfad/` in Windows-Pfade um –
 `MSYS_NO_PATHCONV=1` davor setzen. `gh` läuft unter Windows über PowerShell.
 
@@ -59,14 +63,15 @@ Beispieldaten ein (`tools/dev/sample-data.sql`), startet ein nachgebautes Kickba
 und die Api auf **http://localhost:5181**.
 
 - Login `owner@test.local` / `richtig` → Admin, Ligen „Bousching“ (t1, mit Daten) und
-  „Testliga Büro“ (t2). `neu@test.local` / `richtig` → wartet auf Freigabe.
+  „Testliga Büro“ (t2). `neu@test.local` / `richtig` → wartet auf Freigabe. Anna, Chris und Dana sind
+  nur Beispielkonten für den Admin-Bereich (Daten fehlen, Passwort abgelehnt, gesperrt), ohne Login.
 - Web-App: `cd frontend && npm start` (4200). Android-App im Browser:
   `cd mobile && npm start -- --port 4300`, Serveradresse `http://localhost:5181`, Handy-Ansicht.
   Beide sind in `.claude/launch.json` als Preview „frontend“ und „mobile“ eingetragen.
 - Ohne Browser reicht oft curl: `POST /api/auth/login` mit
   `{"email","password","client":"app","deviceName"}` liefert `token` für `Authorization: Bearer`.
 - Der Worker läuft lokal nicht; Daten kommen aus `sample-data.sql`. Neue Tabellen dort ergänzen,
-  wenn eine Seite sie braucht.
+  wenn eine Seite sie braucht. Unter „Läufe“ steht deshalb nach 90 Sekunden „meldet sich nicht“.
 
 ## Deploy
 
@@ -99,6 +104,14 @@ migrieren, ersetzen, fehlende Konfiguration ergänzen, starten, Log prüfen → 
 - `Kickbase:OnlyLeagueId` (Worker) gilt nur für Admin-Konten.
 - Die Api spricht nur für die Detailseiten (Marktwertverlauf, Leistung) live mit Kickbase,
   gecacht und mit Rückfall auf die DB; alles andere holt der Worker.
+- Admin-Bereich (`frontend/src/app/pages/admin`, Api `api/admin/*`, immer mit `AdminPolicy`): liest nur
+  aus der eigenen Datenbank und `/proc`, löst keine Kickbase-Aufrufe aus und ändert außer
+  Freigeben/Sperren nichts. Läufe hält der Worker zentral fest (`RecordingJobFactory`); ein neuer Job
+  braucht `[JobInfo("Name", "Beschreibung")]` und den Zeitplan in Worten am Trigger (`WithDescription`).
+- Datenbank-Seite: eigene Postgres-Rolle (`ConnectionStrings:ReadOnly`) aus
+  `Infrastructure/Database/readonly-role.sql`, die das Deploy nach jeder Migration auffrischt. Eine neue
+  Spalte mit einem Geheimnis muss zum Namensmuster dort und in `ReadOnlyDatabase` passen; die Liste der
+  gesperrten Spalten steht in `AdminDatabaseTests`.
 - Android-App: Detailseiten `/tabs/<tab>/spieler/:id` und `/tabs/<tab>/manager/:id`; Links
   über `detailLinks()` aus `mobile/src/app/core/links.ts`.
 

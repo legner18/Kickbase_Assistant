@@ -1,0 +1,59 @@
+<section class="card">
+  <label for="sql">SQL-Abfrage</label>
+  <p id="sql-hint" class="note">
+    Ein einzelnes SELECT, höchstens {{ overview().maxRows }} Zeilen und {{ overview().timeoutSeconds }} Sekunden. Tabellen und
+    Spalten brauchen doppelte Anführungszeichen.
+  </p>
+  <textarea
+    #editor
+    id="sql"
+    rows="9"
+    aria-describedby="sql-hint"
+    autocapitalize="off"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder='SELECT "Name", "MarketValue" FROM "Players" LIMIT 20'
+    [value]="state.sql()"
+    (input)="onSqlInput($event)"
+    (keydown.control.enter)="onShortcut($event)"
+    (keydown.meta.enter)="onShortcut($event)"
+  ></textarea>
+  <div class="row">
+    <button type="button" class="primary" [disabled]="running() || !state.sql().trim()" (click)="run()">
+      {{ running() ? 'Läuft…' : 'Ausführen' }}
+    </button>
+    <span class="note">oder Strg+Enter</span>
+  </div>
+  <div class="row examples">
+    <span class="note">Beispiele:</span>
+    @for (example of examples; track example.label) {
+      <button type="button" (click)="onExampleClick(example.sql)">{{ example.label }}</button>
+    }
+  </div>
+</section>
+
+@if (error(); as problem) {
+  <section class="card failed" role="alert">
+    <p><strong>{{ problem.text }}</strong></p>
+    @if (problem.hint) {
+      <p>{{ problem.hint }}</p>
+    }
+    @if (problem.place; as place) {
+      <p class="note">Zeile {{ place.line }}, Zeichen {{ place.column }}:</p>
+      <pre>{{ place.marked }}</pre>
+    }
+  </section>
+}
+
+@if (result(); as data) {
+  <section class="card" [class.reloading]="running()">
+    <p class="summary" role="status">{{ rowsLabel() }} in {{ data.durationMs | duration }}</p>
+    @if (data.truncated) {
+      <p class="truncated">
+        Das Ergebnis ist länger, gezeigt werden nur die ersten {{ data.rows.length }} Zeilen. Mit WHERE oder LIMIT lässt es sich
+        eingrenzen.
+      </p>
+    }
+    <app-admin-result-table label="Ergebnis der Abfrage" [columns]="columns()" [rows]="data.rows" />
+  </section>
+}

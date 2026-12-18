@@ -64,11 +64,33 @@ Kickbase-App). Jeder sieht nur seine eigenen Ligen, Kader, Markierungen und Alar
   sich alle neu anmelden. Lokal gilt der öffentliche Entwicklungsschlüssel aus
   `appsettings.Development.json`.
 - Freigabe: Das erste Konto wird Admin (bei bestehenden Daten nur das Konto, dem sie gehören).
-  Alle weiteren warten, bis ein Admin sie freigibt (Web-App „App & Push“, Android-App „Mehr“).
+  Alle weiteren warten, bis ein Admin sie freigibt (Web-App „Admin“, Android-App „Mehr“).
 - Stehen `Kickbase__Email`/`Kickbase__Password` noch beim Worker, übernimmt er dieses Konto beim
   Start einmal wie eine Anmeldung in der App; danach können die Werte weg.
 - Optional: `Auth__CookiePath` auf den Pfad setzen, unter dem die Web-App läuft, damit andere Seiten
   derselben Domain das Login-Cookie nicht bekommen.
+
+## Admin-Bereich
+
+Admins haben in der Web-App den Punkt „Admin“: **Benutzer** (freigeben, sperren, Geräte, Zustand des
+Kickbase-Logins), **Daten** (was zu wem da ist, was fehlt oder veraltet ist), **Läufe** (Worker-Jobs und
+Aufrufe bei Kickbase), **Server** (Auslastung und Dienste) und **Datenbank** (Tabellen ansehen, eigene
+SELECT-Abfragen). Außer beim Freigeben und Sperren wird dort nur gelesen, und nichts davon ruft Kickbase auf.
+
+Die Seite „Datenbank“ braucht bei der **Api** einen zweiten Zugang, `ConnectionStrings__ReadOnly`: eine
+eigene Postgres-Rolle, die nur lesen darf und an Passwörter, Tokens und Push-Schlüssel nicht herankommt.
+`deploy/deploy.sh` und `tools/dev/run-local.sh` richten sie ein. Von Hand geht es als Superuser, nach jeder
+Migration erneut, damit auch neue Tabellen lesbar sind:
+
+```
+psql -d kickbase_assistant <<'SQL'
+SELECT set_config('kb.readonly_role', 'kickbase_readonly', false);
+\i backend/src/KickbaseAssistant.Infrastructure/Database/readonly-role.sql
+ALTER ROLE kickbase_readonly PASSWORD '...';
+SQL
+```
+
+Fehlt der Zugang oder darf er mehr als lesen, bleibt nur diese eine Seite aus.
 
 ## Setup (Docker Compose)
 

@@ -1,0 +1,129 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+th,
+td {
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  vertical-align: top;
+}
+
+th {
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-primary);
+  user-select: text;
+}
+
+.num {
+  text-align: right;
+}
+
+.type {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.sort {
+  gap: 0.25rem;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font-size: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sort:hover {
+  color: var(--primary);
+  background: none;
+}
+
+.arrow {
+  min-width: 0.7rem;
+  font-size: 0.625rem;
+}
+
+.special {
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.long {
+  display: block;
+  max-width: 24rem;
+  overflow: hidden;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: 0;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-overflow: ellipsis;
+  text-transform: none;
+  text-underline-offset: 0.2em;
+}
+
+.long:hover {
+  color: var(--primary);
+  background: none;
+}
+
+.no-rows {
+  padding: 2rem 0;
+  color: var(--text-muted);
+}
+
+dialog {
+  width: min(46rem, calc(100vw - 2rem));
+  max-height: 80dvh;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-lg);
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.dialog-body {
+  padding: var(--card-pad-y) var(--card-pad-x);
+}
+
+.dialog-body h3 {
+  text-transform: none;
+}
+
+pre {
+  max-height: 55dvh;
+  margin: 0.6rem 0 1rem;
+  padding: 0.8rem;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface-inset);
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}

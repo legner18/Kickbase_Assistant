@@ -15,6 +15,7 @@ DB=kb_dev
 DB_USER=kbdev
 DB_PASSWORD=kbdev
 CS="Host=localhost;Port=5432;Database=$DB;Username=$DB_USER;Password=$DB_PASSWORD"
+READONLY_USER=kbdev_readonly
 
 step "Postgres"
 command -v psql >/dev/null || fail "Postgres fehlt: sudo apt install postgresql"
@@ -47,6 +48,14 @@ if [ "$(psql_dev -c 'SELECT count(*) FROM "Leagues"')" = 0 ]; then
   psql_dev -f "$REPO/tools/dev/sample-data.sql"
   echo "eingespielt"
 fi
+
+step "Nur-Lese-Rolle für die Datenbank-Seite im Admin-Bereich"
+{
+  echo "SELECT set_config('kb.readonly_role', '$READONLY_USER', false);"
+  cat "$REPO/backend/src/KickbaseAssistant.Infrastructure/Database/readonly-role.sql"
+  echo "ALTER ROLE $READONLY_USER PASSWORD '$DB_PASSWORD';"
+} | as_postgres -d "$DB" -v ON_ERROR_STOP=1 >/dev/null
+export ConnectionStrings__ReadOnly="Host=localhost;Port=5432;Database=$DB;Username=$READONLY_USER;Password=$DB_PASSWORD"
 
 step "Fake-Kickbase und Api"
 python3 "$REPO/tools/dev/fake_kickbase.py" &

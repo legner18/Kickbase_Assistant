@@ -1,0 +1,159 @@
+@if (server(); as data) {
+  @if (error(); as text) {
+    <p class="admin-message admin-message-bad" role="alert">
+      {{ text }} Die Angaben unten sind der Stand von {{ data.checkedAt | when }}.
+    </p>
+  }
+
+  @if (!data.available) {
+    <div class="card">
+      <p class="empty-state">Messwerte zur Auslastung gibt es nur, wenn die Api unter Linux läuft.</p>
+    </div>
+  } @else {
+    @if (!data.now) {
+      <p class="admin-message" role="status">Die Api ist gerade erst gestartet. Die ersten Messwerte kommen in ein paar Sekunden.</p>
+    }
+    @if (data.host; as host) {
+      <div class="admin-bar">
+        <p>{{ hostLabel() }}</p>
+        @if (host.rebootRequired) {
+          <span class="badge badge-warning">Neustart nötig</span>
+        }
+      </div>
+    }
+    <div class="card-grid">
+      @for (tile of tiles(); track $index) {
+        <div class="card tile">
+          <div class="stat-label">{{ tile.label }}</div>
+          <div class="tile-value">
+            <span class="stat">{{ tile.value }}</span>
+            @if (tile.badge; as badge) {
+              <span class="badge" [class]="badge.css">{{ badge.text }}</span>
+            }
+          </div>
+          @if (tile.percent !== null) {
+            <div class="meter" [class]="tile.css" aria-hidden="true"><span [style.width.%]="tile.percent"></span></div>
+          }
+          @for (note of tile.notes; track $index) {
+            <div class="tile-note">{{ note }}</div>
+          }
+        </div>
+      }
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Verlauf</h2>
+        <div class="segmented" role="group" aria-label="Zeitraum">
+          @for (range of ranges; track range.hours) {
+            <button
+              type="button"
+              [class.segmented-active]="range.hours === hours()"
+              [attr.aria-pressed]="range.hours === hours()"
+              (click)="onRangeClick(range.hours)"
+            >
+              {{ range.label }}
+            </button>
+          }
+        </div>
+      </div>
+      @if (data.history.length > 0) {
+        <div class="charts" [class.switching]="switching()">
+          @for (chart of charts(); track chart.label) {
+            <app-admin-history-chart [label]="chart.label" [unit]="chart.unit" [series]="chart.series" [axis]="axis()" />
+          }
+        </div>
+        <details (toggle)="onTableToggle($event)">
+          <summary>Als Tabelle</summary>
+          @if (tableOpen()) {
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Verlauf als Tabelle">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Zeit</th>
+                    <th scope="col" class="num">Prozessor</th>
+                    <th scope="col" class="num">Spitze</th>
+                    <th scope="col" class="num">Speicher</th>
+                    <th scope="col" class="num">Empfangen</th>
+                    <th scope="col" class="num">Gesendet</th>
+                    <th scope="col" class="num">Festplatte</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (point of newestFirst(); track point.time) {
+                    <tr>
+                      <td>{{ point.time | when: now() }}</td>
+                      <td class="num">{{ point.cpuPercent | percentOf }}</td>
+                      <td class="num">{{ point.cpuPeakPercent | percentOf }}</td>
+                      <td class="num">{{ point.memoryPercent | percentOf }}</td>
+                      <td class="num">{{ point.networkReceivedPerSecond | bytes }}/s</td>
+                      <td class="num">{{ point.networkSentPerSecond | bytes }}/s</td>
+                      <td class="num">{{ point.diskPercent | percentOf }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </details>
+      } @else {
+        <p class="empty-state">Für diesen Zeitraum gibt es noch keine Messwerte.</p>
+      }
+    </section>
+
+    <section class="card">
+      <h2>Dienste</h2>
+      @if (data.services.length > 0) {
+        <p class="section-hint">100 % Prozessor heißt: ein Kern ist voll ausgelastet.</p>
+        <ul class="services">
+          @for (service of data.services; track service.key) {
+            <li>
+              <div class="service-name">
+                {{ service.label }}
+                <span class="badge" [class]="serviceStates[service.state].css">{{ serviceStates[service.state].text }}</span>
+              </div>
+              <dl>
+                <div>
+                  <dt>Seit</dt>
+                  <dd>{{ service.since | when: now() }}</dd>
+                </div>
+                <div>
+                  <dt>Speicher</dt>
+                  <dd>{{ service.memoryBytes === null ? '–' : (service.memoryBytes | bytes) }}</dd>
+                </div>
+                <div>
+                  <dt>Prozessor</dt>
+                  <dd>{{ service.cpuPercent === null ? '–' : (service.cpuPercent | percentOf) }}</dd>
+                </div>
+              </dl>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="section-hint">Der Zustand der Dienste lässt sich auf diesem Rechner nicht abfragen.</p>
+      }
+    </section>
+  }
+
+  <section class="card">
+    <div class="card-header">
+      <h2>Datenbank</h2>
+      <a routerLink="/admin/datenbank">Tabellen ansehen</a>
+    </div>
+    <dl class="facts">
+      <div>
+        <dt>Größe</dt>
+        <dd>{{ data.database.sizeBytes | bytes }}</dd>
+      </div>
+      <div>
+        <dt>Verbindungen</dt>
+        <dd>{{ data.database.connections }} von {{ data.database.maxConnections }}</dd>
+      </div>
+    </dl>
+  </section>
+} @else if (error()) {
+  <app-admin-load-error [message]="error()!" (retry)="load()" />
+} @else {
+  <div class="card"><div class="skeleton" style="height: 110px"></div></div>
+  <div class="card"><div class="skeleton" style="height: 360px"></div></div>
+}

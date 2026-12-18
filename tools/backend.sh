@@ -21,7 +21,8 @@ case "${1:-}" in
     dotnet build KickbaseAssistant.slnx 2>&1 | filter ' error |warning CS|Build succeeded|Build FAILED'
     ;;
   test)
-    dotnet test KickbaseAssistant.slnx 2>&1 | filter ' error |Passed!|Failed!|\[FAIL\]|Assert'
+    prepare_test_database
+    dotnet test KickbaseAssistant.slnx 2>&1 | filter ' error |Passed!|Failed!|Skipped!|\[FAIL\]|Assert'
     ;;
   migration)
     name="${2:?Name der Migration fehlt}"

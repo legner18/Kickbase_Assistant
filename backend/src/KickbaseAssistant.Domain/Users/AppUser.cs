@@ -10,6 +10,25 @@ public enum AppUserStatus
     Blocked,
 }
 
+/// <summary>Zustand des Kickbase-Logins eines Kontos im Admin-Bereich.</summary>
+public enum KickbaseLoginState
+{
+    Ok,
+
+    /// <summary>Die letzte Prüfung ist fehlgeschlagen, z. B. weil Kickbase nicht erreichbar war.</summary>
+    Failed,
+
+    PasswordRejected,
+
+    /// <summary>Die letzte Prüfung ist zu lange her - vermutlich läuft der Worker nicht.</summary>
+    Outdated,
+
+    NotChecked,
+
+    /// <summary>Konto nicht freigegeben, der Worker prüft es nicht.</summary>
+    Paused,
+}
+
 /// <summary>
 /// Ein Benutzer ist ein Kickbase-Konto. Die Id ist die Kickbase-User-Id, damit sie direkt mit
 /// ManagerId in Ligen, Kadern und Transfers übereinstimmt. Das Kickbase-Passwort liegt
@@ -18,6 +37,11 @@ public enum AppUserStatus
 /// </summary>
 public class AppUser
 {
+    public const int MaxCheckErrorLength = 500;
+
+    /// <summary>Zwei ausgefallene Prüfungen plus etwas Luft.</summary>
+    private static readonly TimeSpan KickbaseCheckValidFor = TimeSpan.FromMinutes(40);
+
     public required string Id { get; set; }
 
     public required string Email { get; set; }
@@ -42,6 +66,38 @@ public class AppUser
     /// </summary>
     public DateTimeOffset? CredentialsRejectedAt { get; set; }
 
+    /// <summary>Wann die Anmeldung bei Kickbase zuletzt geprüft wurde (KickbaseHealthCheckJob, alle 15 Minuten).</summary>
+    public DateTimeOffset? KickbaseCheckedAt { get; set; }
+
+    /// <summary>Fehler der letzten Prüfung, null wenn sie geklappt hat.</summary>
+    public string? KickbaseCheckError { get; set; }
+
     /// <summary>Ob der Worker für dieses Konto Daten bei Kickbase laden darf und kann.</summary>
     public bool CanSync => Status == AppUserStatus.Approved && CredentialsRejectedAt is null && EncryptedPassword.Length > 0;
+
+    /// <summary>Ob Kickbase das Konto gerade annimmt, nach der letzten Prüfung des Workers.</summary>
+    public KickbaseLoginState KickbaseLoginAt(DateTimeOffset now)
+    {
+        if (Status != AppUserStatus.Approved)
+        {
+            return KickbaseLoginState.Paused;
+        }
+
+        if (CredentialsRejectedAt is not null)
+        {
+            return KickbaseLoginState.PasswordRejected;
+        }
+
+        if (KickbaseCheckedAt is null)
+        {
+            return KickbaseLoginState.NotChecked;
+        }
+
+        if (now - KickbaseCheckedAt > KickbaseCheckValidFor)
+        {
+            return KickbaseLoginState.Outdated;
+        }
+
+        return KickbaseCheckError is null ? KickbaseLoginState.Ok : KickbaseLoginState.Failed;
+    }
 }
