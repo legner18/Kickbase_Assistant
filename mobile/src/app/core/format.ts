@@ -9,13 +9,14 @@ export function money(value: number | null | undefined): string {
     return '–';
   }
   const abs = Math.abs(value);
+  const sign = value < 0 ? '−' : '';
   if (abs >= 1_000_000) {
-    return `${compact.format(value / 1_000_000)} Mio.`;
+    return `${sign}${compact.format(abs / 1_000_000)} Mio.`;
   }
   if (abs >= 1_000) {
-    return `${whole.format(value / 1_000)} Tsd.`;
+    return `${sign}${whole.format(abs / 1_000)} Tsd.`;
   }
-  return whole.format(value);
+  return `${sign}${whole.format(abs)}`;
 }
 
 /** Wie {@link money}, aber mit Vorzeichen: "+1,2 Mio." / "−300 Tsd." */

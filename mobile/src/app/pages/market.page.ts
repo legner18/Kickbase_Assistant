@@ -43,6 +43,12 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend';
             <p>Gebote sammeln, Kontostand prüfen und gesammelt abschicken</p>
           </ion-label>
         </ion-item>
+        <ion-item [routerLink]="['/tabs', 'markt', 'dreamteam']" detail="true">
+          <ion-label>
+            <h3>Dreamteam</h3>
+            <p>Beste Elf aus der ganzen Bundesliga planen, mit Budget</p>
+          </ion-label>
+        </ion-item>
       </ion-list>
 
       <ion-searchbar

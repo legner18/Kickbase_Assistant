@@ -1,5 +1,5 @@
-import { Component, OnDestroy, computed, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonContent,
   IonItem,
@@ -7,20 +7,35 @@ import {
   IonList,
   IonRefresher,
   IonRefresherContent,
+  IonSegment,
+  IonSegmentButton,
   IonSpinner,
   RefresherCustomEvent,
   ViewDidEnter,
   ViewDidLeave,
 } from '@ionic/angular';
-import { ApiService } from '../core/api.service';
 import { detailLinks } from '../core/links';
-import { relativeTime } from '../core/format';
+import { POSITION_LABELS, relativeTime } from '../core/format';
 import { leagueResource } from '../core/league-resource';
+import {
+  LiveProjectionManager,
+  LiveProjectionPlayer,
+  LiveProjectionService,
+  playerStateLabel,
+} from '../core/live-projection';
 
 /** Alle so viele Sekunden neu laden, solange der Tab offen ist. */
 const REFRESH_SECONDS = 30;
 
-/** Tab 5: Live-Punkte des Spieltags, Gesamtpunkte immer aktuell. */
+type RankingMode = 'matchday' | 'season';
+
+const whole = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Tab 5: Live-Punkte des Spieltags mit Hochrechnung bis Spielende, als Rangliste für Spieltag
+ * oder Gesamt. Ein Manager klappt auf und zeigt seine Elf mit Stand, Punkten und Prognose.
+ */
 @Component({
   selector: 'app-live',
   template: `
@@ -33,43 +48,112 @@ const REFRESH_SECONDS = 30;
         <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
       } @else if (live.error()) {
         <div class="state">{{ live.error() }}</div>
-      } @else if (live.value(); as standings) {
+      } @else if (live.value(); as projection) {
         <div class="head">
-          <span>{{ standings.matchday ? standings.matchday + '. Spieltag' : 'Spieltag' }}</span>
-          @if (standings.updatedAt) {
-            <span class="updated">aktualisiert {{ time(standings.updatedAt) }}</span>
+          <span>{{ projection.matchday ? projection.matchday + '. Spieltag' : 'Spieltag' }}</span>
+          @if (projection.updatedAt) {
+            <span class="updated">aktualisiert {{ time(projection.updatedAt) }}</span>
           }
         </div>
-        <div class="columns">
-          <span>Manager</span>
-          <span>Spieltag</span>
-          <span>Gesamt</span>
-        </div>
-        <ion-list>
-          @for (m of managers(); track m.managerId) {
-            <ion-item
-              [class.me]="m.isMe"
-              [routerLink]="links.manager(m.managerId)"
-              [queryParams]="{ name: m.managerName }"
-              detail="false"
-            >
-              <span slot="start" class="rank num">{{ m.matchdayRank }}</span>
-              <ion-label>
-                <h3>{{ m.managerName }}</h3>
-                <p>
-                  @if (m.liveCount > 0) {
-                    <span class="dot"></span> {{ m.liveCount }} live ·
+
+        @if (managers().length === 0) {
+          <div class="state">Noch keine Live-Daten der Liga. Sobald ein Spieltag läuft, erscheinen hier alle Manager.</div>
+        } @else {
+          <ion-segment class="mode" [value]="mode()" (ionChange)="setMode($event.detail.value)">
+            <ion-segment-button value="matchday"><ion-label>Spieltag</ion-label></ion-segment-button>
+            <ion-segment-button value="season"><ion-label>Gesamt</ion-label></ion-segment-button>
+          </ion-segment>
+          <p class="hint">
+            Hochrechnung: laufende Spiele nach Ø-Punkten pro Minute, offene Spiele nach Ø-Punkten × Startchance.
+          </p>
+
+          <div class="columns">
+            <span>Manager</span>
+            <span>{{ mode() === 'matchday' ? 'Prognose' : 'Gesamt-Prognose' }}</span>
+          </div>
+          <ion-list>
+            @for (m of managers(); track m.managerId) {
+              <ion-item
+                button="true"
+                detail="false"
+                [class.me]="m.isMe"
+                [class.open]="isExpanded(m)"
+                (click)="toggle(m)"
+                [attr.aria-expanded]="isExpanded(m)"
+              >
+                <div slot="start" class="rank">
+                  <span class="num">{{ rankOf(m) }}</span>
+                  @if (shiftOf(m); as shift) {
+                    <span class="shift num" [class.trend-up]="shift > 0" [class.trend-down]="shift < 0">
+                      {{ shift > 0 ? '▲' : '▼' }}{{ abs(shift) }}
+                    </span>
                   }
-                  {{ m.startedCount }}/{{ m.lineupCount }} gespielt
-                </p>
-              </ion-label>
-              <div slot="end" class="points">
-                <div class="num md">{{ m.points }}</div>
-                <div class="num total">{{ m.seasonPoints }} <span class="rank-small">#{{ m.seasonRank }}</span></div>
-              </div>
-            </ion-item>
-          }
-        </ion-list>
+                </div>
+                <ion-label>
+                  <h3>
+                    {{ m.managerName }}
+                    @if (!m.pointsCounted) {
+                      <span class="pill warn">nicht gewertet</span>
+                    }
+                  </h3>
+                  <p>
+                    @if (m.liveCount > 0) {
+                      <span class="dot"></span> {{ m.liveCount }} live ·
+                    }
+                    @if (m.openCount > 0) {
+                      {{ m.openCount }} offen ·
+                    }
+                    jetzt Platz {{ mode() === 'matchday' ? m.matchdayRank : m.seasonRank }}
+                  </p>
+                </ion-label>
+                <div slot="end" class="points">
+                  @if (mode() === 'matchday') {
+                    <div class="num big">{{ m.projectedPoints }}</div>
+                    <div class="num now">jetzt {{ m.points }}</div>
+                  } @else {
+                    <div class="num big">{{ format(m.projectedSeasonPoints) }}</div>
+                    <div class="num now">jetzt {{ format(m.seasonPoints) }}</div>
+                  }
+                </div>
+              </ion-item>
+
+              @if (isExpanded(m)) {
+                <div class="detail">
+                  <div class="detail-head">
+                    <span>Spieler</span>
+                    <span class="num">Pkt.</span>
+                    <span class="num">Prognose</span>
+                  </div>
+                  @for (p of m.players; track p.playerId) {
+                    <div class="prow" [class.link]="p.hasDetail" (click)="openPlayer(p)">
+                      <span class="pill">{{ p.position ? labels[p.position] : '–' }}</span>
+                      <div class="pname">
+                        <div class="name">{{ p.playerName }}</div>
+                        <div class="pstate">
+                          <span [class]="'sdot ' + p.state"></span>
+                          {{ stateLabel(p) }}{{ matchInfo(p) }}
+                        </div>
+                      </div>
+                      <span class="num cur" [class.muted]="p.state !== 'Running' && p.state !== 'Finished'">
+                        {{ p.state === 'NotStarted' ? '–' : p.points }}
+                      </span>
+                      <span class="num proj">{{ p.projectedPoints }}</span>
+                    </div>
+                  } @empty {
+                    <div class="prow empty">Keine Aufstellung bekannt.</div>
+                  }
+                  <div class="detail-foot">
+                    <span class="num">
+                      {{ m.points }} → {{ m.projectedPoints }} Pkt. · Gesamt ≈ {{ format(m.projectedSeasonPoints) }}
+                      (Platz {{ m.projectedSeasonRank }})
+                    </span>
+                    <a [routerLink]="links.manager(m.managerId)" [queryParams]="{ name: m.managerName }">Manager ›</a>
+                  </div>
+                </div>
+              }
+            }
+          </ion-list>
+        }
       }
     </ion-content>
   `,
@@ -86,27 +170,49 @@ const REFRESH_SECONDS = 30;
       font-size: 12px;
       font-weight: 400;
     }
+    .mode {
+      margin: 8px 16px 0;
+      width: auto;
+    }
+    .hint {
+      margin: 6px 16px 2px;
+      color: var(--ion-color-medium);
+      font-size: 11px;
+      line-height: 1.35;
+    }
     .columns {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      grid-auto-flow: column;
-      gap: 16px;
-      padding: 4px 16px;
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 16px 4px;
       color: var(--ion-color-medium);
       font-size: 11px;
       text-transform: uppercase;
     }
-    .columns span:nth-child(3) {
-      display: none;
-    }
     .rank {
-      width: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 26px;
+      margin-inline-end: 12px;
       color: var(--ion-color-medium);
       font-weight: 700;
-      text-align: center;
+    }
+    .shift {
+      font-size: 10px;
+      font-weight: 600;
     }
     h3 {
       font-weight: 600 !important;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pill.warn {
+      min-width: 0;
+      margin-left: 4px;
+      background: rgba(var(--ion-color-warning-rgb), 0.18);
+      color: var(--ion-color-warning);
+      font-size: 10px;
+      vertical-align: middle;
     }
     .dot {
       display: inline-block;
@@ -122,40 +228,168 @@ const REFRESH_SECONDS = 30;
       }
     }
     .points {
+      margin-inline-start: 8px;
       text-align: right;
     }
-    .md {
+    .big {
       font-size: 18px;
       font-weight: 800;
     }
-    .total {
+    .now {
       color: var(--ion-color-medium);
       font-size: 12px;
     }
-    .rank-small {
-      opacity: 0.7;
+    ion-item.open {
+      --border-color: transparent;
+    }
+    .detail {
+      padding: 2px 12px 10px 16px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--ion-border-color);
+    }
+    .detail-head,
+    .prow {
+      display: grid;
+      grid-template-columns: 38px minmax(0, 1fr) 40px 56px;
+      align-items: center;
+      column-gap: 8px;
+    }
+    .detail-head {
+      padding: 6px 0 4px;
+      color: var(--ion-color-medium);
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+    .detail-head span:first-child {
+      grid-column: 1 / span 2;
+    }
+    .detail-head .num,
+    .prow .num {
+      text-align: right;
+    }
+    .prow {
+      padding: 6px 0;
+      border-top: 1px solid var(--ion-border-color);
+    }
+    .prow.link {
+      cursor: pointer;
+    }
+    .prow.empty {
+      display: block;
+      color: var(--ion-color-medium);
+      font-size: 13px;
+    }
+    .name {
+      overflow: hidden;
+      font-size: 14px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .pstate {
+      overflow: hidden;
+      color: var(--ion-color-medium);
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .sdot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 2px;
+      border-radius: 50%;
+      background: var(--ion-color-medium);
+      vertical-align: 1px;
+    }
+    .sdot.Running {
+      background: var(--ion-color-danger);
+      animation: pulse 1.4s infinite;
+    }
+    .sdot.Finished {
+      background: var(--ion-color-success);
+    }
+    .sdot.NotStarted {
+      background: var(--ion-color-primary);
+    }
+    .sdot.NotPlaying,
+    .sdot.NoMatch {
+      background: transparent;
+      border: 1px solid var(--ion-color-medium);
+    }
+    .cur {
+      font-size: 14px;
+    }
+    .muted {
+      color: var(--ion-color-medium);
+    }
+    .proj {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .detail-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--ion-border-color);
+      color: var(--ion-color-medium);
+      font-size: 12px;
+    }
+    .detail-foot .num {
+      white-space: normal;
+    }
+    .detail-foot a {
+      flex: none;
+      color: var(--ion-color-primary);
+      font-weight: 600;
+      text-decoration: none;
     }
   `,
-  imports: [IonContent, IonRefresher, IonRefresherContent, IonList, IonItem, IonLabel, IonSpinner, RouterLink],
+  imports: [
+    IonContent,
+    IonRefresher,
+    IonRefresherContent,
+    IonList,
+    IonItem,
+    IonLabel,
+    IonSegment,
+    IonSegmentButton,
+    IonSpinner,
+    RouterLink,
+  ],
 })
 export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
-  private readonly api = inject(ApiService);
+  private readonly service = inject(LiveProjectionService);
+  private readonly router = inject(Router);
   protected readonly links = detailLinks();
+  protected readonly labels = POSITION_LABELS;
   private timer?: ReturnType<typeof setInterval>;
 
   protected readonly live = leagueResource(
-    (leagueId) => this.api.getLiveManagers(leagueId),
+    (leagueId) => this.service.get(leagueId),
     'Live-Punkte konnten nicht geladen werden.',
   );
 
-  protected readonly managers = computed(() =>
-    [...(this.live.value()?.managers ?? [])].sort((a, b) => a.matchdayRank - b.matchdayRank),
-  );
+  protected readonly mode = signal<RankingMode>('matchday');
+  /** Aufgeklappte Manager; bleibt beim automatischen Neuladen erhalten. */
+  private readonly expanded = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly managers = computed(() => {
+    const managers = [...(this.live.value()?.managers ?? [])];
+    return this.mode() === 'matchday'
+      ? managers.sort((a, b) => a.projectedMatchdayRank - b.projectedMatchdayRank || a.matchdayRank - b.matchdayRank)
+      : managers.sort((a, b) => a.projectedSeasonRank - b.projectedSeasonRank || a.seasonRank - b.seasonRank);
+  });
 
   protected readonly time = relativeTime;
+  protected readonly stateLabel = playerStateLabel;
+  protected readonly abs = Math.abs;
 
   ionViewDidEnter(): void {
     void this.live.reload();
+    clearInterval(this.timer);
     this.timer = setInterval(() => void this.live.reload(), REFRESH_SECONDS * 1000);
   }
 
@@ -170,5 +404,55 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
     await this.live.reload();
     await event.target.complete();
+  }
+
+  protected setMode(value: unknown): void {
+    this.mode.set(value === 'season' ? 'season' : 'matchday');
+  }
+
+  protected rankOf(m: LiveProjectionManager): number {
+    return this.mode() === 'matchday' ? m.projectedMatchdayRank : m.projectedSeasonRank;
+  }
+
+  /** Plätze, die der Manager laut Hochrechnung gewinnt (positiv) oder verliert. */
+  protected shiftOf(m: LiveProjectionManager): number {
+    return this.mode() === 'matchday'
+      ? m.matchdayRank - m.projectedMatchdayRank
+      : m.seasonRank > 0
+        ? m.seasonRank - m.projectedSeasonRank
+        : 0;
+  }
+
+  protected isExpanded(m: LiveProjectionManager): boolean {
+    return this.expanded().has(m.managerId);
+  }
+
+  protected toggle(m: LiveProjectionManager): void {
+    const next = new Set(this.expanded());
+    if (!next.delete(m.managerId)) {
+      next.add(m.managerId);
+    }
+    this.expanded.set(next);
+  }
+
+  protected openPlayer(p: LiveProjectionPlayer): void {
+    if (p.hasDetail) {
+      void this.router.navigate(this.links.player(p.playerId));
+    }
+  }
+
+  protected format(value: number): string {
+    return whole.format(value);
+  }
+
+  /** Gegner und, bei offenen Spielen, die Anstoßzeit: " · gg. Team Nord · Sa., 15:30". */
+  protected matchInfo(p: LiveProjectionPlayer): string {
+    const match = p.match;
+    if (!match) {
+      return '';
+    }
+    const opponent = match.opponent ? ` · ${match.isHome ? 'gg.' : 'bei'} ${match.opponent}` : '';
+    const kickoff = p.state === 'NotStarted' ? ` · ${kickoffFormat.format(new Date(match.kickoffAt))}` : '';
+    return opponent + kickoff;
   }
 }

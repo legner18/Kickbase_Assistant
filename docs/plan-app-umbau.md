@@ -98,7 +98,7 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
     je Lauf mit allen neuen Transfers; standardmäßig aus, in der Android-App einschaltbar
   - Nach einem Neustart des Workers merkt sich der erste Lauf nur den Stand und pusht nichts
 
-### Phase 5 – Live, Dreamteam, Verkaufs-Simulator (mittel)
+### Phase 5 – Live, Dreamteam, Verkaufs-Simulator ✅ gebaut
 
 - Live: Gesamtpunkte während der Spiele hochrechnen, Detail je Manager
 - Dreamteam: Formation, Spieler aus der ganzen Bundesliga, Gesamtpreis und erwartete Punkte

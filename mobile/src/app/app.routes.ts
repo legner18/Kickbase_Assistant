@@ -31,6 +31,10 @@ export const routes: Routes = [
         path: 'markt/gebote',
         loadComponent: () => import('./pages/prepared-bids.page').then((m) => m.PreparedBidsPage),
       },
+      {
+        path: 'markt/dreamteam',
+        loadComponent: () => import('./pages/dreamteam.page').then((m) => m.DreamTeamPage),
+      },
       { path: 'kader', loadComponent: () => import('./pages/squad.page').then((m) => m.SquadPage) },
       { path: 'live', loadComponent: () => import('./pages/live.page').then((m) => m.LivePage) },
       { path: 'tabelle', loadComponent: () => import('./pages/table.page').then((m) => m.TablePage) },
