@@ -61,8 +61,8 @@ public class LiveHub(IOptions<LiveHubOptions> options, LiveWorkerStatusStore sta
     }
 
     /// <summary>
-    /// Eigener Kader oder Kontostand hat sich geändert (OwnSquadSyncJob) - reines Signal, das
-    /// Frontend lädt daraufhin selbst neu (z.B. der Verkaufsplaner).
+    /// Kader oder Kontostände in der Liga haben sich geändert (OwnSquadSyncJob, nach einem Transfer
+    /// LiveMarketJob) - reines Signal, das Frontend lädt daraufhin selbst neu (z.B. der Verkaufsplaner).
     /// </summary>
     public async Task PublishSquadUpdate(string leagueId)
     {

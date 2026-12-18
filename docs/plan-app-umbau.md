@@ -87,7 +87,8 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
 - **Vorbereitete Gebote:** mehrere mit Spieler und Betrag anlegen, Kontostand nach allen Geboten
   sehen, später einzeln oder gesammelt mit einem Tippen abschicken
 - **Kader:** Spielfeld-Ansicht, Aufstellung tauschen und speichern, Vorschlag aus dem Optimierer
-- **Neue Pushes** (aus LiveMarketJob, ohne zusätzliche Kickbase-Aufrufe, je Gerät abschaltbar):
+- **Neue Pushes** (aus LiveMarketJob, ohne zusätzliche Kickbase-Aufrufe, je Gerät abschaltbar; nur nach
+  einem neuen Transfer lädt er vorher Kader und Transfers der Beteiligten nach):
   - *Gebot auf meinen Spieler* (`OfferReceived`): neues Gebot eines Managers auf einen eigenen
     Spieler auf dem Markt, mit Betrag und Marktwert
   - *Ergebnis meines Gebots* (`TransferResult`): Listung mit eigenem Gebot ist zu Ende →

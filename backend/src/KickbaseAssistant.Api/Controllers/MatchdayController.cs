@@ -104,10 +104,13 @@ public class MatchdayController(AppDbContext dbContext) : ControllerBase
         var positions = await dbContext.Players
             .Where(player => topPlayerIds.Contains(player.Id))
             .ToDictionaryAsync(player => player.Id, player => player.Position, ct);
-        var owners = await dbContext.SquadMemberships
-            .Where(membership => membership.LeagueId == leagueId && topPlayerIds.Contains(membership.PlayerId))
-            .Select(membership => new { membership.PlayerId, membership.ManagerName })
-            .ToDictionaryAsync(membership => membership.PlayerId, membership => membership.ManagerName, ct);
+        // Kurz nach einem Transfer kann ein Spieler noch bei beiden Managern stehen, deshalb gruppieren.
+        var owners = (await dbContext.SquadMemberships
+                .Where(membership => membership.LeagueId == leagueId && topPlayerIds.Contains(membership.PlayerId))
+                .Select(membership => new { membership.PlayerId, membership.ManagerName })
+                .ToListAsync(ct))
+            .GroupBy(membership => membership.PlayerId)
+            .ToDictionary(player => player.Key, player => player.First().ManagerName);
 
         var fixtures = await dbContext.TeamFixtures
             .Where(fixture => fixture.CompetitionId == competitionId)

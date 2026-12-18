@@ -164,10 +164,11 @@ def record_transfer(state, player_id, buyer, seller, price):
     now = iso(time.time())
     name, team = PLAYERS.get(player_id, (player_id, "1"))[:2]
     state["market"].pop(player_id, None)
-    if seller:
-        squad = state["squads"].setdefault(seller, [])
+    # Aus allen Kadern nehmen: Ein Spieler gehört nie zwei Managern, auch wenn kein Verkäufer angegeben ist.
+    for squad in state["squads"].values():
         if player_id in squad:
             squad.remove(player_id)
+    if seller:
         state["budget"][seller] = state["budget"].get(seller, 0) + price
         lineup = state["lineups"].get(seller)
         if lineup and player_id in lineup["players"]:

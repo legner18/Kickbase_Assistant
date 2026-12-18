@@ -37,8 +37,9 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// heraus. In eigenem Scope und abgefangen, damit ein Fehler dort weder Pushes noch die übrigen
 /// Änderungen dieses Laufs aufhält.
 ///
-/// Neue Transfers lösen vor ihren Pushes den TransferFollowUpService aus: Kader und Transfers der
-/// beteiligten Manager werden sofort nachgeladen, wer die Meldung antippt, sieht schon den neuen Stand.
+/// Neue Transfers lösen vor allen Transfer-Pushes den TransferFollowUpService aus: Kader und Transfers
+/// der beteiligten Manager werden sofort nachgeladen, wer die Meldung antippt, sieht schon den neuen
+/// Stand. Deshalb kommen die eigenen Gebote ("Transfer geschafft") erst nach Markt und Aktivitäten dran.
 /// </summary>
 [DisallowConcurrentExecution]
 public class LiveMarketJob(
@@ -71,6 +72,7 @@ public class LiveMarketJob(
             var first = leagueMembers.First();
             var league = first.League;
             IReadOnlyList<TransferActivity> transfers = [];
+            LoadedMarket? market = null;
             try
             {
                 using var account = KickbaseAccountContext.Use(first.UserId);
@@ -81,18 +83,17 @@ public class LiveMarketJob(
                     .OfType<TransferActivity>()
                     .ToList();
 
-                var listings = await kickbaseApiClient.GetMarketAsync(league.Id, ct);
-                await CheckOwnMarketAsync(league.Id, first, listings, transfers, ct);
+                market = await LoadMarketAsync(league.Id, ct);
 
                 // Vor dem SignalR-Update, damit die Web-App beim Nachladen schon die neue Liste bekommt.
-                await UpdateMarketScanAsync(league, listings, ct);
+                await UpdateMarketScanAsync(league, market, ct);
 
-                if (await CheckMarketAsync(league.Id, league.Name, listings, transfers, ct))
+                if (await CheckMarketAsync(league.Id, league.Name, market.Listings, transfers, ct))
                 {
                     pushCount++;
                 }
 
-                if (await CheckActivityAsync(league, leagueMembers.ToList(), activities, transfers, context.Scheduler, ct))
+                if (await CheckActivityAsync(league, leagueMembers.ToList(), activities, transfers, ct))
                 {
                     pushCount++;
                 }
@@ -100,20 +101,18 @@ public class LiveMarketJob(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Live-Markt-Check: Liga {LeagueName} konnte nicht geprüft werden.", league.Name);
+                // Der Abgleich ist ausgefallen: über eigene Gebote entscheidet erst der nächste Lauf.
+                transfers = [];
+            }
+
+            if (market is not null)
+            {
+                await CheckMemberAsync(league, first, market, transfers, ct);
             }
 
             foreach (var other in leagueMembers.Skip(1))
             {
-                try
-                {
-                    using var account = KickbaseAccountContext.Use(other.UserId);
-                    var listings = await kickbaseApiClient.GetMarketAsync(league.Id, ct);
-                    await CheckOwnMarketAsync(league.Id, other, listings, transfers, ct);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogWarning(ex, "Live-Markt-Check: Gebote von {UserName} in {LeagueName} konnten nicht geladen werden.", other.UserName, league.Name);
-                }
+                await CheckMemberAsync(league, other, market: null, transfers, ct);
             }
         }
 
@@ -125,16 +124,38 @@ public class LiveMarketJob(
         }
     }
 
+    /// <summary>Der Markt, wie ihn ein Konto sieht. Restlaufzeiten zählen ab dem Laden, nicht ab der Auswertung.</summary>
+    private sealed record LoadedMarket(IReadOnlyList<KickbaseMarketPlayerDto> Listings, DateTimeOffset LoadedAt);
+
+    private async Task<LoadedMarket> LoadMarketAsync(string leagueId, CancellationToken ct) =>
+        new(await kickbaseApiClient.GetMarketAsync(leagueId, ct), DateTimeOffset.UtcNow);
+
+    /// <summary>Eigene Gebote eines Mitglieds prüfen; ein Fehler hält die übrigen Mitglieder nicht auf.</summary>
+    /// <param name="market">Markt des Mitglieds, wenn er schon geladen ist; sonst null.</param>
+    private async Task CheckMemberAsync(
+        League league, SyncMember member, LoadedMarket? market, IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
+    {
+        try
+        {
+            using var account = KickbaseAccountContext.Use(member.UserId);
+            await CheckOwnMarketAsync(league.Id, member, market ?? await LoadMarketAsync(league.Id, ct), transfers, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Live-Markt-Check: Gebote von {UserName} in {LeagueName} konnten nicht geprüft werden.", member.UserName, league.Name);
+        }
+    }
+
     /// <summary>
     /// Markt-Liste der App nachführen (MarketScanLiveUpdater). Eigener Scope und damit eigener
     /// DbContext: schlägt etwas fehl, bleiben Pushes und die übrigen Änderungen dieses Laufs unberührt.
     /// </summary>
-    private async Task UpdateMarketScanAsync(League league, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
+    private async Task UpdateMarketScanAsync(League league, LoadedMarket market, CancellationToken ct)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<MarketScanLiveUpdater>().UpdateAsync(league, listings, ct);
+            await scope.ServiceProvider.GetRequiredService<MarketScanLiveUpdater>().UpdateAsync(league, market.Listings, market.LoadedAt, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -191,12 +212,13 @@ public class LiveMarketJob(
     /// (TransferResult). Erster Lauf je Mitglied nach dem Start merkt sich nur den Stand.
     /// </summary>
     private async Task CheckOwnMarketAsync(
-        string leagueId, SyncMember member, IReadOnlyList<KickbaseMarketPlayerDto> listings,
-        IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
+        string leagueId, SyncMember member, LoadedMarket market, IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
     {
-        var vanishedBids = await RecordOwnOffersAsync(leagueId, member.UserId, listings, ct);
+        var (listings, now) = market;
+        var vanishedBids = await RecordOwnOffersAsync(leagueId, member.UserId, market, ct);
+        // Vor den Pushes: lädt die App daraufhin neu, soll das beendete Gebot schon weg sein.
+        await dbContext.SaveChangesAsync(ct);
         var key = LiveMarketStateCache.Key(leagueId, member.UserId);
-        var now = DateTimeOffset.UtcNow;
 
         var offers = ReceivedOffers(listings, member.UserId);
         var hadOffers = stateCache.ReceivedOfferKeysByMember.TryGetValue(key, out var previousOfferKeys);
@@ -279,9 +301,9 @@ public class LiveMarketJob(
     }
 
     /// <returns>Eigene Gebote, die seit dem letzten Lauf verschwunden sind.</returns>
-    private async Task<List<OwnBid>> RecordOwnOffersAsync(
-        string leagueId, string userId, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
+    private async Task<List<OwnBid>> RecordOwnOffersAsync(string leagueId, string userId, LoadedMarket market, CancellationToken ct)
     {
+        var (listings, now) = market;
         var ownOffers = listings
             .Where(listing => listing.UserOfferPrice is > 0)
             .ToDictionary(listing => listing.Id);
@@ -294,7 +316,6 @@ public class LiveMarketJob(
         dbContext.OwnMarketOffers.RemoveRange(vanished);
 
         var existingByPlayerId = existing.ToDictionary(offer => offer.PlayerId);
-        var now = DateTimeOffset.UtcNow;
 
         foreach (var listing in ownOffers.Values)
         {
@@ -372,7 +393,7 @@ public class LiveMarketJob(
 
     private async Task<bool> CheckActivityAsync(
         League league, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<KickbaseActivityItemDto> activities,
-        IReadOnlyList<TransferActivity> transfers, IScheduler scheduler, CancellationToken ct)
+        IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
     {
         var leagueId = league.Id;
         var leagueName = league.Name;
@@ -397,7 +418,7 @@ public class LiveMarketJob(
             return false;
         }
 
-        await FollowUpTransfersAsync(league, leagueMembers, newTransfers, scheduler, ct);
+        await FollowUpTransfersAsync(league, leagueMembers, newTransfers, ct);
 
         var payload = new
         {
@@ -433,25 +454,16 @@ public class LiveMarketJob(
     /// <summary>
     /// Kader und Transfers der beteiligten Manager nachladen (TransferFollowUpService), bevor die
     /// Pushes rausgehen. Eigener Scope und abgefangen: ein Fehler hier hält die Meldungen nicht auf.
-    /// Kader von App-Benutzern pflegt OwnSquadSyncJob - der läuft dafür gleich statt erst beim
-    /// nächsten 2-Minuten-Takt.
     /// </summary>
     private async Task FollowUpTransfersAsync(
-        League league, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<TransferActivity> newTransfers,
-        IScheduler scheduler, CancellationToken ct)
+        League league, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<TransferActivity> newTransfers, CancellationToken ct)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var result = await scope.ServiceProvider.GetRequiredService<TransferFollowUpService>()
+            var changed = await scope.ServiceProvider.GetRequiredService<TransferFollowUpService>()
                 .ApplyAsync(league, leagueMembers, newTransfers, ct);
-
-            if (result.AppUserInvolved)
-            {
-                await scheduler.TriggerJob(new JobKey(nameof(OwnSquadSyncJob)), ct);
-            }
-
-            if (result.Changed)
+            if (changed)
             {
                 await liveHubClient.PublishSquadUpdateAsync(league.Id, ct);
             }

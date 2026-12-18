@@ -22,11 +22,13 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Leagues themselves come from the hourly LeagueSyncJob. Also refreshes each user's SquadMembership rows (via OwnSquadSyncService, shared with the
 /// daytime OwnSquadSyncJob) - the only place that records *which* league a squad player actually
 /// belongs to, since Player.IsInSquad itself is a single global flag shared across all leagues a
-/// player happens to be owned in.
+/// player happens to be owned in. Holds LeagueDataLock.OwnSquadLock for the whole run, so a transfer
+/// follow-up (TransferFollowUpService) never writes the same squad rows at the same time.
 /// </summary>
 public class MarketValueSnapshotJob(
     KickbaseApiClient kickbaseApiClient,
     OwnSquadSyncService ownSquadSyncService,
+    LeagueDataLock dataLock,
     AppDbContext dbContext,
     ILogger<MarketValueSnapshotJob> logger) : IJob
 {
@@ -37,6 +39,19 @@ public class MarketValueSnapshotJob(
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
+        await dataLock.OwnSquadLock.WaitAsync(ct);
+        try
+        {
+            await SnapshotAsync(ct);
+        }
+        finally
+        {
+            dataLock.OwnSquadLock.Release();
+        }
+    }
+
+    private async Task SnapshotAsync(CancellationToken ct)
+    {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var isLastRunOfWindow = IsAtOrPastCutoff(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, GermanyTimeZone));
 
