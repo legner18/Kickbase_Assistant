@@ -10,6 +10,7 @@ builder.Services.AddKickbaseAssistantLigaInsider(builder.Configuration);
 builder.Services.AddKickbaseAssistantWebPush(builder.Configuration);
 builder.Services.AddKickbaseAssistantRealtime(builder.Configuration);
 builder.Services.AddKickbaseAssistantOdds(builder.Configuration);
+builder.Services.AddKickbaseAssistantJobServices();
 builder.Services.AddHostedService<KickbaseAssistant.Worker.ConfiguredAccountImporter>();
 
 builder.Services.AddQuartz(q =>

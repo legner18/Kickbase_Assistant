@@ -79,4 +79,57 @@ public class LigaInsiderNewsParserTests
     {
         Assert.Empty(LigaInsiderNewsParser.Parse("<html><body><a href=\"/impressum/\">Impressum</a></body></html>"));
     }
+
+    // Vereins-News nach den Adressen, die LigaInsider für die offizielle Aufstellung nutzt; der
+    // Aufbau drumherum wie bei den Spieler-News oben.
+    private const string TeamNewsPage = """
+        <nav><a href="/fc-st-pauli/20/">FC St. Pauli</a><a href="/fc-bayern-muenchen/1/spielplan-2026/">Spielplan</a></nav>
+        <article>
+          <a href="https://www.ligainsider.de/fc-st-pauli/20/aufstellung-vom-fc-st-pauli-407062/"><img src="https://cdn.ligainsider.de/images/teams/small/fc-st-pauli-wappen.png" alt="FC St. Pauli"></a>
+          <a href="https://www.ligainsider.de/fc-st-pauli/20/aufstellung-vom-fc-st-pauli-407062/">Startelf: Vasilj &ndash; Dźwigała, Wahl, Mets &ndash; Pyrka, Fujita, Smith, Sands, Ritzka &ndash; Jones, Pereira Lage</a>
+          <a href="https://www.ligainsider.de/fc-st-pauli/20/aufstellung-vom-fc-st-pauli-407062/#comments">3 Kommentare</a>
+        </article>
+        <article>
+          <a href="/tsg-hoffenheim/10/aufstellung-der-tsg-hoffenheim-404807/"><img src="https://cdn.ligainsider.de/images/teams/small/vfb-stuttgart-wappen.png" alt="VfB Stuttgart"></a>
+          <a href="/tsg-hoffenheim/10/aufstellung-der-tsg-hoffenheim-404807/">Aufstellung der TSG Hoffenheim</a>
+        </article>
+        """;
+
+    [Fact]
+    public void Parse_TeamNews_KeepsTheStartingElevenAsTitle()
+    {
+        var item = Assert.Single(LigaInsiderNewsParser.Parse(TeamNewsPage), news => news.Id == 407062);
+
+        Assert.Equal(
+            "Startelf: Vasilj – Dźwigała, Wahl, Mets – Pyrka, Fujita, Smith, Sands, Ritzka – Jones, Pereira Lage", item.Title);
+        Assert.Equal("https://www.ligainsider.de/fc-st-pauli/20/aufstellung-vom-fc-st-pauli-407062/", item.Url);
+        Assert.Null(item.PlayerName);
+        Assert.Equal("fc-st-pauli", item.TeamSlug);
+        Assert.Equal("FC St. Pauli", item.TeamName);
+    }
+
+    [Fact]
+    public void Parse_TeamNewsWithoutStartingEleven_UsesTitleMatchingTheSlug_AndIgnoresOtherCrests()
+    {
+        var item = Assert.Single(LigaInsiderNewsParser.Parse(TeamNewsPage), news => news.Id == 404807);
+
+        Assert.Equal("Aufstellung der TSG Hoffenheim", item.Title);
+        Assert.Equal("tsg-hoffenheim", item.TeamSlug);
+        Assert.Null(item.TeamName);
+        Assert.Null(item.PlayerName);
+    }
+
+    [Fact]
+    public void Parse_TeamPagesWithoutNewsId_AreNoNews()
+    {
+        Assert.Equal([407062L, 404807L], LigaInsiderNewsParser.Parse(TeamNewsPage).Select(news => news.Id));
+    }
+
+    [Fact]
+    public void IsClubNews_OnlyForTeamNews()
+    {
+        // Vereins-News gehen nur an die offizielle Startelf, Spieler- und Redaktions-News in die Liste.
+        Assert.All(LigaInsiderNewsParser.Parse(TeamNewsPage), news => Assert.True(news.IsClubNews));
+        Assert.All(LigaInsiderNewsParser.Parse(Page), news => Assert.False(news.IsClubNews));
+    }
 }

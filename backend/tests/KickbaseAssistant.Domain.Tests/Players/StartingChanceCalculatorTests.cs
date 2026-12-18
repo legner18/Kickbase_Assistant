@@ -116,6 +116,25 @@ public class StartingChanceCalculatorTests
     }
 
     [Theory]
+    [InlineData(true, null, StartingChance.Certain, LineupStatus.Starting)]
+    [InlineData(true, LineupStatus.Out, StartingChance.Certain, LineupStatus.Starting)]
+    [InlineData(true, LineupStatus.Bench, StartingChance.Certain, LineupStatus.Starting)]
+    [InlineData(false, LineupStatus.Starting, StartingChance.Unlikely, LineupStatus.Bench)]
+    [InlineData(false, LineupStatus.Doubtful, StartingChance.Unlikely, LineupStatus.Bench)]
+    [InlineData(false, LineupStatus.Bench, StartingChance.Unlikely, LineupStatus.Bench)]
+    [InlineData(false, null, StartingChance.Unlikely, LineupStatus.Bench)]
+    [InlineData(false, LineupStatus.Out, StartingChance.RuledOut, LineupStatus.Out)]
+    public void Official_starting_eleven_is_certain_and_keeps_absences(
+        bool inStartingEleven, LineupStatus? latestStatus, StartingChance expectedChance, LineupStatus expectedStatus)
+    {
+        var result = StartingChanceCalculator.FromOfficialLineup(inStartingEleven, latestStatus);
+
+        Assert.Equal(expectedChance, result.Chance);
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Null(result.Reason);
+    }
+
+    [Theory]
     [InlineData(StartingChance.Certain, false, LineupStatus.Starting)]
     [InlineData(StartingChance.Expected, true, LineupStatus.Starting)]
     [InlineData(StartingChance.Uncertain, true, LineupStatus.Doubtful)]

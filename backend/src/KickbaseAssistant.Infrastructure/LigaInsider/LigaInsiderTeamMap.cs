@@ -36,6 +36,27 @@ public static class LigaInsiderTeamMap
 
     public static bool IsKnownSlug(string slug) => ByKickbaseTeamName.Values.Any(teamPage => teamPage.Slug == slug);
 
+    /// <summary>
+    /// Umkehrung von <see cref="TryGetTeamPage"/>: Kickbase-Kurzname und Vereinsseite zum Slug aus einer
+    /// LigaInsider-Adresse ("1-fc-koeln" aus /1-fc-koeln/15/...). Nur exakt hinterlegte Slugs.
+    /// </summary>
+    public static bool TryGetByTeamPageSlug(string slug, out string kickbaseTeamName, out (string Slug, string Id) teamPage)
+    {
+        foreach (var (name, page) in ByKickbaseTeamName)
+        {
+            if (string.Equals(page.Slug, slug, StringComparison.OrdinalIgnoreCase))
+            {
+                kickbaseTeamName = name;
+                teamPage = page;
+                return true;
+            }
+        }
+
+        kickbaseTeamName = "";
+        teamPage = default;
+        return false;
+    }
+
     /// <summary>Alle hinterlegten Vereinsseiten.</summary>
     public static IReadOnlyCollection<(string Slug, string Id)> TeamPages => ByKickbaseTeamName.Values;
 

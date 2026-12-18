@@ -121,6 +121,23 @@ public static class StartingChanceCalculator
         return new StartingChanceAssessment(chance, ToLineupStatus(chance, flagged: false), cleaned);
     }
 
+    /// <summary>
+    /// Stufe nach der offiziellen Startelf: Wer drinsteht, spielt sicher. Wer fehlt, sitzt
+    /// vermutlich auf der Bank - außer er fiel laut voriger Prognose schon aus, dann bleibt es dabei.
+    /// </summary>
+    /// <param name="latestStatus">Status der neuesten Prognose vor der Startelf; null = keine.</param>
+    public static StartingChanceAssessment FromOfficialLineup(bool inStartingEleven, LineupStatus? latestStatus)
+    {
+        if (inStartingEleven)
+        {
+            return new StartingChanceAssessment(StartingChance.Certain, LineupStatus.Starting, null);
+        }
+
+        return latestStatus == LineupStatus.Out
+            ? new StartingChanceAssessment(StartingChance.RuledOut, LineupStatus.Out, null)
+            : new StartingChanceAssessment(StartingChance.Unlikely, LineupStatus.Bench, null);
+    }
+
     /// <param name="flagged">Ob ein Status-Icon die Stufe gedrückt hat (nur für "unsicher" wichtig).</param>
     public static LineupStatus ToLineupStatus(StartingChance chance, bool flagged) => chance switch
     {

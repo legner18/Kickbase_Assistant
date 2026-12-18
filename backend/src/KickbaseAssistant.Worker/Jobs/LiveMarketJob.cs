@@ -1,3 +1,4 @@
+using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Market;
 using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Players;
@@ -30,6 +31,11 @@ namespace KickbaseAssistant.Worker.Jobs;
 ///
 /// Phase 4: aus denselben Daten kommen die Alarme OfferReceived, TransferResult und LeagueTransfer
 /// (Entscheidung in MarketAlertDetector) - ohne zusätzliche Kickbase-Aufrufe.
+///
+/// Mit demselben Markt führt der MarketScanLiveUpdater die Markt-Liste der App nach: neue Angebote
+/// mit Bewertung (ein Aufruf je neuem Spieler, höchstens 10 je Lauf und Liga), verschwundene
+/// heraus. In eigenem Scope und abgefangen, damit ein Fehler dort weder Pushes noch die übrigen
+/// Änderungen dieses Laufs aufhält.
 /// </summary>
 [DisallowConcurrentExecution]
 public class LiveMarketJob(
@@ -37,6 +43,7 @@ public class LiveMarketJob(
     LiveHubClient liveHubClient,
     LiveMarketStateCache stateCache,
     AlertPushService alertPushService,
+    IServiceScopeFactory scopeFactory,
     AppDbContext dbContext,
     ILogger<LiveMarketJob> logger) : IJob
 {
@@ -74,6 +81,9 @@ public class LiveMarketJob(
                 var listings = await kickbaseApiClient.GetMarketAsync(league.Id, ct);
                 await CheckOwnMarketAsync(league.Id, first, listings, transfers, ct);
 
+                // Vor dem SignalR-Update, damit die Web-App beim Nachladen schon die neue Liste bekommt.
+                await UpdateMarketScanAsync(league, listings, ct);
+
                 if (await CheckMarketAsync(league.Id, league.Name, listings, transfers, ct))
                 {
                     pushCount++;
@@ -109,6 +119,23 @@ public class LiveMarketJob(
         if (pushCount > 0)
         {
             logger.LogInformation("Live-Markt-Check: {PushCount} Update(s) gepusht.", pushCount);
+        }
+    }
+
+    /// <summary>
+    /// Markt-Liste der App nachführen (MarketScanLiveUpdater). Eigener Scope und damit eigener
+    /// DbContext: schlägt etwas fehl, bleiben Pushes und die übrigen Änderungen dieses Laufs unberührt.
+    /// </summary>
+    private async Task UpdateMarketScanAsync(League league, IReadOnlyList<KickbaseMarketPlayerDto> listings, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<MarketScanLiveUpdater>().UpdateAsync(league, listings, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Live-Markt-Check: Markt-Liste der App für {LeagueName} konnte nicht aktualisiert werden.", league.Name);
         }
     }
 
