@@ -357,8 +357,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             l.Property(x => x.Source).IsRequired().HasMaxLength(50);
             l.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            // StartProbability ohne Konvertierung: als Zahl 1-5, wie die Api sie ausgibt.
 
             l.HasIndex(x => new { x.PlayerId, x.MatchdayNumber });
+            // Neueste Prognose je Spieler (Kader, Markt, Spielerseite) und Aufräumen alter Zeilen.
+            l.HasIndex(x => new { x.PlayerId, x.ScrapedAt });
         });
 
         builder.Entity<SellAlert>(a =>

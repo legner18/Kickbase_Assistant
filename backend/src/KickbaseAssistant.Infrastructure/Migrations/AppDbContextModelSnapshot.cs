@@ -776,6 +776,9 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<int?>("StartProbability")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -784,6 +787,8 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PlayerId", "MatchdayNumber");
+
+                    b.HasIndex("PlayerId", "ScrapedAt");
 
                     b.ToTable("LineupPredictions");
                 });

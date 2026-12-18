@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace KickbaseAssistant.Infrastructure.Players;
 
+/// <param name="StartProbability">Startelf-Wahrscheinlichkeit 1-5 (StartingChance), siehe StartProbabilityQueries.</param>
 public record LineupPlayer(
     string PlayerId,
     string Name,
@@ -16,7 +17,8 @@ public record LineupPlayer(
     int MarketValue,
     double? AveragePoints,
     int Status,
-    bool InLineup);
+    bool InLineup,
+    int? StartProbability);
 
 public record LineupSuggestion(string Formation, IReadOnlyList<string> PlayerIds, double ExpectedPoints);
 
@@ -45,7 +47,9 @@ public class LineupService(
 {
     private const string DefaultFormation = "4-4-2";
 
-    private record SquadPlayer(string Id, string Name, int Position, string? TeamName, int MarketValue, int AveragePoints, int StatusCode, string? LatestLineupStatus);
+    private record SquadPlayer(
+        string Id, string Name, int Position, string? TeamName, int MarketValue, int AveragePoints, int StatusCode,
+        string? LatestLineupStatus, int? StartProbability);
 
     public async Task<LineupView> GetAsync(string leagueId, string userId, CancellationToken ct)
     {
@@ -74,17 +78,21 @@ public class LineupService(
 
         // Spieler in Kickbases Aufstellung, die im gespeicherten Kader (noch) fehlen, aus der DB ergänzen.
         var missingIds = lineupIds.Where(id => squad.All(p => p.Id != id)).ToList();
+        var startProbabilities = dbContext.CurrentStartProbabilities(timeProvider.GetUtcNow());
         var extra = missingIds.Count == 0
             ? []
             : await dbContext.Players.AsNoTracking()
                 .Where(p => missingIds.Contains(p.Id))
-                .Select(p => new SquadPlayer(p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode, null))
+                .Select(p => new SquadPlayer(
+                    p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode, null,
+                    startProbabilities.Where(l => l.PlayerId == p.Id).Select(l => (int?)l.StartProbability).FirstOrDefault()))
                 .ToListAsync(ct);
 
         var players = squad.Concat(extra)
             .OrderBy(p => p.Position)
             .ThenByDescending(p => p.AveragePoints)
-            .Select(p => new LineupPlayer(p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode, inLineup.Contains(p.Id)))
+            .Select(p => new LineupPlayer(
+                p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode, inLineup.Contains(p.Id), p.StartProbability))
             .ToList();
 
         var formation = LineupValidator.ParseFormation(kickbase.Formation)?.ToString()
@@ -162,8 +170,10 @@ public class LineupService(
             overview.Players.Count > 0 ? overview.Players : lineup.Players);
     }
 
-    private async Task<List<SquadPlayer>> LoadSquadAsync(string leagueId, string userId, CancellationToken ct) =>
-        await dbContext.SquadMemberships
+    private async Task<List<SquadPlayer>> LoadSquadAsync(string leagueId, string userId, CancellationToken ct)
+    {
+        var startProbabilities = dbContext.CurrentStartProbabilities(timeProvider.GetUtcNow());
+        return await dbContext.SquadMemberships
             .Where(m => m.LeagueId == leagueId && m.ManagerId == userId)
             .Select(m => m.Player!)
             .Select(p => new SquadPlayer(
@@ -178,8 +188,13 @@ public class LineupService(
                     .Where(l => l.PlayerId == p.Id)
                     .OrderByDescending(l => l.ScrapedAt)
                     .Select(l => (string?)l.Status.ToString())
+                    .FirstOrDefault(),
+                startProbabilities
+                    .Where(l => l.PlayerId == p.Id)
+                    .Select(l => (int?)l.StartProbability)
                     .FirstOrDefault()))
             .ToListAsync(ct);
+    }
 
     /// <summary>Wie im Aufstellungs-Optimierer (LineupController); null, wenn keine Formation aufgeht.</summary>
     private async Task<LineupSuggestion?> SuggestAsync(IReadOnlyList<SquadPlayer> squad, CancellationToken ct)

@@ -25,11 +25,13 @@ import { leagueResource } from '../core/league-resource';
 import { detailLinks } from '../core/links';
 import { matchdayRows, recentValueDays } from '../core/player-detail';
 import type { MatchdayRow } from '../core/player-detail';
+import { startProbabilityInfo } from '../core/start-probability';
 
 import type { ChartBar, ChartPoint } from './charts';
 import { BarChartComponent, LineChartComponent, changeSince } from './charts';
 import { MarketActionsComponent } from './market-actions.component';
 import { PlayerAvatarComponent } from './player-avatar.component';
+import { StartProbabilityCardComponent } from './start-probability.component';
 import { TeamCrestComponent } from './team-crest.component';
 
 type Section = 'overview' | 'performance' | 'value' | 'transfers';
@@ -86,6 +88,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
               [position]="p.position"
               [size]="88"
               [alwaysPhoto]="true"
+              [startProbability]="p.startProbability"
             />
             <div class="who">
               <h1>{{ p.name }}</h1>
@@ -145,13 +148,19 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
 
         @if (section() === 'overview') {
           <div class="grid two">
-            <div><div class="label">Startelf-Quote</div><div class="num">{{ percent(p.startingXiQuota) }}</div></div>
+            @if (hasChance()) {
+              <app-start-probability-card class="wide" [value]="p.startProbability" [at]="p.startProbabilityAt" />
+            }
+            <div><div class="label">Startelf bisher</div><div class="num">{{ percent(p.startingXiQuota) }}</div></div>
             <div><div class="label">Median</div><div class="num">{{ p.medianPoints ?? '–' }}</div></div>
-            <div>
-              <div class="label">LigaInsider</div>
-              <span [attr.data-tone]="lineupTone()">{{ lineupLabel() }}</span>
-            </div>
-            <div>
+            @if (!hasChance()) {
+              <!-- Server ohne Startelf-Prognose: letzte Meldung von LigaInsider. -->
+              <div>
+                <div class="label">LigaInsider</div>
+                <span [attr.data-tone]="lineupTone()">{{ lineupLabel() }}</span>
+              </div>
+            }
+            <div [class.wide]="hasChance()">
               <div class="label">MW-Prognose</div>
               <div class="num" [class]="trend(p.predictedNextValue - p.marketValue)">
                 {{ signed(p.predictedNextValue - p.marketValue) }}
@@ -515,6 +524,9 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     .two {
       grid-template-columns: 1fr 1fr;
     }
+    .wide {
+      grid-column: 1 / -1;
+    }
     .grid > div,
     .card,
     ion-list {
@@ -663,6 +675,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     BarChartComponent,
     MarketActionsComponent,
     PlayerAvatarComponent,
+    StartProbabilityCardComponent,
     TeamCrestComponent,
   ],
 })
@@ -722,6 +735,9 @@ export class PlayerPage {
     }
     return opponents;
   });
+
+  /** Startelf-Prognose 1–5 vorhanden? Sonst bleibt die alte LigaInsider-Meldung als Ersatz. */
+  protected readonly hasChance = computed(() => startProbabilityInfo(this.player.value()?.startProbability) !== null);
 
   /** Letzte Meldung von LigaInsider (Starting, Doubtful, …) oder null. */
   private readonly lineupStatus = computed(() => this.player.value()?.lineupHistory[0]?.status ?? null);

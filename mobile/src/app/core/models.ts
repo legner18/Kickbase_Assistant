@@ -1,6 +1,8 @@
 // Antworten der Kickbase-Assistant-Api. Die Felder entsprechen denen der Web-App
 // (frontend/src/app/core/models.ts); hier steht nur, was die Android-App braucht.
 
+import type { StartProbability } from './start-probability';
+
 export interface League {
   id: string;
   name: string;
@@ -55,6 +57,10 @@ export interface MarketScanEntry {
   /** Änderung seit dem Vortag. */
   dayChangeAbs: number | null;
   dayChangePercent: number | null;
+  /** Letzte Tagesänderung aus den gespeicherten Marktwerten (wie "MW heute" im Kader). */
+  latestMarketValueChange?: number | null;
+  /** Startelf-Wahrscheinlichkeit 1–5 laut LigaInsider; fehlt bei älteren Servern. */
+  startProbability?: StartProbability | null;
   ownerManagerName: string | null;
   scannedAt: string;
 }
@@ -71,6 +77,8 @@ export interface Player {
   statusCode: number;
   lastSeenAt: string;
   latestLineupStatus: string | null;
+  /** Startelf-Wahrscheinlichkeit 1–5 laut LigaInsider; fehlt bei älteren Servern. */
+  startProbability?: StartProbability | null;
   latestMarketValueChange: number | null;
   sellScore: number | null;
   /** Reiner Kaufpreis des Kaufs, der zum heutigen Besitz gehört; null bei Startspielern. */
@@ -223,8 +231,13 @@ export interface PlayerDetail {
   averagePoints: number;
   statusCode: number;
   medianPoints: number | null;
+  /** Anteil der Spieltage dieser Saison in der Startelf (Rückblick, keine Prognose). */
   startingXiQuota: number | null;
-  lineupHistory: { status: string; scrapedAt: string; source: string }[];
+  /** Startelf-Wahrscheinlichkeit 1–5 laut LigaInsider; fehlt bei älteren Servern. */
+  startProbability?: StartProbability | null;
+  /** Zeitpunkt der LigaInsider-Daten zu startProbability. */
+  startProbabilityAt?: string | null;
+  lineupHistory: { status: string; scrapedAt: string; source: string; startProbability?: StartProbability | null }[];
   upcomingFixtures: UpcomingFixture[];
   nextMatch: PlayerNextMatch | null;
   predictedChangePercent: number;
@@ -407,6 +420,8 @@ export interface LineupPlayer {
   /** 0 fit; sonst verletzt, angeschlagen usw. (wie Player.status) */
   status: number;
   inLineup: boolean;
+  /** Startelf-Wahrscheinlichkeit 1–5 laut LigaInsider; fehlt bei älteren Servern. */
+  startProbability?: StartProbability | null;
 }
 
 export interface Lineup {

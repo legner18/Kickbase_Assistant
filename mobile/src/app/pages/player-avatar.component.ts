@@ -2,16 +2,19 @@ import { Component, computed, inject, input, linkedSignal } from '@angular/core'
 
 import { playerInitials, playerPhotoUrl } from '../core/images';
 import { SettingsService } from '../core/settings.service';
+import { startProbabilityInfo } from '../core/start-probability';
+import { StartProbabilityBadgeComponent } from './start-probability.component';
 import { TeamCrestComponent } from './team-crest.component';
 
 /**
  * Rundes Spielerbild mit Ring in der Farbe der Position (Farben in global.scss, `--pos-N-rgb`).
  * Ohne Foto, wenn es nicht lädt oder Fotos in den Einstellungen aus sind: die Initialen.
- * Mit `teamId`/`teamName` sitzt unten rechts klein das Vereinswappen.
+ * Mit `teamId`/`teamName` sitzt unten rechts klein das Vereinswappen, mit `startProbability` unten
+ * links die Startelf-Plakette (Lage änderbar über `--avatar-chance-x`/`--avatar-chance-y`).
  */
 @Component({
   selector: 'app-player-avatar',
-  imports: [TeamCrestComponent],
+  imports: [StartProbabilityBadgeComponent, TeamCrestComponent],
   template: `
     <span class="frame">
       @if (src() && !failed()) {
@@ -20,6 +23,9 @@ import { TeamCrestComponent } from './team-crest.component';
         <span class="initials">{{ initials() }}</span>
       }
     </span>
+    @if (chance(); as c) {
+      <app-start-probability-badge class="chance" [value]="c.level" [size]="chanceSize()" />
+    }
     @if (teamId() || teamName()) {
       <app-team-crest class="crest" [teamId]="teamId()" [name]="teamName()" [size]="crestSize()" />
     }
@@ -71,10 +77,17 @@ import { TeamCrestComponent } from './team-crest.component';
       bottom: -4%;
       filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
     }
+    /* Ring in der Farbe des Seitenhintergrunds trennt die Plakette vom Foto. */
+    .chance {
+      position: absolute;
+      left: var(--avatar-chance-x, -4%);
+      bottom: var(--avatar-chance-y, -4%);
+      --sp-ring: 0 0 0 2px var(--ion-background-color, #0f1115);
+    }
   `,
   host: {
     role: 'img',
-    '[attr.aria-label]': 'name()',
+    '[attr.aria-label]': 'label()',
     '[style.--avatar-size.px]': 'size()',
     '[style.--pos-color]': "'var(--pos-' + (position() ?? 0) + '-rgb)'",
   },
@@ -91,6 +104,8 @@ export class PlayerAvatarComponent {
   readonly size = input(40);
   /** Foto auch zeigen, wenn Fotos in Listen ausgeschaltet sind (Spielerseite). */
   readonly alwaysPhoto = input(false);
+  /** Startelf-Wahrscheinlichkeit 1–5 (LigaInsider); ohne Wert keine Plakette. */
+  readonly startProbability = input<number | null | undefined>(null);
 
   protected readonly src = computed(() =>
     this.alwaysPhoto() || this.settings.playerPhotos() ? playerPhotoUrl(this.playerId()) : null,
@@ -99,4 +114,13 @@ export class PlayerAvatarComponent {
   protected readonly failed = linkedSignal({ source: this.src, computation: () => false });
   protected readonly initials = computed(() => playerInitials(this.name()));
   protected readonly crestSize = computed(() => Math.round(this.size() * 0.44));
+
+  protected readonly chance = computed(() => startProbabilityInfo(this.startProbability()));
+  protected readonly chanceSize = computed(() => Math.max(14, Math.round(this.size() * 0.4)));
+  /** Vorgelesen: "Tim Sturm, Startelf sicher". */
+  protected readonly label = computed(() => {
+    const chance = this.chance()?.label;
+    const name = this.name();
+    return chance ? (name ? `${name}, ${chance}` : chance) : name;
+  });
 }

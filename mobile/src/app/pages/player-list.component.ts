@@ -67,16 +67,13 @@ type SortKey = 'position' | 'value' | 'points' | 'average' | 'trend';
             [position]="p.position"
             [teamId]="p.teamId"
             [teamName]="p.teamName"
+            [startProbability]="p.startProbability"
           />
           <ion-label class="ion-text-nowrap">
             <h3>{{ p.name }}</h3>
             <p>
               <span class="pill" [class]="posClass(p.position)">{{ labels[p.position] ?? '–' }}</span>
-              {{ p.totalPoints }} Pkt. · Ø {{ p.averagePoints.toFixed(0) }}
-              @if (p.latestLineupStatus) {
-                · {{ p.latestLineupStatus }}
-              }
-              · {{ p.teamName ?? '–' }}
+              {{ p.totalPoints }} Pkt. · Ø {{ p.averagePoints.toFixed(0) }} · {{ p.teamName ?? '–' }}
             </p>
           </ion-label>
           <div slot="end" class="price">

@@ -35,4 +35,22 @@ public static class LigaInsiderTeamMap
         ByKickbaseTeamName.TryGetValue(kickbaseTeamName, out teamPage);
 
     public static bool IsKnownSlug(string slug) => ByKickbaseTeamName.Values.Any(teamPage => teamPage.Slug == slug);
+
+    /// <summary>Alle hinterlegten Vereinsseiten.</summary>
+    public static IReadOnlyCollection<(string Slug, string Id)> TeamPages => ByKickbaseTeamName.Values;
+
+    /// <summary>
+    /// Ob zwei LigaInsider-Slugs denselben Verein meinen. Die Wappen (z. B. auf der Seite der
+    /// Verletzten) heißen bei manchen Vereinen anders als die Vereinsseite: "tsg-1899-hoffenheim"
+    /// gegen "tsg-hoffenheim", "fsv-mainz-05" gegen "1-fsv-mainz-05", "1fc-union-berlin" gegen
+    /// "1-fc-union-berlin" (Stand 12/2026). Verglichen werden deshalb nur die Buchstaben.
+    /// </summary>
+    public static bool IsSameTeam(string teamPageSlug, string otherSlug)
+    {
+        var letters = LettersOnly(teamPageSlug);
+        return letters.Length > 0 && letters == LettersOnly(otherSlug);
+    }
+
+    private static string LettersOnly(string slug) =>
+        new([.. slug.ToLowerInvariant().Where(char.IsAsciiLetterLower)]);
 }

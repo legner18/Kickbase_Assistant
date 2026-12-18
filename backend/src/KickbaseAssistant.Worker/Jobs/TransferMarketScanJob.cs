@@ -14,8 +14,9 @@ namespace KickbaseAssistant.Worker.Jobs;
 ///
 /// - Momentum: % market-value change over the last 14 calendar days of the 92-day history
 ///   (MarketValueChangeCalculator), linearly mapped so +-10% hits the 0/100 ends (50 = flat).
-/// - Lineup: latest LigaInsider-derived LineupPrediction status (Starting=100 ... Out=0). Already
-///   covers all 18 Bundesliga teams as a side effect of LigaInsiderScrapeJob (see its notes).
+/// - Lineup: latest LigaInsider-derived LineupPrediction, by start probability (Certain=100,
+///   Expected=80, Uncertain=50, Unlikely=20, RuledOut=0; older rows by status). LigaInsiderScrapeJob
+///   writes predictions for every player of every team in the competition (see its notes).
 /// - Fixtures: average league placement of the player's next up-to-3 opponents (placement 1 =
 ///   toughest, 18 = easiest), normalized to 0-100 via FixtureDifficultyCalculator.ComputeScore -
 ///   "Restprogramm" from the plan, kept basic (doesn't account for home/away, form, etc.).
@@ -235,6 +236,12 @@ public class TransferMarketScanJob(
             .OrderByDescending(l => l.ScrapedAt)
             .FirstOrDefaultAsync(ct);
 
+        if (latest?.StartProbability is { } chance)
+        {
+            return StartingChanceCalculator.LineupScore(chance);
+        }
+
+        // Zeilen vom alten Scraper haben nur den groben Status.
         return latest?.Status switch
         {
             LineupStatus.Starting => 100,

@@ -239,3 +239,40 @@ INSERT INTO "LeagueTransfers" ("LeagueId", "ManagerId", "ManagerName", "PlayerId
 INSERT INTO "AssignedPlayerValues" ("LeagueId", "ManagerId", "PlayerId", "AssignedAt", "MarketValue") VALUES
   ('t1', 'u1', 'p1', now() - interval '90 days', 5000000)
 ON CONFLICT ("LeagueId", "ManagerId", "PlayerId") DO NOTHING;
+
+-- Startelf-Wahrscheinlichkeit (LigaInsider, StartProbability 1-5): alle fünf Stufen im eigenen
+-- Kader und damit in der Aufstellung, dazu im Transfermarkt. p9 und p10 sind wegen eines Symbols
+-- unsicher (Status Doubtful), p8 als Ersatz auf seiner Position (Bench). p3 hat einen Verlauf mit
+-- Wiederholungen und einer alten Zeile ohne Stufe; die Spielerseite fasst gleiche Folgen zusammen.
+-- p17 hat nur eine Prognose von vor 5 Tagen - zu alt, die Api liefert dafür null.
+INSERT INTO "LineupPredictions" ("PlayerId", "MatchdayNumber", "Status", "StartProbability", "Source", "ScrapedAt") VALUES
+  ('p1', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p2', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p3', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p3', 0, 'Starting', 1, 'LigaInsider', now() - interval '8 hours'),
+  ('p3', 0, 'Starting', 1, 'LigaInsider', now() - interval '1 day'),
+  ('p3', 0, 'Doubtful', 3, 'LigaInsider', now() - interval '2 days'),
+  ('p3', 0, 'Starting', 2, 'LigaInsider', now() - interval '5 days'),
+  ('p3', 0, 'Starting', NULL, 'LigaInsider', now() - interval '6 days'),
+  ('p7', 0, 'Starting', 2, 'LigaInsider', now() - interval '3 hours'),
+  ('p8', 0, 'Bench', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('p9', 0, 'Doubtful', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('p10', 0, 'Doubtful', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('p11', 0, 'Starting', 2, 'LigaInsider', now() - interval '3 hours'),
+  ('p12', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p13', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours'),
+  ('p14', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours'),
+  ('p15', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('p16', 0, 'Out', 5, 'LigaInsider', now() - interval '3 hours'),
+  ('p17', 0, 'Bench', 4, 'LigaInsider', now() - interval '5 days'),
+  -- Transfermarkt: p4 verletzt, p5 erwartet, p6 unsicher, d19 sicher, d26 vermutlich Bank.
+  ('p4', 0, 'Out', 5, 'LigaInsider', now() - interval '3 hours'),
+  ('p5', 0, 'Starting', 2, 'LigaInsider', now() - interval '3 hours'),
+  ('p6', 0, 'Bench', 3, 'LigaInsider', now() - interval '3 hours'),
+  ('d19', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
+  ('d26', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours');
+
+-- Zwei weitere Angebote von Kickbase, damit der Markt alle fünf Stufen zeigt.
+INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent") VALUES
+  ('t1', 'd19', 8300000, 1, now() + interval '14 hours', 55, 100, 50, 68, now(), 90000, 1.1, 15000, 0.2),
+  ('t1', 'd26', 21700000, 0, now() + interval '1 day', 40, 20, 70, 41, now(), -300000, -1.4, -50000, -0.2);

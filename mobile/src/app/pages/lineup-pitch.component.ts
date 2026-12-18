@@ -32,7 +32,9 @@ import {
 } from '../core/lineup';
 import { detailLinks } from '../core/links';
 import type { Lineup, LineupPlayer } from '../core/models';
+import { startProbabilityInfo } from '../core/start-probability';
 import { PlayerAvatarComponent } from './player-avatar.component';
+import { StartProbabilityLegendComponent } from './start-probability.component';
 
 /**
  * Spielfeld mit Linien für Aufstellung und Dreamteam. Die Reihen kommen als Inhalt, von oben nach
@@ -110,6 +112,7 @@ export class PitchComponent {}
 /**
  * Ein Platz auf dem Spielfeld: Spielerbild, darunter die Zahl (Ø bzw. erwartete Punkte), Kurzname
  * und eine Zeile (Verein oder Marktwert). Ohne Spieler ein gestrichelter Kreis mit der Position.
+ * Die Startelf-Plakette sitzt links am Bild, etwas höher als sonst, damit die Zahl frei bleibt.
  */
 @Component({
   selector: 'app-pitch-token',
@@ -117,7 +120,13 @@ export class PitchComponent {}
   template: `
     <span class="photo">
       @if (playerId()) {
-        <app-player-avatar [playerId]="playerId()" [name]="name()" [position]="position()" [size]="44" />
+        <app-player-avatar
+          [playerId]="playerId()"
+          [name]="name()"
+          [position]="position()"
+          [size]="44"
+          [startProbability]="startProbability()"
+        />
         <span class="value num">{{ value() }}</span>
         @if (status() !== 0) {
           <span class="marker" [class.injured]="status() === 2" [title]="status() === 2 ? 'Verletzt' : 'Angeschlagen?'">
@@ -150,6 +159,10 @@ export class PitchComponent {}
       width: 44px;
       height: 44px;
       filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+    }
+    app-player-avatar {
+      --avatar-chance-x: -9px;
+      --avatar-chance-y: 5px;
     }
     .add {
       display: flex;
@@ -244,6 +257,8 @@ export class PitchTokenComponent {
   readonly status = input(0);
   /** Gehört schon zu meinem Kader (Dreamteam). */
   readonly owned = input(false);
+  /** Startelf-Wahrscheinlichkeit 1–5 (LigaInsider). */
+  readonly startProbability = input<number | null | undefined>(null);
 }
 
 /** Geänderte, noch nicht gespeicherte Aufstellung. */
@@ -334,6 +349,7 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
                     [label]="short(p.name)"
                     [sub]="p.teamName ?? '–'"
                     [status]="p.status"
+                    [startProbability]="p.startProbability"
                   />
                 } @else {
                   <app-pitch-token [label]="labels[row.position]" />
@@ -344,6 +360,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
         }
       </app-pitch>
       <div class="legend">Zahl am Spieler: Ø-Punkte</div>
+      @if (hasChances()) {
+        <app-start-probability-legend class="legend" />
+      }
 
       @if (!l.isLocked) {
         @if (problems().length > 0) {
@@ -397,6 +416,7 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
                   [name]="p.name"
                   [position]="p.position"
                   [size]="40"
+                  [startProbability]="p.startProbability"
                 />
                 <ion-label>
                   <h3>{{ p.name }}</h3>
@@ -516,6 +536,7 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     PitchComponent,
     PitchTokenComponent,
     PlayerAvatarComponent,
+    StartProbabilityLegendComponent,
   ],
 })
 export class LineupPitchComponent {
@@ -593,6 +614,11 @@ export class LineupPitchComponent {
     Math.round(this.ids().reduce((sum, id) => sum + (this.byId().get(id)?.averagePoints ?? 0), 0)),
   );
 
+  /** Legende nur, wenn der Server Startelf-Prognosen liefert. */
+  protected readonly hasChances = computed(() =>
+    (this.lineup()?.players ?? []).some((p) => startProbabilityInfo(p.startProbability) !== null),
+  );
+
   protected readonly problems = computed(() =>
     validateLineup(this.formation(), this.ids(), this.lineup()?.players ?? []),
   );
@@ -663,10 +689,16 @@ export class LineupPitchComponent {
     const put = (playerId: string | null) =>
       this.draft.set({ formation, playerIds: assignSlot(slots, position, slot.index, playerId) });
 
-    const buttons: ActionSheetButton[] = candidates.map((p) => ({
-      text: `${p.name} · ${p.teamName ?? '–'} · Ø ${this.average(p)}${p.status !== 0 ? ` · ${this.statusLabel(p.status)}` : ''}`,
-      handler: () => put(p.playerId),
-    }));
+    const buttons: ActionSheetButton[] = candidates.map((p) => {
+      const chance = startProbabilityInfo(p.startProbability);
+      return {
+        text:
+          `${p.name} · ${p.teamName ?? '–'} · Ø ${this.average(p)}` +
+          (chance ? ` · ${chance.label}` : '') +
+          (p.status !== 0 ? ` · ${this.statusLabel(p.status)}` : ''),
+        handler: () => put(p.playerId),
+      };
+    });
     const current = slot.player;
     if (current) {
       buttons.push({
@@ -739,7 +771,11 @@ export class LineupPitchComponent {
   }
 
   protected slotLabel(position: Position, slot: PitchSlot): string {
-    return slot.player ? `${GROUP_NAMES[position]}: ${slot.player.name}` : `${GROUP_NAMES[position]}: leerer Platz`;
+    if (!slot.player) {
+      return `${GROUP_NAMES[position]}: leerer Platz`;
+    }
+    const chance = startProbabilityInfo(slot.player.startProbability);
+    return `${GROUP_NAMES[position]}: ${slot.player.name}${chance ? `, ${chance.label}` : ''}`;
   }
 
   protected dateTime(iso: string): string {

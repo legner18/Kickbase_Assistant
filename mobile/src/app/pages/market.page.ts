@@ -27,7 +27,7 @@ import type { MarketScanEntry } from '../core/models';
 
 import { PlayerAvatarComponent } from './player-avatar.component';
 
-type SortKey = 'score' | 'expires' | 'price' | 'trend' | 'trend14';
+type SortKey = 'score' | 'expires' | 'price' | 'trend';
 
 /**
  * Tab 3: Transfermarkt mit Suche, Positionsfilter und Sortierung; ein Spieler öffnet seine
@@ -86,8 +86,7 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend' | 'trend14';
             <ion-select-option value="score">Empfehlung</ion-select-option>
             <ion-select-option value="expires">Läuft ab</ion-select-option>
             <ion-select-option value="price">Preis</ion-select-option>
-            <ion-select-option value="trend">MW seit gestern</ion-select-option>
-            <ion-select-option value="trend14">MW 14 Tage</ion-select-option>
+            <ion-select-option value="trend">Letzte MW-Änderung</ion-select-option>
           </ion-select>
         </div>
       </div>
@@ -109,6 +108,7 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend' | 'trend14';
                 [position]="e.position"
                 [teamId]="e.teamId"
                 [teamName]="e.teamName"
+                [startProbability]="e.startProbability"
               />
               <ion-label class="ion-text-nowrap">
                 <div class="title">
@@ -135,11 +135,9 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend' | 'trend14';
               </ion-label>
               <div slot="end" class="price">
                 <div class="num mv">{{ money(e.price) }}</div>
-                <div class="num small" [class]="trend(e.dayChangeAbs)" title="Marktwert seit gestern">
-                  {{ e.dayChangeAbs === null ? '–' : signed(e.dayChangeAbs) }}
-                </div>
-                <div class="num small two-weeks" [class]="trend(e.marketValueChangeAbs)" title="Marktwert über 14 Tage">
-                  14 T. {{ e.marketValueChangeAbs === null ? 'neu' : signed(e.marketValueChangeAbs) }}
+                @let change = lastChange(e);
+                <div class="num small" [class]="trend(change)" title="Letzte Marktwertänderung">
+                  {{ change === null ? '–' : signed(change) }}
                 </div>
               </div>
             </ion-item>
@@ -238,10 +236,6 @@ type SortKey = 'score' | 'expires' | 'price' | 'trend' | 'trend14';
       font-size: 12px;
       font-weight: 500;
     }
-    .two-weeks {
-      font-size: 11px;
-      opacity: 0.75;
-    }
   `,
   imports: [
     IonContent,
@@ -291,6 +285,7 @@ export class MarketPage {
   protected readonly signed = signedMoney;
   protected readonly trend = trendClass;
   protected readonly left = remaining;
+  protected readonly lastChange = lastMarketValueChange;
 
   constructor() {
     addIcons({ pricetagsOutline, starOutline, timeOutline });
@@ -312,6 +307,14 @@ export class MarketPage {
   }
 }
 
+/**
+ * Letzte Marktwertänderung: aus den täglichen Schnappschüssen (wie "MW heute" im Kader), sonst die
+ * Tagesänderung aus dem Scan (ältere Server, Spieler ohne Schnappschuss).
+ */
+function lastMarketValueChange(e: MarketScanEntry): number | null {
+  return e.latestMarketValueChange ?? e.dayChangeAbs ?? null;
+}
+
 function comparer(sort: SortKey): (a: MarketScanEntry, b: MarketScanEntry) => number {
   switch (sort) {
     case 'expires':
@@ -322,9 +325,7 @@ function comparer(sort: SortKey): (a: MarketScanEntry, b: MarketScanEntry) => nu
     case 'price':
       return (a, b) => b.price - a.price;
     case 'trend':
-      return (a, b) => (b.dayChangeAbs ?? -1e12) - (a.dayChangeAbs ?? -1e12);
-    case 'trend14':
-      return (a, b) => (b.marketValueChangeAbs ?? -1e12) - (a.marketValueChangeAbs ?? -1e12);
+      return (a, b) => (lastMarketValueChange(b) ?? -1e12) - (lastMarketValueChange(a) ?? -1e12);
     default:
       return (a, b) => b.overallScore - a.overallScore;
   }
