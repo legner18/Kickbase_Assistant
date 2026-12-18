@@ -1,12 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { AlertController, ToastController } from '@ionic/angular';
+import { money } from './format';
 
-const exact = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
-
-/** Genauer Betrag für Bestätigungen und Eingaben: 12500000 → "12.500.000 €". */
+/** Betrag mit Einheit für Bestätigungen und Hinweise: 12500000 → "12.500.000 €", −300000 → "−300.000 €". */
 export function euros(value: number): string {
-  return `${exact.format(value)} €`;
+  return `${money(value)} €`;
 }
 
 /** Ein Vorschlag neben dem Betragsfeld, z. B. "Marktwert" oder "+5 %". */

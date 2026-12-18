@@ -493,6 +493,10 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     .small.trend-up {
       color: var(--ion-color-success);
     }
+    /* Zweite Zeile der Kacheln, damit z. B. "über Budget 12.345.678" auch auf 360 px passt. */
+    .summary .small {
+      font-size: 11px;
+    }
     .strong {
       font-weight: 700;
     }
@@ -576,6 +580,8 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     }
     .delta {
       font-size: 12px !important;
+      /* Lieber zwei Zeilen als abgeschnittene Beträge. */
+      white-space: normal;
     }
     .info {
       margin: 0 -8px 0 0;
@@ -1049,14 +1055,15 @@ export class DreamTeamPage implements OnDestroy {
     return budget === null || this.totalValue() + this.swapCost(player) <= budget;
   }
 
+  /** Mit geschützten Leerzeichen, damit eine umbrechende Zeile keinen Betrag von seiner Angabe trennt. */
   protected swapText(player: DreamTeamPlayer): string {
     const budget = this.budget();
     const cost = signedMoney(this.swapCost(player));
     if (budget === null) {
-      return `${cost} MW`;
+      return `${cost}\u00a0MW`;
     }
     const left = budget - this.totalValue() - this.swapCost(player);
-    return left >= 0 ? `${cost} · Rest ${money(left)}` : `${cost} · ${money(-left)} über Budget`;
+    return left >= 0 ? `${cost} · Rest\u00a0${money(left)}` : `${cost} · ${money(-left)}\u00a0über\u00a0Budget`;
   }
 
   protected pointsClass(player: DreamTeamPlayer): string {

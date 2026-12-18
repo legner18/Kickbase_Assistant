@@ -29,7 +29,7 @@
         <div>
           <div class="stat-label">Heute</div>
           <div class="stat" [class.positive]="today.totalChange > 0" [class.negative]="today.totalChange < 0">
-            {{ formatMillions(today.totalChange) }}
+            {{ formatEuros(today.totalChange) }}
           </div>
           <div class="stat-sub">
             {{ today.risingCount }} gestiegen · {{ today.fallingCount }} gefallen · {{ today.unchangedCount }} unverändert
@@ -43,14 +43,14 @@
         @if (marketReport.bestDay; as bestDay) {
           <div>
             <div class="stat-label">Bester Tag</div>
-            <div class="stat">{{ formatMillions(bestDay.totalChange) }}</div>
+            <div class="stat">{{ formatEuros(bestDay.totalChange) }}</div>
             <div class="stat-sub">{{ bestDay.date | date: 'dd.MM.' }}</div>
           </div>
         }
         @if (marketReport.worstDay; as worstDay) {
           <div>
             <div class="stat-label">Schwächster Tag</div>
-            <div class="stat">{{ formatMillions(worstDay.totalChange) }}</div>
+            <div class="stat">{{ formatEuros(worstDay.totalChange) }}</div>
             <div class="stat-sub">{{ worstDay.date | date: 'dd.MM.' }}</div>
           </div>
         }
@@ -89,7 +89,7 @@
         @if (hoveredBar(); as bar) {
           <div class="chart-tooltip" [style.left.%]="tooltipLeftPercent(bar)">
             <div class="tooltip-title">{{ bar.day.date | date: 'EEEE, dd.MM.' : undefined : 'de' }}</div>
-            <div>{{ formatMillions(bar.day.totalChange) }}</div>
+            <div>{{ formatEuros(bar.day.totalChange) }}</div>
             <div class="muted">{{ bar.day.risingCount }} gestiegen · {{ bar.day.fallingCount }} gefallen</div>
           </div>
         }

@@ -43,6 +43,13 @@ function roundedBarPath(x: number, width: number, baselineY: number, endY: numbe
   ].join(' ');
 }
 
+/** Betrag mit allen Stellen und Vorzeichen: +12.345.678 € / -300.000 € */
+export function formatEuros(value: number): string {
+  const formatted = formatNumber(value, 'de', '1.0-0');
+  return `${value > 0 ? '+' : ''}${formatted} €`;
+}
+
+/** Nur für die Achse des Diagramms: Dort reicht die Größenordnung, und der Platz am Rand ist knapp. */
 export function formatMillions(value: number): string {
   const formatted = formatNumber(value / 1_000_000, 'de', '1.2-2');
   return `${value > 0 ? '+' : ''}${formatted} Mio €`;
@@ -68,6 +75,7 @@ export class MarketReportComponent {
   readonly plotLeft = PAD_LEFT;
   readonly plotRight = CHART_WIDTH - PAD_RIGHT;
   readonly positionLabels = POSITION_LABELS;
+  readonly formatEuros = formatEuros;
   readonly formatMillions = formatMillions;
 
   private readonly valueRange = computed(() => {

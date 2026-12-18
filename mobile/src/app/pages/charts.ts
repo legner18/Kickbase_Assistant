@@ -49,7 +49,7 @@ function longDate(iso: string): string {
           <span class="tip" [style.left.%]="sel.left" [style.transform]="'translateX(-' + sel.left + '%)'" aria-live="polite">
             {{ sel.date }} · <strong class="num">{{ money(sel.value) }}</strong>
             @if (sel.change !== null) {
-              <span class="num" [class]="trend(sel.change)">{{ signed(sel.change) }}</span>
+              <span class="num change" [class]="trend(sel.change)">{{ signed(sel.change) }}</span>
             }
           </span>
         } @else {
@@ -131,6 +131,10 @@ function longDate(iso: string): string {
     .tip {
       position: absolute;
       white-space: nowrap;
+    }
+    /* Abstand, damit Wert und Änderung nicht wie eine Zahl aussehen. */
+    .change {
+      margin-left: 5px;
     }
     .line {
       fill: none;

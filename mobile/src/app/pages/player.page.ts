@@ -309,7 +309,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
             @if (details.loading() && !details.value()) {
               <div class="state"><ion-spinner name="crescent"></ion-spinner></div>
             } @else {
-              <div class="grid">
+              <div class="grid changes">
                 <div><div class="label">7 Tage</div><div class="num" [class]="trend(change(7))">{{ signed(change(7)) }}</div></div>
                 <div><div class="label">30 Tage</div><div class="num" [class]="trend(change(30))">{{ signed(change(30)) }}</div></div>
                 <div><div class="label">3 Monate</div><div class="num" [class]="trend(change(92))">{{ signed(change(92)) }}</div></div>
@@ -539,6 +539,11 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
       border-radius: 12px;
       font-size: 16px;
       font-weight: 700;
+    }
+    /* Drei Beträge mit allen Stellen nebeneinander (z. B. −12.345.678) passen so auch auf 360 px. */
+    .changes > div {
+      padding: 9px 10px;
+      font-size: 15px;
     }
     .card {
       margin: 0 12px;

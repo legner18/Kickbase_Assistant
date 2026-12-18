@@ -214,6 +214,8 @@ type Section = 'squad' | 'value' | 'points' | 'transfers';
       background: var(--ion-card-background);
     }
     .summary {
+      /* Teamwert und Kontostand stehen mit allen Stellen da; Punkte brauchen weniger Platz. */
+      grid-template-columns: 1fr 1fr auto;
       background:
         linear-gradient(135deg, rgba(var(--ion-color-primary-rgb), 0.16), transparent 60%), var(--ion-card-background);
     }

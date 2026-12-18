@@ -83,15 +83,15 @@ type Editor = 'bid' | 'prepare' | 'list';
         <ion-item lines="none">
           <ion-label class="ion-text-wrap">
             <p class="budget">
-              Kontostand
-              <span class="num" [class.trend-down]="s.budget.balance < 0">{{ money(s.budget.balance) }}</span>
+              Kontostand&nbsp;<span class="num" [class.trend-down]="s.budget.balance < 0">{{
+                money(s.budget.balance)
+              }}</span>
               @if (s.budget.openOffersTotal > 0) {
-                · nach offenen Geboten
-                <span class="num" [class.trend-down]="s.budget.balanceAfterOffers < 0">{{
+                · nach offenen Geboten&nbsp;<span class="num" [class.trend-down]="s.budget.balanceAfterOffers < 0">{{
                   money(s.budget.balanceAfterOffers)
                 }}</span>
               }
-              · Grenze <span class="num">{{ money(s.budget.floor) }}</span>
+              · Grenze&nbsp;<span class="num">{{ money(s.budget.floor) }}</span>
             </p>
           </ion-label>
         </ion-item>

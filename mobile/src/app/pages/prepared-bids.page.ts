@@ -161,7 +161,7 @@ const STATUS_LABELS: Record<PreparedBidStatus, string> = {
                   </a>
                   <p>
                     <span class="pill" [class]="posClass(bid.position)">{{ labels[bid.position] ?? '–' }}</span>
-                    {{ bid.teamName ?? '–' }} · MW {{ money(bid.marketValue) }}
+                    {{ bid.teamName ?? '–' }} · MW&nbsp;{{ money(bid.marketValue) }}
                   </p>
                   <p>
                     @if (bid.listed) {
