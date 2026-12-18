@@ -1,17 +1,20 @@
 """Nachgebautes Kickbase für lokale Tests - nur die Endpunkte, die Login, Detailseiten und die
-Aktionen aus Phase 4 (Transfermarkt, vorbereitete Gebote, Aufstellung) brauchen.
+Aktionen aus Phase 4 (Transfermarkt, vorbereitete Gebote, Aufstellung) brauchen, dazu Ranking,
+Activity-Feed, eigener und fremde Kader und Transferverläufe für den Worker (LiveMarketJob).
 
 Konten (Passwort jeweils "richtig"):
   owner@test.local  -> u1, Ligen t1 "Bousching" und t2 "Testliga Büro" (wird Admin)
   neu@test.local    -> u2, Ligen t2 und t3 (wartet auf Freigabe)
 
-Markt, Kontostand, Kader und Aufstellung liegen im Speicher und ändern sich durch die schreibenden
-Endpunkte; ein Neustart setzt alles zurück. In t1 stehen p5 und p6 von Kickbase auf dem Markt und
-p2 von u1 mit zwei Geboten (Anna, Chris). Spieler-Ids passen zu sample-data.sql.
+Markt, Kontostand, Kader, Aufstellung und Transfers liegen im Speicher und ändern sich durch die
+schreibenden Endpunkte; ein Neustart setzt alles zurück. In t1 stehen p5 und p6 von Kickbase auf dem
+Markt und p2 von u1 mit zwei Geboten (Anna, Chris). Spieler-Ids passen zu sample-data.sql.
 
 Alle anderen Kickbase-Endpunkte antworten mit 404; die App fällt dann auf ihre gespeicherten Daten
 zurück. GET /calls zeigt die Logins und die letzten schreibenden Aufrufe mit Zeitstempel.
 POST /debug/lineup-lock {"locked": true} legt die Sperrzeit der Aufstellung in die Vergangenheit.
+POST /debug/transfer {"league": "t1", "player": "p6", "buyer": "m3", "seller": null, "price": 12000000}
+spielt einen Transfer durch (null = Kickbase): Kader, Markt, Transferverlauf und Activity-Feed.
 """
 
 import base64
@@ -21,6 +24,7 @@ import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 PORT = 5199
 PASSWORD = "richtig"
@@ -93,9 +97,17 @@ def performance(player_id):
 def new_league_state(league_id):
     """Startzustand einer Liga; nur t1 hat Daten."""
     now = time.time()
-    state = {"budget": {}, "squads": {}, "market": {}, "lineups": {}, "lock_at": now + 2 * 86400, "next_offer": 1}
+    state = {
+        "budget": {}, "squads": {}, "market": {}, "lineups": {}, "lock_at": now + 2 * 86400, "next_offer": 1,
+        # Manager der Liga (Ranking), Transferverlauf je Manager (neueste zuerst) und Activity-Feed.
+        "managers": [], "transfers": {}, "activities": [],
+    }
     if league_id != "t1":
         return state
+    state["managers"] = ["u1", "m2", "m3"]
+    # Ein älterer Eintrag, damit der Worker den Feed beim ersten Lauf kennenlernt (neu ist erst, was danach kommt).
+    state["activities"] = [{"i": "a-0", "t": 15, "dt": iso(now - 2 * 86400), "data": {
+        "pi": "p4", "pn": PLAYERS["p4"][0], "trp": 23500000, "byr": MANAGERS["m2"]}}]
     state["budget"] = {"u1": 2_500_000}
     state["squads"] = {
         "u1": ["p1", "p2", "p3", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17"],
@@ -139,6 +151,42 @@ def market_item(player_id, listing, user_id):
             if o["u"] == user_id:
                 item["uoid"], item["uop"] = oid, o["uop"]
     return item
+
+
+def player_item(player_id, id_key, name_key):
+    """Spieler im Kader; der eigene Kader nennt die Felder "i"/"n", fremde Kader "pi"/"pn"."""
+    name, team, pos, mv, points, avg = PLAYERS.get(player_id, (player_id, "1", 3, 1000000, 0, 0))
+    return {id_key: player_id, name_key: name, "tid": team, "pos": pos, "mv": mv, "p": points, "ap": avg, "st": 0}
+
+
+def record_transfer(state, player_id, buyer, seller, price):
+    """Transfer wie bei Kickbase: Kader, Kontostand, Markt, Transferverlauf und Activity-Feed. None = Kickbase."""
+    now = iso(time.time())
+    name, team = PLAYERS.get(player_id, (player_id, "1"))[:2]
+    state["market"].pop(player_id, None)
+    if seller:
+        squad = state["squads"].setdefault(seller, [])
+        if player_id in squad:
+            squad.remove(player_id)
+        state["budget"][seller] = state["budget"].get(seller, 0) + price
+        lineup = state["lineups"].get(seller)
+        if lineup and player_id in lineup["players"]:
+            lineup["players"].remove(player_id)
+    if buyer:
+        state["squads"].setdefault(buyer, []).append(player_id)
+        state["budget"][buyer] = state["budget"].get(buyer, 0) - price
+    for manager, kind, other in ((buyer, 1, seller), (seller, 2, buyer)):
+        if manager:
+            entry = {"pi": player_id, "pn": name, "tid": team, "tty": kind, "trp": price, "dt": now}
+            if other:
+                entry["othnm"] = MANAGERS.get(other, other)
+            state["transfers"].setdefault(manager, []).insert(0, entry)
+    data = {"pi": player_id, "pn": name, "trp": price}
+    if buyer:
+        data["byr"] = MANAGERS.get(buyer, buyer)
+    if seller:
+        data["slr"] = MANAGERS.get(seller, seller)
+    state["activities"].insert(0, {"i": f"a-{len(state['activities'])}", "t": 15, "dt": now, "data": data})
 
 
 def lineup_entries(state, user_id):
@@ -206,6 +254,12 @@ class Handler(BaseHTTPRequestHandler):
                 for league_id in ["t1", *LEAGUES]:
                     league(league_id)["lock_at"] = time.time() + (-3600 if locked else 2 * 86400)
             return self.send(200, {"locked": locked})
+        if self.path == "/debug/transfer":
+            body = self.json_body()
+            with LOCK:
+                record_transfer(league(body.get("league", "t1")), str(body.get("player")), body.get("buyer"),
+                                body.get("seller"), int(body.get("price") or 0))
+            return self.send(200, {})
         self.league_request("POST")
 
     def do_DELETE(self):
@@ -249,6 +303,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"it": [market_item(pid, listing, uid) for pid, listing in market.items()]})
         if method == "GET" and parts == ["me", "budget"]:
             return self.send(200, {"b": state["budget"].get(uid, 0), "pbas": 0, "bs": 0})
+        if method == "GET" and parts == ["squad"]:
+            return self.send(200, {"it": [player_item(pid, "i", "n") for pid in squad]})
+        if method == "GET" and parts == ["ranking"]:
+            return self.send(200, {"il": False, "day": 14, "us": [
+                {"i": m, "n": MANAGERS.get(m, m), "sp": 15000 - n * 1000, "mdp": 600 - n * 100, "spl": n + 1, "mdpl": n + 1,
+                 "tv": sum(PLAYERS[p][3] for p in state["squads"].get(m, []) if p in PLAYERS)}
+                for n, m in enumerate(state["managers"] or [uid])]})
+        if method == "GET" and parts == ["activitiesFeed"]:
+            return self.send(200, {"af": state["activities"]})
+        if method == "GET" and len(parts) == 3 and parts[0] == "managers" and parts[2] in ("squad", "transfer"):
+            manager = parts[1]
+            if parts[2] == "squad":
+                items = [player_item(pid, "pi", "pn") for pid in state["squads"].get(manager, [])]
+            else:
+                start = int(parse_qs(urlparse(self.path).query).get("start", ["0"])[0])
+                items = state["transfers"].get(manager, [])[start:start + 25]
+            return self.send(200, {"u": manager, "unm": MANAGERS.get(manager, manager), "it": items})
         if method == "GET" and parts == ["lineup", "overview"]:
             lineup = state["lineups"].get(uid, {})
             return self.send(200, {"t": lineup.get("type"), "lis": iso(state["lock_at"]), "lp": [
@@ -307,13 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                     del listing["offers"][parts[3]]
                     return self.send(200, {})
                 # Angenommen: Spieler wechselt zum Bieter, Geld zum Verkäufer.
-                del market[pid]
-                squad.remove(pid)
-                state["squads"].setdefault(offer["u"], []).append(pid)
-                state["budget"][uid] = state["budget"].get(uid, 0) + offer["uop"]
-                lineup = state["lineups"].get(uid)
-                if lineup and pid in lineup["players"]:
-                    lineup["players"].remove(pid)
+                record_transfer(state, pid, offer["u"], uid, offer["uop"])
                 return self.send(200, {})
 
         self.send(404)

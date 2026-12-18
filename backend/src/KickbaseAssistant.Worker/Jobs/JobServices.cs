@@ -15,6 +15,11 @@ public static class JobServices
         services.AddScoped<MarketPlayerScorer>();
         services.AddScoped<MarketScanLiveUpdater>();
 
+        // Fremde Kader und Liga-Transfers: regelmäßige Jobs und der Abgleich gleich nach einem Transfer.
+        services.AddSingleton<LeagueDataLock>();
+        services.AddScoped<ManagerSquadSyncService>();
+        services.AddScoped<TransferFollowUpService>();
+
         return services;
     }
 }

@@ -26,11 +26,14 @@ namespace KickbaseAssistant.Worker.Jobs;
 ///
 /// Runs every 30 minutes (see Program.cs) so new transfers - and with them purchase price and
 /// profit/loss on Kader/Verkaufsplaner - show up promptly. Existing transfers are only inserted
-/// once (keyed by player/type/time), so repeated runs just pick up what's new.
+/// once (keyed by player/type/time), so repeated runs just pick up what's new. Right after a
+/// transfer, TransferFollowUpService already adds it for the managers involved (without overpay,
+/// which the next run here fills in); LeagueDataLock keeps both from inserting the same row at once.
 /// </summary>
 [DisallowConcurrentExecution]
 public class LeagueAnalysisJob(
     KickbaseApiClient kickbaseApiClient,
+    LeagueDataLock dataLock,
     AppDbContext dbContext,
     ILogger<LeagueAnalysisJob> logger) : IJob
 {
@@ -41,6 +44,19 @@ public class LeagueAnalysisJob(
     public async Task Execute(IJobExecutionContext context)
     {
         var ct = context.CancellationToken;
+        await dataLock.WriteLock.WaitAsync(ct);
+        try
+        {
+            await AnalyzeAsync(ct);
+        }
+        finally
+        {
+            dataLock.WriteLock.Release();
+        }
+    }
+
+    private async Task AnalyzeAsync(CancellationToken ct)
+    {
         // Ligadaten sind für alle gleich: je Liga über das Konto eines Mitglieds laden. Zugeteilte
         // Startspieler (AssignedPlayerValues) aber für jedes Mitglied, das die App nutzt.
         var members = await dbContext.SyncMembersAsync(ct);

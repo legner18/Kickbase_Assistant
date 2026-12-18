@@ -124,6 +124,14 @@ public class KickbaseApiClient(IHttpClientFactory httpClientFactory)
         };
     }
 
+    /// <summary>
+    /// Nur die erste Seite (die neuesten 25 Transfers) - genug, um gerade passierte Transfers
+    /// nachzutragen, ohne den ganzen Verlauf zu laden (siehe <see cref="GetManagerTransfersAsync"/>).
+    /// </summary>
+    public async Task<KickbaseManagerTransfersResponseDto> GetRecentManagerTransfersAsync(
+        string leagueId, string managerId, CancellationToken ct = default) =>
+        await GetAsync<KickbaseManagerTransfersResponseDto>($"/v4/leagues/{leagueId}/managers/{managerId}/transfer?start=0", ct);
+
     public async Task<IReadOnlyList<KickbaseManagerSquadPlayerDto>> GetManagerSquadAsync(
         string leagueId, string managerId, CancellationToken ct = default) =>
         (await GetAsync<KickbaseManagerSquadResponseDto>($"/v4/leagues/{leagueId}/managers/{managerId}/squad", ct)).Players;

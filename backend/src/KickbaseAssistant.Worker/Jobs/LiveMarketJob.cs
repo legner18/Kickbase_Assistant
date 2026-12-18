@@ -36,6 +36,9 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// mit Bewertung (ein Aufruf je neuem Spieler, höchstens 10 je Lauf und Liga), verschwundene
 /// heraus. In eigenem Scope und abgefangen, damit ein Fehler dort weder Pushes noch die übrigen
 /// Änderungen dieses Laufs aufhält.
+///
+/// Neue Transfers lösen vor ihren Pushes den TransferFollowUpService aus: Kader und Transfers der
+/// beteiligten Manager werden sofort nachgeladen, wer die Meldung antippt, sieht schon den neuen Stand.
 /// </summary>
 [DisallowConcurrentExecution]
 public class LiveMarketJob(
@@ -89,7 +92,7 @@ public class LiveMarketJob(
                     pushCount++;
                 }
 
-                if (await CheckActivityAsync(league.Id, league.Name, leagueMembers.ToList(), activities, transfers, ct))
+                if (await CheckActivityAsync(league, leagueMembers.ToList(), activities, transfers, context.Scheduler, ct))
                 {
                     pushCount++;
                 }
@@ -368,9 +371,11 @@ public class LiveMarketJob(
     }
 
     private async Task<bool> CheckActivityAsync(
-        string leagueId, string leagueName, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<KickbaseActivityItemDto> activities,
-        IReadOnlyList<TransferActivity> transfers, CancellationToken ct)
+        League league, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<KickbaseActivityItemDto> activities,
+        IReadOnlyList<TransferActivity> transfers, IScheduler scheduler, CancellationToken ct)
     {
+        var leagueId = league.Id;
+        var leagueName = league.Name;
         if (activities.Count == 0)
         {
             return false;
@@ -391,6 +396,8 @@ public class LiveMarketJob(
         {
             return false;
         }
+
+        await FollowUpTransfersAsync(league, leagueMembers, newTransfers, scheduler, ct);
 
         var payload = new
         {
@@ -421,6 +428,38 @@ public class LiveMarketJob(
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Kader und Transfers der beteiligten Manager nachladen (TransferFollowUpService), bevor die
+    /// Pushes rausgehen. Eigener Scope und abgefangen: ein Fehler hier hält die Meldungen nicht auf.
+    /// Kader von App-Benutzern pflegt OwnSquadSyncJob - der läuft dafür gleich statt erst beim
+    /// nächsten 2-Minuten-Takt.
+    /// </summary>
+    private async Task FollowUpTransfersAsync(
+        League league, IReadOnlyList<SyncMember> leagueMembers, IReadOnlyList<TransferActivity> newTransfers,
+        IScheduler scheduler, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var result = await scope.ServiceProvider.GetRequiredService<TransferFollowUpService>()
+                .ApplyAsync(league, leagueMembers, newTransfers, ct);
+
+            if (result.AppUserInvolved)
+            {
+                await scheduler.TriggerJob(new JobKey(nameof(OwnSquadSyncJob)), ct);
+            }
+
+            if (result.Changed)
+            {
+                await liveHubClient.PublishSquadUpdateAsync(league.Id, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Live-Markt-Check: Kader nach neuen Transfers in {LeagueName} konnten nicht nachgeladen werden.", league.Name);
+        }
     }
 
     /// <summary>
