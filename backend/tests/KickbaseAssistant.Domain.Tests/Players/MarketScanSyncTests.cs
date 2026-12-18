@@ -62,6 +62,31 @@ public class MarketScanSyncTests
     }
 
     [Fact]
+    public void Listing_of_a_manager_without_expiry_stays_unchanged()
+    {
+        var row = new MarketScanRowState("1", 1_000_000, 0, ExpiresAt: null, SellerId: "m2");
+        var listing = new MarketListingSnapshot("1", "Spieler 1", 1_000_000, 0, ExpiresAt: null, SellerId: "m2", SellerName: "Anna");
+
+        Assert.True(MarketScanSync.Plan([row], [listing], maxNew: 10).IsEmpty);
+    }
+
+    [Fact]
+    public void New_seller_is_a_change_even_at_the_same_price()
+    {
+        var listing = Listing("1") with { SellerId = "m2" };
+
+        Assert.True(MarketScanSync.HasChanged(Row("1"), listing));
+        Assert.True(MarketScanSync.HasChanged(Row("1") with { SellerId = "m3" }, listing));
+    }
+
+    [Fact]
+    public void Expiry_that_appears_or_disappears_is_a_change()
+    {
+        Assert.True(MarketScanSync.HasChanged(Row("1"), Listing("1") with { ExpiresAt = null }));
+        Assert.True(MarketScanSync.HasChanged(Row("1") with { ExpiresAt = null }, Listing("1")));
+    }
+
+    [Fact]
     public void Only_the_allowed_number_of_new_players_is_scored_in_market_order()
     {
         var listings = Enumerable.Range(1, 14).Select(number => Listing(number.ToString())).ToList();

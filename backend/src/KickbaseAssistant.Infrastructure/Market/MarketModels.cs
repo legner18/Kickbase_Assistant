@@ -14,13 +14,15 @@ public record IncomingOffer(string OfferId, string? ManagerId, string ManagerNam
 public record MyOffer(string OfferId, int Price);
 
 /// <summary>Ein Eintrag des Live-Transfermarkts, aus <see cref="KickbaseMarketPlayerDto"/>.</summary>
+/// <param name="ExpiresAt">Null bei Angeboten von Managern: die stehen ohne Frist auf dem Markt.</param>
 public record MarketListing(
     string PlayerId,
     string Name,
+    string TeamId,
     int Position,
     int MarketValue,
     int Price,
-    DateTimeOffset ExpiresAt,
+    DateTimeOffset? ExpiresAt,
     int OfferCount,
     string? SellerId,
     string? SellerName,
@@ -30,17 +32,21 @@ public record MarketListing(
     public static MarketListing From(KickbaseMarketPlayerDto dto, DateTimeOffset now) => new(
         dto.Id,
         dto.Name,
+        dto.TeamId,
         dto.Position,
         dto.MarketValue,
         dto.Price,
-        now.AddSeconds(dto.ExpiresInSeconds),
+        dto.EndsAt(now),
         dto.OfferCount,
-        string.IsNullOrEmpty(dto.Seller?.Id) ? null : dto.Seller.Id,
-        dto.Seller?.Name,
+        dto.SellerId,
+        dto.SellerName,
         dto.UserOfferPrice is > 0 ? new MyOffer(dto.UserOfferId ?? "", dto.UserOfferPrice.Value) : null,
         [.. (dto.Offers ?? [])
             .Where(offer => !string.IsNullOrEmpty(offer.OfferId))
-            .Select(offer => new IncomingOffer(offer.OfferId!, offer.UserId, offer.UserName ?? "Unbekannt", offer.Price))]);
+            .Select(offer => new IncomingOffer(offer.OfferId!, offer.UserId, offer.UserName ?? BidderFallback(offer), offer.Price))]);
+
+    private static string BidderFallback(KickbaseMarketOfferDto offer) =>
+        offer.UserId is null or "" or "0" ? "Kickbase" : "Unbekannt";
 }
 
 public record BudgetInfo(double Balance, double TeamValue, double Floor, double OpenOffersTotal, double BalanceAfterOffers);
@@ -75,6 +81,9 @@ public class MarketSnapshot(
     public bool IsMine(string playerId) =>
         OwnPlayerIds.Contains(playerId) || Find(playerId)?.SellerId == UserId;
 
+    /// <summary>Was ich selbst anbiete.</summary>
+    public IEnumerable<MarketListing> MySales => byPlayerId.Values.Where(listing => listing.SellerId == UserId);
+
     public double OpenOffersTotal => byPlayerId.Values
         .Where(listing => listing.SellerId != UserId)
         .Sum(listing => (double)(listing.MyOffer?.Price ?? 0));
@@ -105,6 +114,17 @@ public class MarketSnapshot(
         }
     }
 }
+
+/// <summary>Eigener Spieler auf dem Transfermarkt mit allen Geboten - Form wie MySale der App.</summary>
+public record MySale(
+    string PlayerId,
+    string PlayerName,
+    int Position,
+    string TeamId,
+    string? TeamName,
+    int MarketValue,
+    int AskingPrice,
+    IReadOnlyList<IncomingOffer> Offers);
 
 /// <summary>Live-Stand eines Spielers auf dem Transfermarkt - Form wie MarketPlayerState der App.</summary>
 public record MarketPlayerState(

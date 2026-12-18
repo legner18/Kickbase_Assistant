@@ -125,7 +125,11 @@ public class LeagueDetailsController(
             .ToListAsync(ct);
         var stat = await dbContext.LeagueManagerStats
             .FirstOrDefaultAsync(s => s.LeagueId == leagueId && s.ManagerId == managerId, ct);
-        var managerName = stat?.ManagerName ?? squad.FirstOrDefault()?.ManagerName;
+        // Wer die Liga verlassen hat, steht nur noch bei den Spieltagen - alte Links auf ihn gehen weiter.
+        var managerName = stat?.ManagerName ?? squad.FirstOrDefault()?.ManagerName ?? await dbContext.ManagerMatchdayResults
+            .Where(r => r.LeagueId == leagueId && r.ManagerId == managerId)
+            .Select(r => r.ManagerName)
+            .FirstOrDefaultAsync(ct);
         if (managerName is null)
         {
             return NotFound();

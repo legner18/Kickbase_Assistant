@@ -59,6 +59,38 @@ public class MarketDtoTests
     }
 
     [Fact]
+    public void ManagerListing_HasNoExpiry_KickbaseListingAlwaysHasOne()
+    {
+        const string json = """
+            { "it": [ { "i": "p1", "n": "Von Anna", "tid": "3", "u": { "i": "m2", "n": "Anna" } },
+                      { "i": "p2", "n": "Ohne Namen", "tid": "3", "u": { "i": "m3" } },
+                      { "i": "p3", "n": "Kickbase", "tid": "3", "exs": 90 },
+                      { "i": "p4", "n": "Gleich vorbei", "tid": "3", "exs": 0, "u": { "i": "0" } } ] }
+            """;
+        var now = DateTimeOffset.UtcNow;
+
+        var players = Parse(json);
+
+        Assert.Equal((null, "m2", "Anna"), (players[0].EndsAt(now), players[0].SellerId, players[0].SellerName));
+        Assert.Equal((null, "m3", "Manager"), (players[1].EndsAt(now), players[1].SellerId, players[1].SellerName));
+        Assert.Equal((now.AddSeconds(90), null, null), (players[2].EndsAt(now), players[2].SellerId, players[2].SellerName));
+        Assert.Equal((now, null, null), (players[3].EndsAt(now), players[3].SellerId, players[3].SellerName));
+    }
+
+    [Fact]
+    public void IncomingOffer_WithoutManager_IsFromKickbase()
+    {
+        const string json = """
+            { "it": [ { "i": "p1", "n": "Mein Spieler", "tid": "3", "u": { "i": "u1", "n": "Ich" },
+                        "ofs": [ { "uoid": "o-1", "uop": 100 }, { "u": "m2", "uoid": "o-2", "uop": 200 } ] } ] }
+            """;
+
+        var listing = MarketListing.From(Parse(json)[0], DateTimeOffset.UtcNow);
+
+        Assert.Equal(["Kickbase", "Unbekannt"], listing.Offers.Select(offer => offer.ManagerName));
+    }
+
+    [Fact]
     public void Snapshot_CountsOnlyMyOffersOnOtherPlayers_AndReplacesOwnBidWhenChanging()
     {
         var now = DateTimeOffset.UtcNow;

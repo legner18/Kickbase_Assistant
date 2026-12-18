@@ -182,11 +182,18 @@ public class KickbaseApiClient(IHttpClientFactory httpClientFactory)
     public Task RemoveListingAsync(string leagueId, string playerId, CancellationToken ct = default) =>
         SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}", null, ct);
 
+    // Annehmen, Ablehnen und Sofortverkauf nimmt Kickbase nur als POST an (Allow-Header vom 18.12.2026);
+    // ältere Beschreibungen nennen DELETE.
+
     public Task AcceptOfferAsync(string leagueId, string playerId, string offerId, CancellationToken ct = default) =>
-        SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}/accept", null, ct);
+        SendWriteAsync(HttpMethod.Post, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}/accept", null, ct);
 
     public Task DeclineOfferAsync(string leagueId, string playerId, string offerId, CancellationToken ct = default) =>
-        SendWriteAsync(HttpMethod.Delete, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}/decline", null, ct);
+        SendWriteAsync(HttpMethod.Post, $"/v4/leagues/{leagueId}/market/{playerId}/offers/{Uri.EscapeDataString(offerId)}/decline", null, ct);
+
+    /// <summary>Eigenen Spieler sofort zum Marktwert an Kickbase verkaufen, ob er angeboten ist oder nicht.</summary>
+    public Task SellToKickbaseAsync(string leagueId, string playerId, CancellationToken ct = default) =>
+        SendWriteAsync(HttpMethod.Post, $"/v4/leagues/{leagueId}/market/{playerId}/sell", null, ct);
 
     /// <summary>
     /// Schreibender Aufruf. Die Antworten sind nicht dokumentiert und werden nicht ausgewertet; bei

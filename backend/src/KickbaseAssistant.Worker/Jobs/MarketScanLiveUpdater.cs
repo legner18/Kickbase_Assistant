@@ -10,7 +10,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Hält die Markt-Liste der App (MarketScanResults) zwischen zwei Transfermarkt-Scans aktuell. Läuft
 /// im LiveMarketJob jede Minute mit dem ohnehin geladenen Markt der Liga: neue Angebote anderer
 /// Manager oder von Kickbase kommen gleich mit Bewertung dazu, verkaufte oder zurückgezogene Spieler
-/// fallen weg, bei den übrigen werden Preis, Zahl der Gebote und Ablauf übernommen.
+/// fallen weg, bei den übrigen werden Preis, Zahl der Gebote, Ablauf und Verkäufer übernommen.
 ///
 /// Jeder neue Spieler kostet einen Kickbase-Aufruf (Marktwerthistorie), deshalb höchstens
 /// <see cref="MaxNewPlayersPerRun"/> je Lauf und Liga, der Rest folgt in den nächsten Läufen. Das
@@ -60,9 +60,9 @@ public class MarketScanLiveUpdater(
     {
         var rows = await dbContext.MarketScanResults.Where(row => row.LeagueId == league.Id).ToListAsync(ct);
         var update = MarketScanSync.Plan(
-            rows.Select(row => new MarketScanRowState(row.PlayerId, row.Price, row.OfferCount, row.ExpiresAt)).ToList(),
+            rows.Select(row => new MarketScanRowState(row.PlayerId, row.Price, row.OfferCount, row.ExpiresAt, row.SellerId)).ToList(),
             listings.Select(listing => new MarketListingSnapshot(
-                listing.Id, listing.Name, listing.Price, listing.OfferCount, now.AddSeconds(listing.ExpiresInSeconds))).ToList(),
+                listing.Id, listing.Name, listing.Price, listing.OfferCount, listing.EndsAt(now), listing.SellerId, listing.SellerName)).ToList(),
             MaxNewPlayersPerRun);
         if (update.IsEmpty)
         {
@@ -80,6 +80,8 @@ public class MarketScanLiveUpdater(
                 row.Price = listing.Price;
                 row.OfferCount = listing.OfferCount;
                 row.ExpiresAt = listing.ExpiresAt;
+                row.SellerId = listing.SellerId;
+                row.SellerName = listing.SellerName;
             }
         }
 

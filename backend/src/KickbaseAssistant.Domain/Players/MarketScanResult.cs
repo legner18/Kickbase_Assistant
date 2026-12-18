@@ -15,7 +15,13 @@ public class MarketScanResult
 
     public int Price { get; set; }
     public int OfferCount { get; set; }
-    public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>Null bei Angeboten von Managern: die stehen ohne Frist auf dem Markt.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>Anbietender Manager (Kickbase-User-Id); null, wenn Kickbase selbst anbietet.</summary>
+    public string? SellerId { get; set; }
+    public string? SellerName { get; set; }
 
     public double MomentumScore { get; set; }
     public double LineupScore { get; set; }

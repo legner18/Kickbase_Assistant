@@ -12,6 +12,8 @@ public class OwnMarketOffer
     public int OfferPrice { get; set; }
     public int MarketValue { get; set; }
     public int ListingPrice { get; set; }
-    public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>Null bei Angeboten von Managern: die stehen ohne Frist auf dem Markt.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

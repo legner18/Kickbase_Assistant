@@ -64,6 +64,14 @@ public class MarketAlertDetectorTests
     }
 
     [Fact]
+    public void EndedBids_OnManagerListingWithoutExpiry_IsEnded()
+    {
+        var ended = MarketAlertDetector.EndedBids([Bid() with { ExpiresAt = null }], new HashSet<string>(), new HashSet<string>(), Now);
+
+        Assert.Single(ended);
+    }
+
+    [Fact]
     public void DecideTransferResult_IBoughtHim_Won()
     {
         var decision = MarketAlertDetector.DecideTransferResult(Pending(), "Lukas", [Transfer(" lukas ")], isInMySquad: false, Now);

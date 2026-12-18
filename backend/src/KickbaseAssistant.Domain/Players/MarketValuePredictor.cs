@@ -36,6 +36,19 @@ public static class MarketValuePredictor
     public static double PredictChangeOverUpdates(double currentValue, double predictedChangePercent, int updateCount) =>
         updateCount <= 0 ? 0 : currentValue * (Math.Pow(1 + predictedChangePercent / 100.0, updateCount) - 1);
 
+    /// <summary>Das letzte Marktwert-Update vor <paramref name="time"/>.</summary>
+    public static DateTimeOffset LastUpdateBefore(DateTimeOffset time, TimeZoneInfo timeZone)
+    {
+        var local = TimeZoneInfo.ConvertTime(time, timeZone).DateTime;
+        var update = local.Date.AddHours(DailyUpdateHour);
+        if (update >= local)
+        {
+            update = update.AddDays(-1);
+        }
+
+        return new DateTimeOffset(update, timeZone.GetUtcOffset(update)).ToUniversalTime();
+    }
+
     public static int CountUpdatesUntil(DateTimeOffset from, DateTimeOffset until, TimeZoneInfo timeZone)
     {
         if (until <= from)

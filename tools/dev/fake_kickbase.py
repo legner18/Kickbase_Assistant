@@ -8,7 +8,8 @@ Konten (Passwort jeweils "richtig"):
 
 Markt, Kontostand, Kader, Aufstellung und Transfers liegen im Speicher und ändern sich durch die
 schreibenden Endpunkte; ein Neustart setzt alles zurück. In t1 stehen p5 und p6 von Kickbase auf dem
-Markt und p2 von u1 mit zwei Geboten (Anna, Chris). Spieler-Ids passen zu sample-data.sql.
+Markt (auf p6 bietet u1), p4 von Anna und p2 von u1 mit zwei Geboten (Anna, Chris). Angebote von Managern
+laufen wie bei Kickbase nicht ab. Spieler-Ids passen zu sample-data.sql.
 
 Alle anderen Kickbase-Endpunkte antworten mit 404; die App fällt dann auf ihre gespeicherten Daten
 zurück. GET /calls zeigt die Logins und die letzten schreibenden Aufrufe mit Zeitstempel.
@@ -113,11 +114,13 @@ def new_league_state(league_id):
         "u1": ["p1", "p2", "p3", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17"],
         "m2": ["p4"],
     }
-    # Spieler-Id -> Angebot; "seller" None = Kickbase; "offers": Gebots-Id -> {"u", "uop"}.
+    # Spieler-Id -> Angebot; "seller" None = Kickbase; "ends" None = ohne Ablauf (Angebote von Managern);
+    # "offers": Gebots-Id -> {"u", "uop"}.
     state["market"] = {
         "p5": {"seller": None, "prc": 6400000, "ends": now + 3 * 3600, "offers": {"o-90": {"u": "m3", "uop": 6600000}}},
-        "p6": {"seller": None, "prc": 11800000, "ends": now + 20 * 3600, "offers": {}},
-        "p2": {"seller": "u1", "prc": 9500000, "ends": now + 30 * 3600, "offers": {
+        "p6": {"seller": None, "prc": 11800000, "ends": now + 20 * 3600, "offers": {"o-93": {"u": "u1", "uop": 12100000}}},
+        "p4": {"seller": "m2", "prc": 23000000, "ends": None, "offers": {}},
+        "p2": {"seller": "u1", "prc": 9500000, "ends": None, "offers": {
             "o-91": {"u": "m2", "uop": 9100000},
             "o-92": {"u": "m3", "uop": 8800000},
         }},
@@ -137,8 +140,10 @@ def market_item(player_id, listing, user_id):
     name, team, pos, mv, points, avg = PLAYERS.get(player_id, (player_id, "1", 3, 1000000, 0, 0))
     item = {
         "i": player_id, "n": name, "tid": team, "pos": pos, "mv": mv, "prc": listing["prc"], "p": points, "ap": avg,
-        "ofc": len(listing["offers"]), "exs": max(0, int(listing["ends"] - time.time())),
+        "ofc": len(listing["offers"]),
     }
+    if listing["ends"]:
+        item["exs"] = max(0, int(listing["ends"] - time.time()))
     if listing["seller"]:
         item["u"] = {"i": listing["seller"], "n": MANAGERS.get(listing["seller"], listing["seller"])}
     if listing["seller"] == user_id:
@@ -342,12 +347,18 @@ class Handler(BaseHTTPRequestHandler):
             pid, price = str(body.get("pi")), int(body.get("prc") or 0)
             if pid not in squad or pid in market or price <= 0:
                 return self.error(400, "Cannot list player")
-            market[pid] = {"seller": uid, "prc": price, "ends": time.time() + 24 * 3600, "offers": {}}
+            market[pid] = {"seller": uid, "prc": price, "ends": None, "offers": {}}
             return self.send(200, {})
 
         if len(parts) >= 2 and parts[0] == "market":
             pid = parts[1]
             listing = market.get(pid)
+            # Sofortverkauf an Kickbase zum Marktwert, mit oder ohne Angebot auf dem Markt.
+            if method == "POST" and parts[2:] == ["sell"]:
+                if pid not in squad:
+                    return self.error(404, "Player not in squad")
+                record_transfer(state, pid, None, uid, PLAYERS[pid][3])
+                return self.send(200, {})
             if not listing:
                 return self.error(404, "Player not on market")
             if method == "DELETE" and len(parts) == 2:
@@ -371,7 +382,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Offer not found")
                 del listing["offers"][parts[3]]
                 return self.send(200, {})
-            if method == "DELETE" and len(parts) == 5 and parts[2] == "offers" and parts[4] in ("accept", "decline"):
+            if len(parts) == 5 and parts[2] == "offers" and parts[4] in ("accept", "decline"):
+                if method != "POST":
+                    return self.error(405, "Method Not Allowed")
                 offer = listing["offers"].get(parts[3])
                 if listing["seller"] != uid or not offer:
                     return self.error(404, "Offer not found")

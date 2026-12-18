@@ -45,6 +45,11 @@ public class MarketActionsController(MarketActionService marketActions) : Contro
     public async Task<ActionResult<MarketPlayerState>> DeclineOffer(string leagueId, string playerId, string offerId, CancellationToken ct) =>
         await marketActions.DeclineOfferAsync(leagueId, User.UserId(), playerId, offerId, ct);
 
+    /// <summary>Sofort an Kickbase verkaufen; price ist der Marktwert, den der Benutzer bestätigt hat.</summary>
+    [HttpPost("sell")]
+    public async Task<ActionResult<MarketPlayerState>> SellToKickbase(string leagueId, string playerId, PriceRequest request, CancellationToken ct) =>
+        await marketActions.SellToKickbaseAsync(leagueId, User.UserId(), playerId, ToPrice(request.Price), ct);
+
     /// <summary>Kickbase rechnet mit ganzen Euro bis int.MaxValue.</summary>
     internal static int ToPrice(long price) => price switch
     {

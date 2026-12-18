@@ -1,12 +1,13 @@
 namespace KickbaseAssistant.Domain.Players;
 
 /// <summary>Stand einer Zeile in MarketScanResults, soweit ihn die Listung ändern kann.</summary>
-public readonly record struct MarketScanRowState(string PlayerId, int Price, int OfferCount, DateTimeOffset ExpiresAt);
+public readonly record struct MarketScanRowState(
+    string PlayerId, int Price, int OfferCount, DateTimeOffset? ExpiresAt, string? SellerId = null);
 
 /// <param name="NewListings">Neu auf dem Markt und in diesem Lauf zu bewerten (höchstens so viele wie erlaubt, in Marktreihenfolge).</param>
 /// <param name="DeferredCount">Weitere neue Spieler, die erst in einem der nächsten Läufe drankommen.</param>
 /// <param name="GonePlayerIds">Nicht mehr auf dem Markt (verkauft oder zurückgezogen): ihre Zeilen fallen weg.</param>
-/// <param name="ChangedListings">Weiter auf dem Markt, aber Preis, Zahl der Gebote oder Ablauf haben sich geändert.</param>
+/// <param name="ChangedListings">Weiter auf dem Markt, aber Preis, Zahl der Gebote, Ablauf oder Verkäufer haben sich geändert.</param>
 public sealed record MarketScanUpdate(
     IReadOnlyList<MarketListingSnapshot> NewListings,
     int DeferredCount,
@@ -19,8 +20,8 @@ public sealed record MarketScanUpdate(
 /// <summary>
 /// Vergleicht die Markt-Liste der App (MarketScanResults einer Liga) mit dem aktuellen Kickbase-Markt,
 /// damit LiveMarketJob sie zwischen zwei Transfermarkt-Scans jede Minute nachführen kann: Neue
-/// Angebote kommen dazu, verschwundene fallen weg, bei den übrigen werden Preis, Gebote und Ablauf
-/// übernommen. Reine Rechenlogik ohne DB und HTTP, wie MarketChangeDetector.
+/// Angebote kommen dazu, verschwundene fallen weg, bei den übrigen werden Preis, Gebote, Ablauf und
+/// Verkäufer übernommen. Reine Rechenlogik ohne DB und HTTP, wie MarketChangeDetector.
 /// </summary>
 public static class MarketScanSync
 {
@@ -55,5 +56,10 @@ public static class MarketScanSync
     public static bool HasChanged(MarketScanRowState row, MarketListingSnapshot listing) =>
         row.Price != listing.Price
         || row.OfferCount != listing.OfferCount
-        || (row.ExpiresAt - listing.ExpiresAt).Duration() >= ExpiryTolerance;
+        || row.SellerId != listing.SellerId
+        || ExpiryMoved(row.ExpiresAt, listing.ExpiresAt);
+
+    /// <summary>Anderer Ablauf als bisher, Wackler unter <see cref="ExpiryTolerance"/> ausgenommen.</summary>
+    public static bool ExpiryMoved(DateTimeOffset? before, DateTimeOffset? after) =>
+        before is { } from && after is { } to ? (from - to).Duration() >= ExpiryTolerance : before != after;
 }
