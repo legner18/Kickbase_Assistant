@@ -55,6 +55,9 @@
       </thead>
       <tbody>
         @for (entry of sorted(); track entry.playerId) {
+          @if (dividers().get(entry.playerId); as text) {
+            <tr class="divider"><td colspan="10"><span>{{ text }}</span></td></tr>
+          }
           <tr class="clickable-row" (click)="openPlayer(entry.playerId)">
             <td class="sticky-col">{{ entry.playerName }}</td>
             <td>{{ entry.teamName ?? entry.teamId }}</td>

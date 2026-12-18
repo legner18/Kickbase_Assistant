@@ -249,7 +249,7 @@
                   <span class="muted">–</span>
                 }
               </td>
-              <td>{{ listing.expiresAt | date: 'dd.MM. HH:mm' }}</td>
+              <td>{{ listing.expiresAt ? (listing.expiresAt | date: 'dd.MM. HH:mm') : 'läuft nicht ab' }}</td>
             </tr>
           }
         </tbody>

@@ -114,7 +114,8 @@ export interface OwnMarketOffer {
   offerPrice: number;
   marketValue: number;
   listingPrice: number;
-  expiresAt: string;
+  /** Null bei Angeboten von Managern: die laufen nicht ab. */
+  expiresAt: string | null;
   updatedAt: string;
 }
 
@@ -149,7 +150,8 @@ export interface SimulatorMarketPlayer {
   position: number;
   marketValue: number;
   price: number;
-  expiresAt: string;
+  /** Null bei Angeboten von Managern: die laufen nicht ab. */
+  expiresAt: string | null;
   ownerManagerName: string | null;
   ownOfferPrice: number | null;
 }
@@ -384,7 +386,10 @@ export interface MarketScanEntry {
   position: number;
   price: number;
   offerCount: number;
-  expiresAt: string;
+  /** Null bei Angeboten von Managern: die laufen nicht ab. */
+  expiresAt: string | null;
+  /** Letztes Marktwert-Update (22 Uhr) vor dem Ablauf; null, wenn bis dahin keines mehr kommt. */
+  lastValueUpdateAt: string | null;
   momentumScore: number;
   lineupScore: number;
   fixtureScore: number;
