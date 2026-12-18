@@ -3,6 +3,7 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -39,6 +40,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// die Liste jede Minute nach (MarketScanLiveUpdater) und bewertet neue Angebote mit den hier geladenen
 /// Tabellen- und Spielplandaten (MarketScanState) - läuft gerade der Scan, wartet er kurz darauf.
 /// </summary>
+[JobInfo("Transfermarkt-Scan", "Bewertet alle Spieler auf dem Transfermarkt und im eigenen Kader.")]
 public class TransferMarketScanJob(
     KickbaseApiClient kickbaseApiClient,
     MarketPlayerScorer scorer,

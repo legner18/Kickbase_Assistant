@@ -2,6 +2,7 @@ using KickbaseAssistant.Domain.News;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.LigaInsider;
 using KickbaseAssistant.Infrastructure.Notifications;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -17,6 +18,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Aufstellungs-Wächter); welche schon dran waren, merkt sich <see cref="SeenClubNews"/>. Ein Fehler
 /// dort hält die News nicht auf - sie sind dann schon verschickt.
 /// </summary>
+[JobInfo("News von LigaInsider", "Sucht neue Meldungen und offizielle Aufstellungen und verschickt sie als Push.")]
 [DisallowConcurrentExecution]
 public class LigaInsiderNewsJob(
     LigaInsiderClient ligaInsiderClient,

@@ -3,6 +3,7 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -30,6 +31,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// transfer, TransferFollowUpService already adds it for the managers involved (without overpay,
 /// which the next run here fills in); LeagueDataLock keeps both from inserting the same row at once.
 /// </summary>
+[JobInfo("Liga-Analyse", "Lädt Transfers, Kontostände und Punkte aller Manager.")]
 [DisallowConcurrentExecution]
 public class LeagueAnalysisJob(
     KickbaseApiClient kickbaseApiClient,

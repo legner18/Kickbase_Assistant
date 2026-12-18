@@ -45,6 +45,24 @@ npm_in() {
   fi
 }
 
+# Postgres-Zugang für die Api-Tests: ein Konto, das Datenbanken und Rollen anlegen darf. Die Tests
+# legen sich eine eigene Datenbank an und löschen sie wieder; ohne Postgres werden sie übersprungen.
+prepare_test_database() {
+  command -v psql >/dev/null || { echo "Postgres fehlt - Datenbank-Tests werden übersprungen"; return 0; }
+  sudo service postgresql start >/dev/null 2>&1 || true
+  if sudo -u postgres psql -qAtX -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kbtest') THEN CREATE ROLE kbtest; END IF;
+  ALTER ROLE kbtest LOGIN CREATEDB CREATEROLE PASSWORD 'kbtest';
+END $$;
+SQL
+  then
+    export KB_TEST_DATABASE="Host=localhost;Port=5432;Username=kbtest;Password=kbtest"
+  else
+    echo "Testkonto in Postgres ließ sich nicht anlegen - Datenbank-Tests werden übersprungen"
+  fi
+}
+
 ensure_dotnet_ef() {
   dotnet ef --version >/dev/null 2>&1 || dotnet tool install -g dotnet-ef --version '10.*' >/dev/null
 }

@@ -22,20 +22,6 @@ export interface AuthSessionInfo {
   current: boolean;
 }
 
-export type AccountStatus = 'Pending' | 'Approved' | 'Blocked';
-
-export interface AdminUserInfo {
-  id: string;
-  name: string;
-  email: string;
-  status: AccountStatus;
-  isAdmin: boolean;
-  createdAt: string;
-  lastLoginAt: string | null;
-  passwordRejected: boolean;
-  leagueCount: number;
-}
-
 /**
  * Anmeldung mit dem Kickbase-Konto. Der Server prüft E-Mail und Passwort bei Kickbase und setzt ein
  * HttpOnly-Cookie; die Web-App merkt sich nur, wer angemeldet ist. Das Passwort selbst speichert
@@ -96,17 +82,5 @@ export class AuthService {
 
   revokeSession(id: number): Promise<unknown> {
     return firstValueFrom(this.http.delete(`${API_BASE_URL}/api/auth/sessions/${id}`));
-  }
-
-  getUsers(): Promise<AdminUserInfo[]> {
-    return firstValueFrom(this.http.get<AdminUserInfo[]>(`${API_BASE_URL}/api/admin/users`));
-  }
-
-  approveUser(id: string): Promise<unknown> {
-    return firstValueFrom(this.http.post(`${API_BASE_URL}/api/admin/users/${encodeURIComponent(id)}/approve`, {}));
-  }
-
-  blockUser(id: string): Promise<unknown> {
-    return firstValueFrom(this.http.post(`${API_BASE_URL}/api/admin/users/${encodeURIComponent(id)}/block`, {}));
   }
 }

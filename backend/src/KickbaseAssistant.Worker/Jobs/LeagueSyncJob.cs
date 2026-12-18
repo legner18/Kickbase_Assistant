@@ -1,6 +1,7 @@
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Users;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -10,6 +11,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Stündlicher Liga-Sync je Konto, damit neue Ligen und verlassene (zu archivierende) Ligen zügig
 /// erkannt werden, statt nur einmal täglich als Nebeneffekt von MarketValueSnapshotJob.
 /// </summary>
+[JobInfo("Ligen abgleichen", "Entdeckt neue Ligen der Benutzer und archiviert verlassene.")]
 public class LeagueSyncJob(LeagueSyncService leagueSyncService, AppDbContext dbContext, ILogger<LeagueSyncJob> logger) : IJob
 {
     public async Task Execute(IJobExecutionContext context)

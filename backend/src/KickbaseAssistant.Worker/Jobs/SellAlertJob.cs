@@ -7,6 +7,7 @@ using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Notifications;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -27,6 +28,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// KI"). Deliberately excludes items with an all-clear keyword like "Entwarnung" to cut obvious
 /// false positives (a resolved injury scare showing up as a fresh sell signal).
 /// </summary>
+[JobInfo("Verkaufs-Alarme", "Meldet Spieler im eigenen Kader, deren Marktwert zu fallen droht.")]
 public class SellAlertJob(
     KickbaseApiClient kickbaseApiClient,
     AlertPushService alertPushService,

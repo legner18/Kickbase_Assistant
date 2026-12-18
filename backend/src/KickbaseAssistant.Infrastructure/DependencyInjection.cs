@@ -3,6 +3,7 @@ using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.LigaInsider;
 using KickbaseAssistant.Infrastructure.Market;
+using KickbaseAssistant.Infrastructure.Monitoring;
 using KickbaseAssistant.Infrastructure.Odds;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Notifications;
@@ -39,16 +40,15 @@ public static class DependencyInjection
     {
         services.Configure<KickbaseOptions>(configuration.GetSection(KickbaseOptions.SectionName));
 
-        // Ein Aufruf ohne Antwort soll Jobs, Benachrichtigungen und die App nicht lange aufhalten (Vorgabe: 100 s).
-        var timeout = TimeSpan.FromSeconds(20);
-
         services.AddHttpClient(KickbaseHttpClientNames.Anonymous, (sp, client) =>
         {
             client.BaseAddress = new Uri(
                 configuration[$"{KickbaseOptions.SectionName}:BaseUrl"] ?? "https://api.kickbase.com");
-            client.Timeout = timeout;
-        });
+            client.Timeout = KickbaseHttpClientNames.Timeout;
+        }).AddHttpMessageHandler<KickbaseCallCountingHandler>();
 
+        services.AddSingleton<KickbaseCallCounter>();
+        services.AddTransient<KickbaseCallCountingHandler>();
         services.AddTransient<KickbaseAuthHandler>();
         services.Configure<AccountOptions>(configuration.GetSection(AccountOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
@@ -60,8 +60,10 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri(
                 configuration[$"{KickbaseOptions.SectionName}:BaseUrl"] ?? "https://api.kickbase.com");
-            client.Timeout = timeout;
-        }).AddHttpMessageHandler<KickbaseAuthHandler>();
+            client.Timeout = KickbaseHttpClientNames.Timeout;
+        })
+            .AddHttpMessageHandler<KickbaseAuthHandler>()
+            .AddHttpMessageHandler<KickbaseCallCountingHandler>();
 
         services.AddScoped<KickbaseApiClient>();
         services.AddMemoryCache();
@@ -72,6 +74,28 @@ public static class DependencyInjection
         services.AddScoped<MarketActionService>();
         services.AddScoped<PreparedBidService>();
         services.AddScoped<LineupService>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Speichert für den Admin-Bereich, was im Programm läuft (siehe <see cref="MonitoringWriter"/>):
+    /// die Aufrufe bei Kickbase und, wenn <see cref="JobMonitor"/> registriert ist, die Jobs.
+    /// </summary>
+    public static IServiceCollection AddKickbaseAssistantMonitoring(this IServiceCollection services, string sourceName)
+    {
+        services.AddSingleton(new MonitoringSource(sourceName));
+        services.AddHostedService<MonitoringWriter>();
+
+        return services;
+    }
+
+    /// <summary>Misst laufend die Auslastung des Servers (siehe <see cref="ServerMonitor"/>). Nur für die Api.</summary>
+    public static IServiceCollection AddKickbaseAssistantServerMonitor(this IServiceCollection services)
+    {
+        services.AddSingleton<ServiceStatusReader>();
+        services.AddSingleton<ServerMonitor>();
+        services.AddHostedService(provider => provider.GetRequiredService<ServerMonitor>());
 
         return services;
     }

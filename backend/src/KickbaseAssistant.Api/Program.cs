@@ -5,6 +5,8 @@ using KickbaseAssistant.Api.Controllers;
 using KickbaseAssistant.Api.Realtime;
 using KickbaseAssistant.Infrastructure;
 using KickbaseAssistant.Infrastructure.Auth;
+using KickbaseAssistant.Infrastructure.Database;
+using KickbaseAssistant.Infrastructure.Monitoring;
 using KickbaseAssistant.Infrastructure.Realtime;
 using KickbaseAssistant.Infrastructure.Users;
 using Microsoft.AspNetCore.Authentication;
@@ -18,6 +20,13 @@ builder.Services.AddKickbaseAssistantDatabase(builder.Configuration);
 builder.Services.AddKickbaseAssistantWebPush(builder.Configuration);
 // Nur für die Anmeldung: prüft Kickbase-Zugangsdaten und lädt die Ligen eines neuen Kontos.
 builder.Services.AddKickbaseAssistantKickbaseClient(builder.Configuration);
+
+// Admin-Bereich: Datenübersicht, Nur-Lese-Zugang zur Datenbank, gezählte Kickbase-Aufrufe und
+// Auslastung des Servers.
+builder.Services.AddKickbaseAssistantMonitoring("Api");
+builder.Services.AddKickbaseAssistantServerMonitor();
+builder.Services.AddScoped<DataOverviewService>();
+builder.Services.AddSingleton<ReadOnlyDatabase>();
 
 builder.Services.AddControllers(options => options.Filters.Add<LeagueAccessFilter>())
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -71,6 +80,11 @@ if (string.IsNullOrWhiteSpace(app.Configuration[$"{LiveHubOptions.SectionName}:P
 if (!app.Services.GetRequiredService<CredentialProtector>().IsConfigured)
 {
     app.Logger.LogWarning("Accounts:EncryptionKey ist nicht gesetzt - niemand kann sich mit seinem Kickbase-Konto anmelden.");
+}
+
+if (string.IsNullOrWhiteSpace(app.Configuration.GetConnectionString(ReadOnlyDatabase.ConnectionName)))
+{
+    app.Logger.LogWarning("ConnectionStrings:ReadOnly ist nicht gesetzt - die Datenbank-Seite im Admin-Bereich bleibt aus.");
 }
 
 app.UseForwardedHeaders();

@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { adminGuard } from './core/admin.guard';
 import { AppSettingsComponent } from './pages/app-settings/app-settings.component';
 import { ArchivedLeaguesComponent } from './pages/archived-leagues/archived-leagues.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
@@ -35,5 +36,10 @@ export const routes: Routes = [
   { path: 'news', component: NewsComponent },
   { path: 'app', component: AppSettingsComponent },
   { path: 'archiv', component: ArchivedLeaguesComponent },
+  {
+    path: 'admin',
+    canMatch: [adminGuard],
+    loadChildren: () => import('./pages/admin/admin.routes').then((m) => m.adminRoutes),
+  },
   { path: '**', redirectTo: '' },
 ];

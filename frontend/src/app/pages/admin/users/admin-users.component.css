@@ -1,0 +1,122 @@
+.waiting {
+  border-color: color-mix(in srgb, var(--status-warning) 55%, transparent);
+}
+
+.user-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.user-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  min-width: 0;
+}
+
+.user-title h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-mail {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.user-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.login-fact {
+  grid-column: span 2;
+}
+
+.checked {
+  margin-left: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.login-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+details,
+.no-devices {
+  margin: 1rem 0 0;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--gridline);
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.device-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 1rem 2rem;
+  margin-top: 0.9rem;
+  color: var(--text-primary);
+}
+
+.device-groups h3 {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.device-groups ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.device-groups li {
+  padding: 0.45rem 0;
+  overflow-wrap: anywhere;
+}
+
+.device-groups li + li {
+  border-top: 1px solid var(--gridline);
+}
+
+.device-note {
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .login-fact {
+    grid-column: 1 / -1;
+  }
+
+  .user-actions {
+    width: 100%;
+  }
+
+  .user-actions button {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+/* Genug Platz: alle Angaben in einer Zeile statt mit einem einzelnen Nachzügler. */
+@media (min-width: 1100px) {
+  .facts {
+    grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+  }
+
+  .login-fact {
+    grid-column: auto;
+  }
+}

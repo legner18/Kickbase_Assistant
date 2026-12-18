@@ -7,6 +7,7 @@ using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Users;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -23,6 +24,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Vorabend des Spieltags (21 Uhr) trägt der Push zusätzlich eine Verkaufsplaner-Empfehlung
 /// ("Deadline-Plan"), damit noch vor dem 22-Uhr-MW-Update reagiert werden kann.
 /// </summary>
+[JobInfo("Kontostand-Wächter", "Prüft Kontostand und Kreditrahmen und warnt vor dem Anpfiff.")]
 public class BalanceGuardJob(
     KickbaseApiClient kickbaseApiClient,
     AlertPushService alertPushService,

@@ -1,6 +1,7 @@
 using KickbaseAssistant.Domain.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Market;
+using KickbaseAssistant.Domain.Monitoring;
 using KickbaseAssistant.Domain.News;
 using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Players;
@@ -45,6 +46,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
     public DbSet<PreparedBid> PreparedBids => Set<PreparedBid>();
     public DbSet<DreamTeamPlan> DreamTeamPlans => Set<DreamTeamPlan>();
+    public DbSet<JobStatus> JobStatuses => Set<JobStatus>();
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
+    public DbSet<ServiceHeartbeat> ServiceHeartbeats => Set<ServiceHeartbeat>();
+    public DbSet<KickbaseCallStat> KickbaseCallStats => Set<KickbaseCallStat>();
+    public DbSet<ServerSample> ServerSamples => Set<ServerSample>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -79,6 +85,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             user.Property(entity => entity.Name).IsRequired().HasMaxLength(200);
             user.Property(entity => entity.EncryptedPassword).IsRequired().HasMaxLength(1000);
             user.Property(entity => entity.Status).HasConversion<string>().HasMaxLength(10);
+            user.Property(entity => entity.KickbaseCheckError).HasMaxLength(AppUser.MaxCheckErrorLength);
             user.Ignore(entity => entity.CanSync);
 
             user.HasIndex(entity => entity.Email);
@@ -434,5 +441,44 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasForeignKey(x => x.PlayerId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        builder.Entity<JobStatus>(status =>
+        {
+            status.HasKey(entity => entity.JobName);
+            status.Property(entity => entity.JobName).HasMaxLength(100);
+            status.Property(entity => entity.Label).HasMaxLength(100);
+            status.Property(entity => entity.Description).HasMaxLength(500);
+            status.Property(entity => entity.Schedule).HasMaxLength(200);
+            status.Property(entity => entity.LastOutcome).HasConversion<string>().HasMaxLength(10);
+            status.Property(entity => entity.LastMessage).HasMaxLength(JobRun.MaxMessageLength);
+            status.Property(entity => entity.LastProblem).HasMaxLength(JobRun.MaxMessageLength);
+        });
+
+        builder.Entity<JobRun>(run =>
+        {
+            run.Property(entity => entity.Id).ValueGeneratedNever();
+            run.Property(entity => entity.JobName).HasMaxLength(100);
+            run.Property(entity => entity.Outcome).HasConversion<string>().HasMaxLength(10);
+            run.Property(entity => entity.Message).HasMaxLength(JobRun.MaxMessageLength);
+
+            run.HasIndex(entity => new { entity.JobName, entity.LastStartedAt });
+            run.HasIndex(entity => entity.LastStartedAt);
+        });
+
+        builder.Entity<ServiceHeartbeat>(heartbeat =>
+        {
+            heartbeat.HasKey(entity => entity.Service);
+            heartbeat.Property(entity => entity.Service).HasMaxLength(20);
+        });
+
+        builder.Entity<KickbaseCallStat>(stat =>
+        {
+            stat.HasKey(entity => new { entity.Hour, entity.Source });
+            stat.Property(entity => entity.Source).HasMaxLength(20);
+            stat.Property(entity => entity.LastProblem).HasMaxLength(KickbaseCallStat.MaxProblemLength);
+            stat.Ignore(entity => entity.LastProblemAt);
+        });
+
+        builder.Entity<ServerSample>(sample => sample.HasKey(entity => entity.Minute));
     }
 }

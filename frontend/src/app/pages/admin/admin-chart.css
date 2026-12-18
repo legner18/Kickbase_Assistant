@@ -1,0 +1,86 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  margin: 0.4rem 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.plot {
+  position: relative;
+  border-radius: var(--radius-sm);
+}
+
+svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.grid-line {
+  stroke: var(--gridline);
+}
+
+.axis-label {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  width: max-content;
+  padding: 0.45rem 0.65rem;
+  transform: translateX(1.1rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow);
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.tooltip-left {
+  transform: translateX(calc(-100% - 1.1rem));
+}
+
+.tooltip-visible {
+  visibility: visible;
+}
+
+.tooltip strong,
+.tooltip-title {
+  color: var(--text-primary);
+}
+
+.key {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+  border-radius: 2px;
+}
+
+.legend .key {
+  margin-right: 0;
+}

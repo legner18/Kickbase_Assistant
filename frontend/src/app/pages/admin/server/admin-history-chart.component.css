@@ -1,0 +1,56 @@
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-bottom: 0.4rem;
+}
+
+h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+header .legend {
+  margin: 0;
+}
+
+.main,
+.peak {
+  --line: var(--series-blue);
+}
+
+.second {
+  --line: var(--series-orange);
+}
+
+.key {
+  background: var(--line);
+}
+
+.line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.line.peak {
+  stroke-width: 1;
+}
+
+.peak {
+  opacity: 0.65;
+}
+
+.crosshair {
+  stroke: var(--text-muted);
+}
+
+.dot {
+  fill: var(--line);
+  stroke: var(--surface-card);
+  stroke-width: 2;
+}

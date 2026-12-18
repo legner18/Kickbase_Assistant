@@ -8,6 +8,7 @@ using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Realtime;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -41,6 +42,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// der beteiligten Manager werden sofort nachgeladen, wer die Meldung antippt, sieht schon den neuen
 /// Stand. Deshalb kommen die eigenen Gebote ("Transfer geschafft") erst nach Markt und Aktivitäten dran.
 /// </summary>
+[JobInfo("Live-Transfermarkt", "Meldet neue Angebote, Gebote und Transfers; nachts ohne Abruf.")]
 [DisallowConcurrentExecution]
 public class LiveMarketJob(
     KickbaseApiClient kickbaseApiClient,

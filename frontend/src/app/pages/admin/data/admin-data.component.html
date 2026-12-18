@@ -1,0 +1,56 @@
+@if (loadError(); as text) {
+  <app-admin-load-error [message]="text" (retry)="load()" />
+} @else if (overview()) {
+  @let data = overview()!;
+  <div class="admin-bar">
+    <p role="status">
+      @if (issues(); as text) {
+        <strong class="issues">{{ text }}</strong>
+      } @else {
+        <strong class="fine">Alles vollständig und aktuell</strong>
+      }
+      · Stand {{ data.checkedAt | when: now() }}
+    </p>
+    <div class="toolbar">
+      <label class="switch">
+        <input type="checkbox" [checked]="onlyIssues()" (change)="onOnlyIssuesChange($event)" />
+        Nur Auffälliges
+      </label>
+      <button type="button" class="icon-btn" [disabled]="loading()" (click)="load()" aria-label="Aktualisieren" title="Aktualisieren">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 4v5h-5" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  @for (section of visibleSections(); track section.title) {
+    <section>
+      <h2>{{ section.title }}</h2>
+      <p class="section-hint">{{ section.hint }}</p>
+      @for (card of section.cards; track card.id) {
+        <details class="card" [open]="card.hasIssues || section.cards.length === 1">
+          <summary>
+            <span class="card-title">{{ card.title }}</span>
+            @if (card.status; as status) {
+              <span class="badge" [class]="status.css">{{ status.text }}</span>
+            }
+            @if (card.note) {
+              <span class="card-note">{{ card.note }}</span>
+            }
+          </summary>
+          @if (card.groups.length > 0) {
+            <app-admin-data-table [groups]="card.groups" [now]="now()" />
+          } @else {
+            <p class="nothing">Hier ist nichts gespeichert.</p>
+          }
+        </details>
+      }
+    </section>
+  } @empty {
+    <div class="card"><p class="empty-state">Nichts Auffälliges. Alle erwarteten Daten sind da und aktuell.</p></div>
+  }
+} @else {
+  <div class="card"><div class="skeleton" style="height: 220px"></div></div>
+  <div class="card"><div class="skeleton" style="height: 220px"></div></div>
+}

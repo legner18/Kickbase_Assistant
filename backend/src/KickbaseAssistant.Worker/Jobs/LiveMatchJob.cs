@@ -9,11 +9,13 @@ using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Notifications;
 using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Realtime;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
+[JobInfo("Live-Spiele", "Lädt Punkte, Ereignisse und Zwischenstände laufender Spiele.")]
 [DisallowConcurrentExecution]
 public class LiveMatchJob(
     KickbaseApiClient kickbaseApiClient,

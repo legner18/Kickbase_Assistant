@@ -1,0 +1,148 @@
+@if (overview(); as data) {
+  @if (error(); as text) {
+    <p class="admin-message admin-message-bad" role="alert">{{ text }} Die Angaben unten sind der letzte bekannte Stand.</p>
+  }
+
+  <div class="card-grid">
+    @if (worker(); as state) {
+      <div class="card">
+        <div class="stat-label">Worker</div>
+        <div class="stat" [class]="state.css">{{ state.text }}</div>
+        <div class="stat-sub">
+          zuletzt gemeldet {{ state.lastSeenAt | when: loadedAt() }}<br />gestartet {{ state.startedAt | when: loadedAt() }}
+        </div>
+      </div>
+    }
+    @if (kickbase(); as state) {
+      <div class="card">
+        <div class="stat-label">Kickbase</div>
+        <div class="stat" [class]="state.css">{{ state.text }}</div>
+        <div class="stat-sub">
+          letzter Erfolg {{ state.lastSuccessAt | when: loadedAt() }}
+          @if (state.paused) {
+            <br /><strong class="warn">Live-Abfragen pausieren bis {{ state.livePausedUntil | when: loadedAt() }}</strong>
+          }
+          @if (state.lastProblemAt) {
+            <br />letztes Problem {{ state.lastProblemAt | when: loadedAt() }}
+          }
+        </div>
+        @if (state.lastProblem) {
+          <p class="problem-text" [class.problem-old]="state.state === 'Ok'">{{ state.lastProblem }}</p>
+        }
+      </div>
+      <div class="card">
+        <div class="stat-label">Aufrufe bei Kickbase</div>
+        <div class="stat">{{ state.calls | number: '1.0-0' : 'de' }}</div>
+        <div class="stat-sub">
+          in 24 Stunden, davon {{ state.callsThisHour | number: '1.0-0' : 'de' }} in der laufenden<br />
+          {{ state.failed | number: '1.0-0' : 'de' }} Fehler · {{ state.blocked | number: '1.0-0' : 'de' }} geblockt
+        </div>
+      </div>
+    }
+  </div>
+
+  <section class="card">
+    <h2>Aufrufe je Stunde</h2>
+    @if ((kickbase()?.calls ?? 0) > 0) {
+      <app-admin-calls-chart [hours]="data.kickbase.hours" />
+    } @else {
+      <p class="empty-state">In den letzten 24 Stunden gab es keine Aufrufe.</p>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Jobs</h2>
+    <p class="jobs-summary">
+      @if (problemSummary(); as text) {
+        <strong class="bad">{{ text }}.</strong>
+      } @else {
+        Kein Job mit Problemen.
+      }
+      Ein Klick auf den Namen zeigt die letzten Läufe.
+    </p>
+    <ul class="jobs">
+      @for (job of jobs(); track job.name) {
+        <li class="job" [class.job-warning]="job.problem === 'Warning'" [class.job-failed]="job.problem === 'Failed'">
+          <div>
+            <button
+              type="button"
+              class="job-toggle"
+              [attr.aria-expanded]="job.open"
+              [attr.aria-controls]="'runs-' + job.name"
+              (click)="onJobClick(job)"
+            >
+              <svg
+                class="expand-icon"
+                [class.expand-icon-open]="job.open"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+              {{ job.label }}
+            </button>
+            <p>{{ job.description }}</p>
+            <p class="muted">{{ job.schedule }}</p>
+          </div>
+
+          <div class="job-result">
+            @for (badge of job.badges; track badge.text) {
+              <span class="badge" [class]="badge.css">{{ badge.text }}</span>
+            }
+            @if (job.lastMessage) {
+              <p class="job-message" [class.job-message-loud]="job.problem">{{ job.lastMessage }}</p>
+            }
+            @if (job.problem) {
+              <p class="muted">Zuletzt ohne Problem: {{ job.lastSucceededAt | when: loadedAt() }}</p>
+            } @else if (job.lastProblemAt) {
+              <p class="job-message muted">
+                Früheres Problem {{ job.lastProblemAt | when: loadedAt() }}{{ job.lastProblem ? ': ' + job.lastProblem : '' }}
+              </p>
+            }
+          </div>
+
+          <dl class="job-times">
+            @if (job.state === 'Running') {
+              <div>
+                <dt>Läuft seit</dt>
+                <dd>{{ job.runningSince | when: loadedAt() }}</dd>
+              </div>
+            } @else {
+              <div>
+                <dt>Zuletzt</dt>
+                <dd>{{ job.lastStartedAt | when: loadedAt() }}</dd>
+              </div>
+            }
+            <div>
+              <dt>Dauer</dt>
+              <dd>{{ job.lastDurationMs | duration }}</dd>
+            </div>
+            <div>
+              <dt>Nächster</dt>
+              <dd>{{ job.nextRunAt | when: loadedAt() }}</dd>
+            </div>
+          </dl>
+
+          <div class="job-runs" [id]="'runs-' + job.name" [hidden]="!job.open">
+            @if (job.open) {
+              <app-admin-job-runs [jobName]="job.name" [version]="job.version" />
+            }
+          </div>
+        </li>
+      } @empty {
+        <li class="empty-state">Der Worker hat noch keine Jobs gemeldet.</li>
+      }
+    </ul>
+  </section>
+} @else if (error()) {
+  <app-admin-load-error [message]="error()!" (retry)="load()" />
+} @else {
+  <div class="card"><div class="skeleton" style="height: 90px"></div></div>
+  <div class="card"><div class="skeleton" style="height: 220px"></div></div>
+  <div class="card"><div class="skeleton" style="height: 320px"></div></div>
+}

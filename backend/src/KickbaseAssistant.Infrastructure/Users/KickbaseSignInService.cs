@@ -73,6 +73,8 @@ public class KickbaseSignInService(
         user.EncryptedPassword = credentialProtector.Protect(user.Id, password);
         user.CredentialsRejectedAt = null;
         user.LastLoginAt = now;
+        user.KickbaseCheckedAt = now;
+        user.KickbaseCheckError = null;
 
         if (user.Status != AppUserStatus.Blocked && await MayBecomeFirstAdminAsync(user.Id, ct))
         {

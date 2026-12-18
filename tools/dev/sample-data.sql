@@ -2,6 +2,7 @@
 -- Konten in fake_kickbase.py: u1 ("Owner Test") ist Mitglied in t1 und t2 und wird beim ersten
 -- Login Admin. In t1 gibt es Kader, Transfers, Markt, News, Marktwerte und Spieltage. Der eigene
 -- Kader von u1 in t1 (p1-p3, p7-p17) reicht für eine volle Elf und passt zu fake_kickbase.py.
+-- Am Ende stehen Konten, Läufe und Messwerte für den Admin-Bereich.
 
 INSERT INTO "Leagues" ("Id", "Name", "CompetitionId", "IsActive") VALUES
   ('t1', 'Bousching', '1', true),
@@ -276,3 +277,104 @@ INSERT INTO "LineupPredictions" ("PlayerId", "MatchdayNumber", "Status", "StartP
 INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent") VALUES
   ('t1', 'd19', 8300000, 1, now() + interval '14 hours', 55, 100, 50, 68, now(), 90000, 1.1, 15000, 0.2),
   ('t1', 'd26', 21700000, 0, now() + interval '1 day', 40, 20, 70, 41, now(), -300000, -1.4, -50000, -0.2);
+
+-- Admin-Bereich: weitere Konten mit fehlenden und veralteten Daten. u1 und u2 entstehen erst beim
+-- Login. Annas letzte Prüfung schlug fehl, bei Chris lehnt Kickbase das Passwort ab, Dana ist gesperrt.
+INSERT INTO "Users" ("Id", "Email", "Name", "EncryptedPassword", "Status", "IsAdmin", "CreatedAt", "LastLoginAt", "CredentialsRejectedAt", "KickbaseCheckedAt", "KickbaseCheckError") VALUES
+  ('m2', 'anna@test.local', 'Anna', 'beispiel', 'Approved', false, now() - interval '60 days', now() - interval '2 days', NULL, now() - interval '8 minutes', 'HTTP 503: GET /v4/user/me'),
+  ('m3', 'chris@test.local', 'Chris', 'beispiel', 'Approved', false, now() - interval '45 days', now() - interval '20 days', now() - interval '5 hours', now() - interval '5 hours', 'Kickbase lehnt das Passwort ab.'),
+  ('m4', 'dana@test.local', 'Dana', 'beispiel', 'Blocked', false, now() - interval '30 days', now() - interval '25 days', NULL, NULL, NULL);
+
+INSERT INTO "LeagueMembers" ("LeagueId", "UserId", "IsActive") VALUES
+  ('t1', 'm2', true),
+  ('t1', 'm3', true);
+
+INSERT INTO "LeagueBalanceStatuses" ("UserId", "LeagueId", "Balance", "CreditLimit", "Status", "NextMatchdayNumber", "NextKickoffAt", "RosterGaps", "UpdatedAt") VALUES
+  ('m2', 't1', 2500000, 0, 'Green', 15, now() + interval '3 days', '{}', now() - interval '30 hours');
+
+-- Token und Schlüssel sind erfunden; .invalid lässt sich nie erreichen.
+INSERT INTO "AuthSessions" ("UserId", "TokenHash", "DeviceName", "Client", "CreatedAt", "LastUsedAt", "ExpiresAt") VALUES
+  ('m2', md5('anna') || md5('app'), 'Android-App', 'App', now() - interval '40 days', now() - interval '3 hours', now() + interval '170 days'),
+  ('m2', md5('anna') || md5('web'), 'Firefox unter Windows', 'Web', now() - interval '2 days', now() - interval '2 days', now() + interval '178 days'),
+  ('m3', md5('chris') || md5('web'), 'Chrome unter Android', 'Web', now() - interval '20 days', now() - interval '6 days', now() + interval '170 days');
+INSERT INTO "PushDevices" ("UserId", "Channel", "Endpoint", "P256dh", "Auth", "NewsScope", "MutedAlerts", "QuietHoursEnabled", "QuietFromHour", "QuietToHour", "CreatedAt", "LastSeenAt") VALUES
+  ('u1', 'WebPush', 'https://push.invalid/owner', 'beispiel', 'beispiel', 'All', 256, false, 23, 7, now() - interval '50 days', now() - interval '1 hour'),
+  ('m2', 'Fcm', 'beispiel-geraet-anna', '', '', 'Squad', 352, true, 23, 7, now() - interval '40 days', now() - interval '3 hours');
+
+INSERT INTO "SellAlerts" ("UserId", "PlayerId", "Signal", "Reason", "CreatedAt", "Acknowledged") VALUES
+  ('u1', 'p10', 'InjuryNews', 'Felix Libero ist angeschlagen, der Einsatz ist fraglich.', now() - interval '20 hours', false),
+  ('u1', 'p2', 'MarketValueDrop', 'Der Marktwert fällt seit drei Tagen.', now() - interval '3 days', true);
+
+INSERT INTO "PreparedBids" ("UserId", "LeagueId", "PlayerId", "Price", "Status", "Error", "CreatedAt", "SentAt") VALUES
+  ('u1', 't1', 'p5', 6600000, 'Prepared', NULL, now() - interval '40 minutes', NULL);
+
+INSERT INTO "SquadPlayerScores" ("UserId", "LeagueId", "PlayerId", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt")
+SELECT "ManagerId", "LeagueId", "PlayerId", 55, 70, 50, 59, now() - interval '1 hour'
+FROM "SquadMemberships" WHERE "LeagueId" = 't1' AND "ManagerId" = 'u1';
+
+-- Läufe des Workers. Lokal läuft er nicht: 90 Sekunden nach dem Einspielen zeigt die Seite deshalb,
+-- dass er sich nicht mehr meldet.
+INSERT INTO "ServiceHeartbeats" ("Service", "StartedAt", "LastSeenAt") VALUES ('Worker', now() - interval '2 days 4 hours', now());
+
+INSERT INTO "JobStatuses" ("JobName", "Label", "Description", "Schedule", "LastStartedAt", "LastDurationMs", "LastOutcome", "LastMessage", "LastSucceededAt", "LastProblemAt", "LastProblem", "NextRunAt")
+SELECT name, label, description, schedule, now() - ago, ms, outcome, message,
+       CASE WHEN outcome = 'Succeeded' THEN now() - ago ELSE now() - ago - interval '1 day' END,
+       now() - problem_ago, problem, now() + next_in
+FROM (VALUES
+  ('LiveMatchJob', 'Live-Spiele', 'Lädt Punkte, Ereignisse und Zwischenstände laufender Spiele.', 'alle 5 Sekunden', interval '3 seconds', 180, 'Succeeded', NULL, interval '5 hours', 'Live-Spiele: Punkte für Spiel lp-m1 (Team 4) konnten nicht geladen werden. (HTTP 503)', interval '2 seconds'),
+  ('LiveMarketJob', 'Live-Transfermarkt', 'Meldet neue Angebote, Gebote und Transfers; nachts ohne Abruf.', 'jede Minute', interval '25 seconds', 640, 'Succeeded', 'Markt-Liste Bousching: 0 neu bewertet (-), 1 nicht mehr auf dem Markt, 2 aktualisiert.', interval '5 hours', 'Kickbase antwortet mit 429 - Pause bis 13:10 Uhr.', interval '35 seconds'),
+  ('OwnSquadSyncJob', 'Eigener Kader und Kontostand', 'Hält Kader und Kontostand der Benutzer aktuell; Pause nachts und beim Marktwert-Update.', 'alle 2 Minuten', interval '70 seconds', 910, 'Succeeded', NULL, NULL, NULL, interval '50 seconds'),
+  ('KickbaseHealthCheckJob', 'Kickbase-Login prüfen', 'Prüft für jedes Konto, ob die Anmeldung bei Kickbase noch funktioniert.', 'alle 15 Minuten', interval '8 minutes', 1240, 'Warning', 'Kickbase-Healthcheck: Anna konnte nicht geprüft werden. (HTTP 503)', interval '8 minutes', 'Kickbase-Healthcheck: Anna konnte nicht geprüft werden. (HTTP 503)', interval '7 minutes'),
+  ('MatchPointsBackfillJob', 'Punkte älterer Spiele', 'Holt nach und nach fehlende Punkte vergangener Spiele nach.', 'alle 10 Minuten', interval '6 minutes', 85, 'Succeeded', NULL, NULL, NULL, interval '4 minutes'),
+  ('LigaInsiderNewsJob', 'News von LigaInsider', 'Sucht neue Meldungen und offizielle Aufstellungen und verschickt sie als Push.', '6 bis 24 Uhr alle 5 Minuten', interval '3 minutes', 520, 'Succeeded', 'LigaInsider-News: 1 neue Meldung, 2 Geräte benachrichtigt.', NULL, NULL, interval '2 minutes'),
+  ('LeagueAnalysisJob', 'Liga-Analyse', 'Lädt Transfers, Kontostände und Punkte aller Manager.', 'alle 30 Minuten', interval '18 minutes', 4300, 'Succeeded', 'Liga-Analyse: 2 Ligen aktualisiert.', NULL, NULL, interval '12 minutes'),
+  ('BalanceGuardJob', 'Kontostand-Wächter', 'Prüft Kontostand und Kreditrahmen und warnt vor dem Anpfiff.', 'stündlich um halb', interval '33 minutes', 1100, 'Succeeded', NULL, NULL, NULL, interval '27 minutes'),
+  ('LeagueSyncJob', 'Ligen abgleichen', 'Entdeckt neue Ligen der Benutzer und archiviert verlassene.', 'stündlich zur vollen Stunde', interval '48 minutes', 760, 'Succeeded', NULL, NULL, NULL, interval '12 minutes'),
+  ('TransferMarketScanJob', 'Transfermarkt-Scan', 'Bewertet alle Spieler auf dem Transfermarkt und im eigenen Kader.', '8 bis 22 Uhr alle 2 Stunden, 22:30 Uhr', interval '1 hour 10 minutes', 18400, 'Succeeded', 'Transfermarkt-Scan Bousching: 24 Angebote bewertet.', NULL, NULL, interval '50 minutes'),
+  ('LeagueSquadSyncJob', 'Kader der Mitspieler', 'Lädt die Kader der anderen Manager.', '22:55 Uhr, 7:50 bis 21:50 Uhr alle 2 Stunden', interval '1 hour 20 minutes', 6200, 'Succeeded', NULL, NULL, NULL, interval '40 minutes'),
+  ('LigaInsiderScrapeJob', 'Aufstellungen von LigaInsider', 'Liest die voraussichtlichen Aufstellungen und warnt bei Änderungen im eigenen Kader.', '9, 13 und 18 Uhr', interval '3 hours', 41000, 'Failed', 'Abgebrochen: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.', interval '3 hours', 'Abgebrochen: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.', interval '2 hours'),
+  ('MarketValueSnapshotJob', 'Marktwerte der eigenen Kader', 'Speichert die neuen Marktwerte, sobald Kickbase sie nach 22 Uhr berechnet hat.', '22:01 bis 22:45 Uhr jede Minute', interval '17 hours', 2300, 'Succeeded', NULL, NULL, NULL, interval '6 hours'),
+  ('SellAlertJob', 'Verkaufs-Alarme', 'Meldet Spieler im eigenen Kader, deren Marktwert zu fallen droht.', '22:50 Uhr', interval '17 hours', 340, 'Succeeded', '1 neuer Verkaufs-Alarm.', NULL, NULL, interval '7 hours'),
+  ('BundesligaMarketValueJob', 'Marktwerte aller Spieler', 'Lädt Stammdaten und Marktwerte aller Bundesliga-Spieler.', '23:05 Uhr', interval '17 hours', 9800, 'Succeeded', 'Bundesliga-Marktwerte: 18 Vereine, 496 Spieler.', NULL, NULL, interval '7 hours'),
+  ('DailySummaryJob', 'Tageszusammenfassung', 'Schickt abends eine Übersicht als Push.', '23:15 Uhr', interval '16 hours', 450, 'Succeeded', NULL, NULL, NULL, interval '8 hours'),
+  ('PlayerMatchdayIngestJob', 'Spieltagspunkte der Spieler', 'Ergänzt fehlende Spieltage in der Leistungsübersicht.', '23:20 Uhr', interval '16 hours', 27500, 'Succeeded', NULL, NULL, NULL, interval '8 hours'),
+  ('BettingOddsJob', 'Wettquoten', 'Lädt die Quoten der nächsten Spiele; ohne Api-Schlüssel passiert nichts.', '9 und 17 Uhr', NULL, NULL, NULL, NULL, NULL, NULL, interval '1 hour')
+) job(name, label, description, schedule, ago, ms, outcome, message, problem_ago, problem, next_in);
+
+-- Häufige Jobs stehen je Stunde und Ergebnis in einer Zeile, seltene mit jedem Lauf.
+INSERT INTO "JobRuns" ("Id", "JobName", "Outcome", "StartedAt", "LastStartedAt", "RunCount", "DurationMs", "MaxDurationMs", "Message")
+SELECT gen_random_uuid(), job.name, 'Succeeded', hour, hour + interval '1 hour' - job.every, (extract(epoch FROM interval '1 hour') / extract(epoch FROM job.every))::int,
+       job.ms, job.ms * 3, NULL
+FROM (VALUES ('LiveMatchJob', interval '5 seconds', 180), ('LiveMarketJob', interval '1 minute', 640), ('OwnSquadSyncJob', interval '2 minutes', 910),
+             ('LigaInsiderNewsJob', interval '5 minutes', 520), ('MatchPointsBackfillJob', interval '10 minutes', 85)) job(name, every, ms),
+     generate_series(date_trunc('hour', now()) - interval '2 days', date_trunc('hour', now()) - interval '1 hour', interval '1 hour') hour;
+INSERT INTO "JobRuns" ("Id", "JobName", "Outcome", "StartedAt", "LastStartedAt", "RunCount", "DurationMs", "MaxDurationMs", "Message") VALUES
+  (gen_random_uuid(), 'LiveMarketJob', 'Failed', now() - interval '5 hours 10 minutes', now() - interval '5 hours', 4, 310, 420, 'Kickbase antwortet mit 429 - Pause bis 13:10 Uhr.'),
+  (gen_random_uuid(), 'LiveMatchJob', 'Warning', now() - interval '5 hours 10 minutes', now() - interval '5 hours', 37, 900, 2100, 'Live-Spiele: Punkte für Spiel lp-m1 (Team 4) konnten nicht geladen werden. (HTTP 503) … insgesamt 37 Warnungen');
+INSERT INTO "JobRuns" ("Id", "JobName", "Outcome", "StartedAt", "LastStartedAt", "RunCount", "DurationMs", "MaxDurationMs", "Message")
+SELECT gen_random_uuid(), status."JobName", CASE WHEN n = 0 THEN status."LastOutcome" ELSE 'Succeeded' END,
+       status."LastStartedAt" - n * interval '1 day', status."LastStartedAt" - n * interval '1 day', 1,
+       status."LastDurationMs" + n * 37, status."LastDurationMs" + n * 37, CASE WHEN n = 0 THEN status."LastMessage" END
+FROM "JobStatuses" status, generate_series(0, 6) n
+WHERE status."LastStartedAt" IS NOT NULL
+  AND status."JobName" NOT IN ('LiveMatchJob', 'LiveMarketJob', 'OwnSquadSyncJob', 'LigaInsiderNewsJob', 'MatchPointsBackfillJob');
+
+-- Aufrufe bei Kickbase: vor fünf Stunden eine Sperre, vor elf Stunden ein paar Fehler.
+INSERT INTO "KickbaseCallStats" ("Source", "Hour", "Calls", "Failed", "Blocked", "LastSuccessAt", "LastFailedAt", "LastBlockedAt", "LastProblem")
+SELECT 'Worker', hour, 180 + (extract(hour FROM hour)::int * 53) % 140, CASE ago WHEN 5 THEN 9 WHEN 11 THEN 23 ELSE 0 END, CASE ago WHEN 5 THEN 4 ELSE 0 END,
+       least(hour + interval '59 minutes', now()), CASE WHEN ago IN (5, 11) THEN hour + interval '12 minutes' END, CASE ago WHEN 5 THEN hour + interval '15 minutes' END,
+       CASE ago WHEN 5 THEN 'HTTP 429: GET /v4/leagues/t1/market' WHEN 11 THEN 'HTTP 503: GET /v4/leagues/t1/ranking' END
+FROM generate_series(0, 47) ago, LATERAL (SELECT date_trunc('hour', now()) - ago * interval '1 hour' AS hour) h;
+INSERT INTO "KickbaseCallStats" ("Source", "Hour", "Calls", "Failed", "Blocked", "LastSuccessAt")
+SELECT 'Api', hour, 3 + extract(hour FROM hour)::int % 5, 0, 0, hour + interval '20 minutes'
+FROM generate_series(date_trunc('hour', now()) - interval '9 hours', date_trunc('hour', now()) - interval '1 hour', interval '1 hour') hour;
+
+-- Auslastung des Servers: 14 Tage, abends mehr los, heute 40 Minuten ohne Messung.
+INSERT INTO "ServerSamples" ("Minute", "CpuPercent", "CpuPeakPercent", "MemoryUsedBytes", "MemoryTotalBytes", "SwapUsedBytes", "DiskUsedBytes", "DiskTotalBytes", "NetworkReceivedBytes", "NetworkSentBytes")
+SELECT minute, cpu, least(100, cpu * 1.8 + random() * 25), (2100 + 180 * sin(n / 900.0) + 120 * evening) * 1048576, 3915::bigint * 1048576, 210 * 1048576,
+       (16200 - n * 0.06) * 1048576, 38900::bigint * 1048576, (180 + 900 * evening * random() + 260 * random()) * 1024, (90 + 1500 * evening * random() + 140 * random()) * 1024
+FROM generate_series(1, 14 * 24 * 60 - 1) n,
+     LATERAL (SELECT date_trunc('minute', now()) - n * interval '1 minute' AS minute) m,
+     LATERAL (SELECT CASE WHEN extract(hour FROM minute) BETWEEN 18 AND 22 THEN 1 ELSE 0.15 END AS evening) e,
+     LATERAL (SELECT round((4 + 22 * evening * random() + 5 * random())::numeric, 1)::float8 AS cpu) c
+WHERE n NOT BETWEEN 500 AND 540;

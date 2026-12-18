@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AppInstallService } from '../../core/app-install.service';
+import { AuthService } from '../../core/auth.service';
 import { LeagueContextService } from '../../core/league-context.service';
 import { PushNotificationService } from '../../core/push-notification.service';
 import { ThemeService } from '../../core/theme.service';
@@ -19,6 +20,7 @@ export class ShellComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly push = inject(PushNotificationService);
   readonly appInstall = inject(AppInstallService);
+  readonly auth = inject(AuthService);
   readonly leagueContext = inject(LeagueContextService);
   readonly themeService = inject(ThemeService);
 

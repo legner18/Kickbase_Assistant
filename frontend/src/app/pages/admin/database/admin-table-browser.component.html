@@ -1,0 +1,104 @@
+<div class="browser" [class.browser-open]="table()">
+  <nav class="card table-list" aria-label="Tabellen">
+    <input type="search" placeholder="Tabelle suchen" aria-label="Tabelle suchen" [value]="search()" (input)="onSearchInput($event)" />
+    <ul>
+      @for (entry of matchingTables(); track entry.name) {
+        <li>
+          <a
+            [routerLink]="[]"
+            [queryParams]="{ tabelle: entry.name }"
+            [class.current]="entry === table()"
+            [attr.aria-current]="entry === table() ? 'true' : null"
+          >
+            <span class="table-name">{{ entry.name }}</span>
+            <span class="table-size">
+              {{ entry.rowCountExact ? '' : '≈ ' }}{{ rowsLabel(entry) }} · {{ entry.sizeBytes | bytes }}
+            </span>
+          </a>
+        </li>
+      } @empty {
+        <li class="nothing">Keine Tabelle gefunden.</li>
+      }
+    </ul>
+  </nav>
+
+  <section class="card table-content" aria-live="off">
+    @if (table(); as current) {
+      <a class="back" [routerLink]="[]">‹ Alle Tabellen</a>
+      <header>
+        <h2>{{ current.name }}</h2>
+        <div class="actions">
+          <button type="button" (click)="onOpenAsQueryClick()">Als Abfrage öffnen</button>
+          <button type="button" class="icon-btn" [disabled]="loading()" (click)="onReloadClick()" aria-label="Aktualisieren" title="Aktualisieren">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 4v5h-5" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <form class="filters" (ngSubmit)="onFilterSubmit()">
+        @for (filter of filters(); track filter) {
+          <div class="filter">
+            <select aria-label="Spalte" [(ngModel)]="filter.column" [ngModelOptions]="{ standalone: true }">
+              @for (column of readableColumns(); track column.name) {
+                <option [value]="column.name">{{ column.name }}</option>
+              }
+            </select>
+            <select aria-label="Vergleich" [(ngModel)]="filter.operator" [ngModelOptions]="{ standalone: true }">
+              @for (operator of operators; track operator.value) {
+                <option [value]="operator.value">{{ operator.label }}</option>
+              }
+            </select>
+            @if (needsValue(filter)) {
+              <input type="text" aria-label="Wert" placeholder="Wert" [(ngModel)]="filter.value" [ngModelOptions]="{ standalone: true }" />
+            }
+            <button type="button" class="icon-btn" aria-label="Filter entfernen" title="Filter entfernen" (click)="onRemoveFilterClick(filter)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        }
+        <div class="actions">
+          <button type="button" (click)="onAddFilterClick()">+ Filter</button>
+          @if (filters().length > 0) {
+            <button type="submit" class="primary" [disabled]="loading()">Anwenden</button>
+          }
+        </div>
+      </form>
+
+      @if (error(); as text) {
+        <p class="failed" role="alert">{{ text }}</p>
+      } @else if (result()) {
+        @let rows = result()!;
+        <app-admin-result-table
+          [class.reloading]="loading()"
+          [label]="'Inhalt von ' + current.name"
+          [columns]="columns()"
+          [rows]="rows.rows"
+          [sortable]="true"
+          [sort]="rows.sort"
+          [descending]="rows.descending"
+          (sortChange)="onSortChange($event)"
+        />
+        @if (pager(); as info) {
+          <footer>
+            <span role="status">
+              {{ info.from | number: '1.0-0' : 'de' }}–{{ info.to | number: '1.0-0' : 'de' }}
+              @if (info.total !== null) {
+                von {{ info.total | number: '1.0-0' : 'de' }}
+              }
+            </span>
+            <div class="actions">
+              <button type="button" [disabled]="loading() || info.page === 1" (click)="onPageClick(info.page - 1)">Zurück</button>
+              <button type="button" [disabled]="loading() || !info.hasNext" (click)="onPageClick(info.page + 1)">Weiter</button>
+            </div>
+          </footer>
+        }
+      } @else {
+        <div class="skeleton" style="height: 260px"></div>
+      }
+    } @else {
+      <p class="empty-state">Wähle links eine Tabelle, um ihren Inhalt zu sehen.</p>
+    }
+  </section>
+</div>

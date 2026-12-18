@@ -2,6 +2,7 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -19,6 +20,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// 92-Tage-Marktwert-Backfill in LeagueSquadSyncJob); danach wird nur noch die laufende Saison
 /// aktualisiert, da vergangene Saisons sich nicht mehr ändern.
 /// </summary>
+[JobInfo("Spieltagspunkte der Spieler", "Ergänzt fehlende Spieltage in der Leistungsübersicht.")]
 public class PlayerMatchdayIngestJob(
     KickbaseApiClient kickbaseApiClient,
     AppDbContext dbContext,

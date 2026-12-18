@@ -1,0 +1,138 @@
+.tile-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+}
+
+.tile-note {
+  margin-top: 0.15rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.meter {
+  --meter: var(--status-good);
+  height: 8px;
+  margin: 0.5rem 0;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--meter) 20%, transparent);
+}
+
+.meter-warning {
+  --meter: var(--status-warning);
+}
+
+.meter-critical {
+  --meter: var(--status-critical);
+}
+
+.meter span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--meter);
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.75rem 2rem;
+}
+
+.switching {
+  opacity: 0.55;
+}
+
+details {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.table-scroll {
+  max-height: 20rem;
+  margin-top: 0.5rem;
+  overflow: auto;
+}
+
+th,
+td {
+  padding: 0.4rem 0.9rem 0.4rem 0;
+}
+
+.section-hint {
+  margin: 0.2rem 0 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.services {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.services li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+  padding: 0.75rem 0;
+}
+
+.services li + li {
+  border-top: 1px solid var(--gridline);
+}
+
+.service-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.service-name .badge {
+  margin-left: 0.4rem;
+}
+
+.services dl {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.services dt {
+  color: var(--text-muted);
+}
+
+.services dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .charts,
+  .services li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .segmented button {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0.4rem 0.3rem;
+  }
+}

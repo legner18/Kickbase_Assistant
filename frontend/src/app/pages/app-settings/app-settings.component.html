@@ -107,43 +107,14 @@
 
 @if (auth.isAdmin()) {
   <section class="card">
-    <h2>Konten</h2>
+    <h2>Admin</h2>
     <p class="setting-text">
-      Wer sich mit seinem Kickbase-Konto anmeldet, wartet hier auf deine Freigabe. Gesperrte Konten werden
-      abgemeldet und nicht mehr geladen.
+      @if (pendingAccounts() > 0) {
+        <strong>{{ pendingAccounts() === 1 ? '1 Konto wartet' : pendingAccounts() + ' Konten warten' }} auf Freigabe.</strong>
+      } @else {
+        Konten, Datenstand, Worker-Läufe, Server und Datenbank.
+      }
     </p>
-    @if (users(); as list) {
-      <ul class="sessions">
-        @for (user of list; track user.id) {
-          <li>
-            <span>
-              <strong>{{ user.name }}</strong>
-              @switch (user.status) {
-                @case ('Pending') {
-                  <span class="badge badge-warning">wartet</span>
-                }
-                @case ('Blocked') {
-                  <span class="badge badge-serious">gesperrt</span>
-                }
-              }
-              @if (user.isAdmin) {
-                <span class="badge badge-good">Admin</span>
-              }
-              @if (user.passwordRejected) {
-                <span class="badge badge-serious">Passwort abgelehnt</span>
-              }
-              <span class="option-description">
-                {{ user.email }} · {{ user.leagueCount }} Liga(en) · seit {{ user.createdAt | date: 'dd.MM.yyyy' }}
-              </span>
-            </span>
-            @if (user.status !== 'Approved') {
-              <button type="button" class="primary" [disabled]="busy()" (click)="onApproveClick(user.id)">Freigeben</button>
-            } @else if (!user.isAdmin) {
-              <button type="button" [disabled]="busy()" (click)="onBlockClick(user.id, user.name)">Sperren</button>
-            }
-          </li>
-        }
-      </ul>
-    }
+    <a routerLink="/admin/benutzer">Konten verwalten</a>
   </section>
 }

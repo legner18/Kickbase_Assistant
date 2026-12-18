@@ -1,0 +1,49 @@
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.ok {
+  fill: var(--series-blue);
+  background: var(--series-blue);
+}
+
+.failed {
+  fill: var(--status-warning);
+  background: var(--status-warning);
+}
+
+.blocked {
+  fill: var(--status-critical);
+  background: var(--status-critical);
+}
+
+.active-band {
+  fill: var(--fill);
+}
+
+details {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+summary {
+  cursor: pointer;
+}
+
+.table-scroll {
+  max-height: 18rem;
+  margin-top: 0.5rem;
+  overflow: auto;
+}
+
+th,
+td {
+  padding: 0.4rem 0.5rem;
+}
+
+.num {
+  text-align: right;
+}

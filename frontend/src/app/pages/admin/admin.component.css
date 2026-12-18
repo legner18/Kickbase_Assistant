@@ -1,0 +1,52 @@
+.hint {
+  margin: 0.2rem 0 0;
+}
+
+.admin-tabs {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 1.5rem;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--fill);
+}
+
+.admin-tabs a {
+  padding: 0.4rem 1.35rem;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.admin-tabs a:hover {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.admin-tabs .admin-tab-active {
+  color: var(--text-primary);
+  background: var(--surface-segment);
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
+}
+
+@media (max-width: 640px) {
+  .admin-tabs {
+    display: flex;
+    margin-bottom: 1rem;
+  }
+
+  .admin-tabs a {
+    flex: 1 1 auto;
+    padding: 0.5rem 0.2rem;
+    font-size: 0.85rem;
+    letter-spacing: 0;
+  }
+}

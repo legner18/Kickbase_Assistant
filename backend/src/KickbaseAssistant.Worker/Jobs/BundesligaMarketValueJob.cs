@@ -2,11 +2,13 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
+using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
+[JobInfo("Marktwerte aller Spieler", "Lädt Stammdaten und Marktwerte aller Bundesliga-Spieler.")]
 [DisallowConcurrentExecution]
 public class BundesligaMarketValueJob(
     KickbaseApiClient kickbaseApiClient,
