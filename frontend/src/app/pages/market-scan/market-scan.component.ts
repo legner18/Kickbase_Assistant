@@ -6,7 +6,7 @@ import { LeagueContextService } from '../../core/league-context.service';
 import { LiveHubService } from '../../core/live-hub.service';
 import { LiveTransferActivity, MarketScanEntry, POSITION_LABELS } from '../../core/models';
 
-type SortKey = 'playerName' | 'price' | 'expiresAt' | 'marketValueChangePercent' | 'overallScore';
+type SortKey = 'playerName' | 'price' | 'expiresAt' | 'dayChangePercent' | 'marketValueChangePercent' | 'overallScore';
 const MAX_RECENT_ACTIVITY = 10;
 
 @Component({

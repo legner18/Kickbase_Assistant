@@ -11,8 +11,10 @@ public class MarketScanController(AppDbContext dbContext) : ControllerBase
     [HttpGet]
     public async Task<ActionResult> GetScan(string leagueId, CancellationToken ct)
     {
+        // Abgelaufene Angebote bleiben bis zum nächsten Scan in der Tabelle, sind aber nicht mehr kaufbar.
+        var now = DateTimeOffset.UtcNow;
         var results = await dbContext.MarketScanResults
-            .Where(r => r.LeagueId == leagueId)
+            .Where(r => r.LeagueId == leagueId && r.ExpiresAt > now)
             .Include(r => r.Player)
             .OrderByDescending(r => r.OverallScore)
             .Select(r => new
@@ -31,6 +33,8 @@ public class MarketScanController(AppDbContext dbContext) : ControllerBase
                 overallScore = r.OverallScore,
                 marketValueChangeAbs = r.MarketValueChangeAbs,
                 marketValueChangePercent = r.MarketValueChangePercent,
+                dayChangeAbs = r.DayChangeAbs,
+                dayChangePercent = r.DayChangePercent,
                 // Ein Marktangebot ist ein Verkauf, aber der Spieler bleibt bis zum Zuschlag im
                 // Kader des bisherigen Besitzers - genau das findet sich hier in SquadMemberships.
                 ownerManagerName = dbContext.SquadMemberships

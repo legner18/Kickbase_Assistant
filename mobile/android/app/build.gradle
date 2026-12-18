@@ -7,14 +7,24 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// Release-Signatur: Schlüssel und Passwörter liegen nie im Repo, sondern in einer
+// keystore.properties außerhalb (Pfad über KB_KEYSTORE_PROPERTIES, siehe tools/android/build-apk.sh).
+// Felder: storeFile, storePassword, keyAlias, keyPassword.
+def keystoreProps = new Properties()
+def keystorePropsPath = System.getenv('KB_KEYSTORE_PROPERTIES')
+if (keystorePropsPath && file(keystorePropsPath).exists()) {
+    file(keystorePropsPath).withInputStream { keystoreProps.load(it) }
+}
+
 android {
     namespace = "de.lukasegner.kickbaseassistant"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "de.lukasegner.kickbaseassistant"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Steigt mit jedem Commit (build-apk.sh übergibt die Anzahl), damit Android Updates annimmt.
+        versionCode((project.findProperty('kbVersionCode') ?: '1') as int)
+        versionName((project.findProperty('kbVersionName') ?: '1.0') as String)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,10 +32,25 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystoreProps['storeFile']) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
+            // Kein R8: Capacitor-Plugins greifen per Reflection zu, und der Gewinn wäre klein,
+            // weil der Großteil der App der Web-Teil ist.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreProps['storeFile']) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

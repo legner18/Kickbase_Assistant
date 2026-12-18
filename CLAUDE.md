@@ -45,7 +45,7 @@ Sitzung, die schon in WSL läuft, einfach `tools/backend.sh test`.
 | Migration anlegen | `tools/backend.sh migration <Name>` – danach die Migration lesen |
 | Web-App bauen | `cd frontend && npx ng build` (läuft auch unter Windows) |
 | Android-App (Web-Teil) | `cd mobile && npm run build` |
-| APK | `tools/android/build-apk.sh [--copy-to /mnt/c/Users/<name>/Downloads]` |
+| APK (Debug / signiert) | `tools/android/build-apk.sh [--release] [--copy-to /mnt/c/Users/<name>/Downloads]` – Release-Schlüssel liegt außerhalb des Repos (`~/.config/kickbase-assistant/`, als root), nie neu erzeugen |
 | Lokale Testumgebung | `tools/dev/run-local.sh [--reset]` |
 | Deploy | `deploy/deploy.sh` (siehe unten) |
 

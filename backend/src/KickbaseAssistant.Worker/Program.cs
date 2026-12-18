@@ -87,6 +87,12 @@ builder.Services.AddQuartz(q =>
         // Alle 2h während wacher Stunden - Marktlisten ändern sich, wenn Leute kaufen/verkaufen,
         // aber nicht sekündlich wie Live-Punkte.
         .WithCronSchedule("0 0 8-22/2 * * ?", x => x.InTimeZone(germanyTimeZone)));
+    q.AddTrigger(t => t
+        .ForJob(transferMarketScanJobKey)
+        .WithIdentity($"{nameof(TransferMarketScanJob)}-after-update-trigger")
+        // Kickbase aktualisiert Marktwerte und beendet Angebote um 22:00 - der 22-Uhr-Lauf kommt
+        // davor. Dieser Lauf holt die neuen Werte, sonst stünden bis 8 Uhr die vom Vortag da.
+        .WithCronSchedule("0 30 22 * * ?", x => x.InTimeZone(germanyTimeZone)));
 
     var leagueAnalysisJobKey = new JobKey(nameof(LeagueAnalysisJob));
     q.AddJob<LeagueAnalysisJob>(opts => opts.WithIdentity(leagueAnalysisJobKey));

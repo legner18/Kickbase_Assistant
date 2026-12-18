@@ -1,17 +1,39 @@
 #!/usr/bin/env bash
-# Baut die Android-App (Debug-APK) und legt sie unter mobile/android/app/build/outputs/apk/debug ab.
+# Baut die Android-App und legt die APK unter mobile/android/app/build/outputs/apk/<typ> ab.
 #
-#   tools/android/build-apk.sh                 nur bauen
-#   tools/android/build-apk.sh --copy-to DIR   zusätzlich als DIR/KickbaseAssistant.apk ablegen
+#   tools/android/build-apk.sh                           Debug-APK
+#   tools/android/build-apk.sh --release                 signierte Release-APK
+#   tools/android/build-apk.sh [--release] --copy-to DIR zusätzlich als DIR/KickbaseAssistant.apk
 #
 # Braucht JDK 21 und das Android-SDK (ANDROID_HOME, sonst ~/android-sdk bzw. /root/android-sdk)
 # sowie mobile/android/app/google-services.json (nicht im Repo, kommt aus der Firebase-Konsole).
+#
+# Release braucht den Signaturschlüssel außerhalb des Repos: eine keystore.properties
+# (storeFile, storePassword, keyAlias, keyPassword) unter KB_KEYSTORE_PROPERTIES, sonst
+# ~/.config/kickbase-assistant/keystore.properties. Den Schlüssel nie neu erzeugen: Android nimmt
+# Updates nur mit demselben Schlüssel an.
 
 source "$(dirname "$0")/../lib.sh"
 
 copy_to=""
-if [ "${1:-}" = "--copy-to" ]; then
-  copy_to="${2:?Zielordner fehlt}"
+variant=debug
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --release) variant=release ;;
+    --copy-to) copy_to="${2:?Zielordner fehlt}"; shift ;;
+    *) fail "Unbekannte Option: $1" ;;
+  esac
+  shift
+done
+
+gradle_args=()
+if [ "$variant" = release ]; then
+  export KB_KEYSTORE_PROPERTIES="${KB_KEYSTORE_PROPERTIES:-$HOME/.config/kickbase-assistant/keystore.properties}"
+  [ -f "$KB_KEYSTORE_PROPERTIES" ] || fail "Signaturschlüssel fehlt: $KB_KEYSTORE_PROPERTIES"
+  # Versionsnummer steigt mit jedem Commit, damit Android das Update annimmt.
+  commits=$(git -c safe.directory="$REPO" -C "$REPO" rev-list --count HEAD)
+  gradle_args+=("-PkbVersionCode=$commits" "-PkbVersionName=1.$commits")
+  echo "Version 1.$commits (Code $commits)"
 fi
 
 sdk="${ANDROID_HOME:-}"
@@ -44,14 +66,22 @@ fi
 echo "sdk.dir=$sdk" > "$work/android/local.properties"
 sed -i 's/\r$//' "$work/android/gradlew"
 chmod +x "$work/android/gradlew"
-(cd "$work/android" && ./gradlew --no-daemon -q assembleDebug)
+task=assemble${variant^}
+(cd "$work/android" && ./gradlew --no-daemon -q "$task" "${gradle_args[@]}")
 
-apk=mobile/android/app/build/outputs/apk/debug/app-debug.apk
+apk=mobile/android/app/build/outputs/apk/$variant/app-$variant.apk
 if on_windows_drive; then
   mkdir -p "$(dirname "$REPO/$apk")"
-  cp "$work/android/app/build/outputs/apk/debug/app-debug.apk" "$REPO/$apk"
+  cp "$work/android/app/build/outputs/apk/$variant/app-$variant.apk" "$REPO/$apk"
 fi
 ls -la "$REPO/$apk"
+
+if [ "$variant" = release ]; then
+  apksigner=$(ls -d "$sdk"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+  if [ -n "$apksigner" ]; then
+    "$apksigner" verify "$REPO/$apk" && echo "Signatur geprüft" || fail "Signatur ungültig"
+  fi
+fi
 
 if [ -n "$copy_to" ]; then
   cp "$REPO/$apk" "$copy_to/KickbaseAssistant.apk"
