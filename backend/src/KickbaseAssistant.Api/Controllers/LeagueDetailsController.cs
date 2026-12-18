@@ -272,6 +272,11 @@ public class LeagueDetailsController(
             return cached;
         }
 
+        if (marketValueHistory.KickbaseUnavailable)
+        {
+            return []; // das Zeitlimit nicht noch einmal abwarten
+        }
+
         try
         {
             var seasons = await kickbaseApiClient.GetPlayerPerformanceAsync(competitionId, playerId, ct);

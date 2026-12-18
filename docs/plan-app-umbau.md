@@ -73,10 +73,10 @@ Jede Phase endet mit einem eigenen PR, Tests grün und einem Blick aufs Handy.
   Unter-Tabs Kader, Teamwert-Verlauf, Punkte je Spieltag, Transfers mit Bilanz und Ø Aufpreis
 - Api: `GET api/leagues/{leagueId}/players/{playerId}/details` und
   `GET api/leagues/{leagueId}/managers/{managerId}/details`
-- Der Marktwert-Verlauf kommt für jeden Spieler direkt von Kickbase (92 Tage, eine Stunde
-  zwischengespeichert), weil der Server täglich nur die Kader der App-Benutzer speichert. Den
-  Teamwert-Verlauf rechnet `TeamValueHistoryCalculator` aus dem heutigen Kader und den Transfers
-  zurück; Kickbase selbst liefert keinen.
+- Der Marktwert-Verlauf kommt für jeden Spieler direkt von Kickbase (92 Tage, zwischengespeichert
+  bis zum Marktwert-Update gegen 22 Uhr, höchstens sechs Stunden), weil der Server täglich nur die
+  Kader der App-Benutzer speichert. Den Teamwert-Verlauf rechnet `TeamValueHistoryCalculator` aus
+  dem heutigen Kader und den Transfers zurück; Kickbase selbst liefert keinen.
 
 ### Phase 4 – Markt und Kader mit Aktionen ✅ gebaut (Schreibzugriffe noch nicht live geprüft)
 
