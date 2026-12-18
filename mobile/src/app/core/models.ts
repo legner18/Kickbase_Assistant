@@ -140,7 +140,16 @@ export interface MatchdayOverview {
 
 export type NewsPushScope = 'All' | 'Squad' | 'Off';
 
-export type AlertKind = 'Lineup' | 'SellAlert' | 'Balance' | 'LiveEvent' | 'LiveLead' | 'DailySummary';
+export type AlertKind =
+  | 'Lineup'
+  | 'SellAlert'
+  | 'Balance'
+  | 'LiveEvent'
+  | 'LiveLead'
+  | 'DailySummary'
+  | 'OfferReceived'
+  | 'TransferResult'
+  | 'LeagueTransfer';
 
 export interface QuietHours {
   enabled: boolean;
@@ -267,4 +276,110 @@ export interface ManagerDetails {
   teamValueHistory: { date: string; teamValue: number; playerCount: number; missingPlayers: number }[];
   matchdays: { matchdayNumber: number; points: number; rank: number }[];
   transfers: ManagerTransfer[];
+}
+
+// --- Phase 4: Aktionen auf dem Transfermarkt, vorbereitete Gebote, Aufstellung ---
+// Schnittstelle: docs/phase4-schnittstelle.md
+
+/** Kontostand und 33-%-Grenze aus Sicht eines Gebots. */
+export interface BudgetInfo {
+  balance: number;
+  teamValue: number;
+  /** Tiefster erlaubter Kontostand (negativ), 33 % von Teamwert plus Kontostand. */
+  floor: number;
+  /** Summe meiner offenen Gebote bei Kickbase. */
+  openOffersTotal: number;
+  /** Kontostand, wenn alle offenen Gebote durchgehen. */
+  balanceAfterOffers: number;
+}
+
+export interface IncomingOffer {
+  offerId: string;
+  managerId: string | null;
+  managerName: string;
+  price: number;
+}
+
+/** Live-Stand eines Spielers auf dem Transfermarkt, frisch von Kickbase. */
+export interface MarketPlayerState {
+  playerId: string;
+  playerName: string;
+  marketValue: number;
+  /** Steht der Spieler gerade auf dem Transfermarkt? */
+  listed: boolean;
+  askingPrice: number | null;
+  expiresAt: string | null;
+  offerCount: number;
+  /** Mein Spieler (Kader oder eigenes Angebot)? */
+  isMine: boolean;
+  sellerName: string | null;
+  myOffer: { offerId: string; price: number } | null;
+  /** Gebote anderer Manager auf meinen angebotenen Spieler. */
+  incomingOffers: IncomingOffer[];
+  budget: BudgetInfo;
+}
+
+export type PreparedBidStatus = 'Prepared' | 'Sent' | 'Failed';
+
+export interface PreparedBid {
+  id: number;
+  playerId: string;
+  playerName: string;
+  position: number;
+  teamName: string | null;
+  price: number;
+  marketValue: number;
+  /** Steht der Spieler noch auf dem Markt? Sonst lässt sich das Gebot nicht abschicken. */
+  listed: boolean;
+  expiresAt: string | null;
+  status: PreparedBidStatus;
+  error: string | null;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+export interface PreparedBids {
+  items: PreparedBid[];
+  budget: BudgetInfo;
+  /** Summe der noch nicht abgeschickten Gebote. */
+  preparedTotal: number;
+  /** Kontostand, wenn offene und alle vorbereiteten Gebote durchgehen. */
+  balanceAfterAll: number;
+  /** balanceAfterAll liegt nicht unter der 33-%-Grenze. */
+  withinLimit: boolean;
+}
+
+export interface PreparedBidSendResult {
+  id: number;
+  ok: boolean;
+  error: string | null;
+}
+
+export interface LineupPlayer {
+  playerId: string;
+  name: string;
+  /** 1 Torwart, 2 Abwehr, 3 Mittelfeld, 4 Sturm */
+  position: number;
+  teamName: string | null;
+  marketValue: number;
+  averagePoints: number | null;
+  /** 0 fit; sonst verletzt, angeschlagen usw. (wie Player.status) */
+  status: number;
+  inLineup: boolean;
+}
+
+export interface Lineup {
+  /** z. B. "4-4-2" (Abwehr-Mittelfeld-Sturm) */
+  formation: string;
+  /** Erlaubte Formationen */
+  formations: string[];
+  /** Spieler-Ids der Startelf: Torwart, dann Abwehr, Mittelfeld, Sturm */
+  lineupPlayerIds: string[];
+  players: LineupPlayer[];
+  matchday: number | null;
+  /** Ab hier lässt Kickbase keine Änderung mehr zu */
+  lockedAt: string | null;
+  isLocked: boolean;
+  /** Vorschlag des Optimierers, falls berechenbar */
+  suggestion: { formation: string; playerIds: string[]; expectedPoints: number } | null;
 }

@@ -813,9 +813,28 @@ export interface NewsItem {
 
 export type NewsPushScope = 'All' | 'Squad' | 'Off';
 
-export type AlertKind = 'Lineup' | 'SellAlert' | 'Balance' | 'LiveEvent' | 'LiveLead' | 'DailySummary';
+export type AlertKind =
+  | 'Lineup'
+  | 'SellAlert'
+  | 'Balance'
+  | 'LiveEvent'
+  | 'LiveLead'
+  | 'DailySummary'
+  | 'OfferReceived'
+  | 'TransferResult'
+  | 'LeagueTransfer';
 
-export const ALL_ALERT_KINDS: AlertKind[] = ['Lineup', 'SellAlert', 'Balance', 'LiveEvent', 'LiveLead', 'DailySummary'];
+/** Was der Alarm-Schalter der Web-App einschaltet. Liga-Transfers gibt es nur auf Wunsch in der Android-App. */
+export const ALL_ALERT_KINDS: AlertKind[] = [
+  'Lineup',
+  'SellAlert',
+  'Balance',
+  'LiveEvent',
+  'LiveLead',
+  'DailySummary',
+  'OfferReceived',
+  'TransferResult',
+];
 
 export interface QuietHours {
   enabled: boolean;

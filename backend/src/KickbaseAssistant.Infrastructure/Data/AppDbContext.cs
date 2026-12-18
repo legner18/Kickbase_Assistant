@@ -1,5 +1,6 @@
 using KickbaseAssistant.Domain.Auth;
 using KickbaseAssistant.Domain.Leagues;
+using KickbaseAssistant.Domain.Market;
 using KickbaseAssistant.Domain.News;
 using KickbaseAssistant.Domain.Notifications;
 using KickbaseAssistant.Domain.Players;
@@ -41,6 +42,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<LeagueMember> LeagueMembers => Set<LeagueMember>();
+    public DbSet<PreparedBid> PreparedBids => Set<PreparedBid>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -78,6 +80,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             user.Ignore(entity => entity.CanSync);
 
             user.HasIndex(entity => entity.Email);
+        });
+
+        builder.Entity<PreparedBid>(bid =>
+        {
+            bid.Property(entity => entity.UserId).IsRequired().HasMaxLength(50);
+            bid.Property(entity => entity.LeagueId).IsRequired().HasMaxLength(50);
+            bid.Property(entity => entity.PlayerId).IsRequired().HasMaxLength(50);
+            bid.Property(entity => entity.Status).HasConversion<string>().HasMaxLength(10);
+            bid.Property(entity => entity.Error).HasMaxLength(PreparedBid.MaxErrorLength);
+
+            bid.HasIndex(entity => new { entity.LeagueId, entity.UserId, entity.PlayerId }).IsUnique();
         });
 
         builder.Entity<LeagueMember>(member =>

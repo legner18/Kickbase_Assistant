@@ -11,17 +11,6 @@ namespace KickbaseAssistant.Api.Controllers;
 [Route("api/leagues/{leagueId}/lineup-optimizer")]
 public class LineupController(AppDbContext dbContext, PlayerMetricsService playerMetricsService) : ControllerBase
 {
-    /// <summary>LigaInsider-Status in Startwahrscheinlichkeit - gleiche Stufen wie
-    /// TransferMarketScanJob.ComputeLineupScoreAsync (dort 0-100, hier als Anteil 0-1).</summary>
-    private static double StartProbability(string? lineupStatus) => lineupStatus switch
-    {
-        "Starting" => 1.0,
-        "Doubtful" => 0.5,
-        "Bench" => 0.2,
-        "Out" => 0.0,
-        _ => 0.5, // nie gescrapt - neutral
-    };
-
     [HttpGet]
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
     {
@@ -55,7 +44,7 @@ public class LineupController(AppDbContext dbContext, PlayerMetricsService playe
         {
             var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
             candidates.Add(new LineupCandidate(
-                player.Id, player.Name, player.Position, expectedPoints, StartProbability(player.LatestLineupStatus), player.StatusCode != 0));
+                player.Id, player.Name, player.Position, expectedPoints, LineupOptimizer.StartProbability(player.LatestLineupStatus), player.StatusCode != 0));
         }
 
         var best = LineupOptimizer.FindBestLineup(candidates);

@@ -21,6 +21,10 @@ public class KickbaseAuthHandler(KickbaseTokenProvider tokenProvider) : Delegati
         var token = await tokenProvider.GetTokenAsync(userId, forceRefresh: false, ct);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
+        // Den Body vorher sichern: nach dem ersten Senden ist er verbraucht, die Wiederholung
+        // (z. B. eines Gebots) braucht ihn aber noch einmal.
+        var body = request.Content is null ? null : await request.Content.ReadAsByteArrayAsync(ct);
+
         var response = await base.SendAsync(request, ct);
         if (response.StatusCode != HttpStatusCode.Unauthorized)
         {
@@ -29,15 +33,27 @@ public class KickbaseAuthHandler(KickbaseTokenProvider tokenProvider) : Delegati
 
         response.Dispose();
         var refreshedToken = await tokenProvider.GetTokenAsync(userId, forceRefresh: true, ct);
-        return await base.SendAsync(CloneRequest(request, refreshedToken), ct);
+        using var retry = CloneRequest(request, body, refreshedToken);
+        return await base.SendAsync(retry, ct);
     }
 
-    private static HttpRequestMessage CloneRequest(HttpRequestMessage original, string token)
+    internal static HttpRequestMessage CloneRequest(HttpRequestMessage original, byte[]? body, string token)
     {
-        var clone = new HttpRequestMessage(original.Method, original.RequestUri)
+        var clone = new HttpRequestMessage(original.Method, original.RequestUri) { Version = original.Version };
+        foreach (var header in original.Headers)
         {
-            Content = original.Content,
-        };
+            clone.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        if (body is not null)
+        {
+            clone.Content = new ByteArrayContent(body);
+            foreach (var header in original.Content!.Headers)
+            {
+                clone.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+        }
+
         clone.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return clone;
     }

@@ -2,6 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  Lineup,
+  MarketPlayerState,
+  PreparedBidSendResult,
+  PreparedBids,
   League,
   LeagueOverview,
   LeagueTransfer,
@@ -78,6 +82,77 @@ export class ApiService {
   getMatchday(leagueId: string, matchday?: number): Observable<MatchdayOverview> {
     const params: Record<string, string> = matchday ? { matchday: String(matchday) } : {};
     return this.http.get<MatchdayOverview>(this.url(`leagues/${leagueId}/matchday`), { params });
+  }
+
+  // --- Phase 4: Aktionen (docs/phase4-schnittstelle.md). Jede Aktion erst nach Bestätigung aufrufen.
+
+  getMarketState(leagueId: string, playerId: string): Observable<MarketPlayerState> {
+    return this.http.get<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/state`));
+  }
+
+  placeOffer(leagueId: string, playerId: string, price: number): Observable<MarketPlayerState> {
+    return this.http.post<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/offer`), { price });
+  }
+
+  withdrawOffer(leagueId: string, playerId: string): Observable<MarketPlayerState> {
+    return this.http.delete<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/offer`));
+  }
+
+  listPlayer(leagueId: string, playerId: string, price: number): Observable<MarketPlayerState> {
+    return this.http.post<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/listing`), { price });
+  }
+
+  removeListing(leagueId: string, playerId: string): Observable<MarketPlayerState> {
+    return this.http.delete<MarketPlayerState>(this.url(`leagues/${leagueId}/market/${playerId}/listing`));
+  }
+
+  acceptOffer(leagueId: string, playerId: string, offerId: string): Observable<MarketPlayerState> {
+    return this.http.post<MarketPlayerState>(
+      this.url(`leagues/${leagueId}/market/${playerId}/offers/${offerId}/accept`),
+      {},
+    );
+  }
+
+  declineOffer(leagueId: string, playerId: string, offerId: string): Observable<MarketPlayerState> {
+    return this.http.post<MarketPlayerState>(
+      this.url(`leagues/${leagueId}/market/${playerId}/offers/${offerId}/decline`),
+      {},
+    );
+  }
+
+  getPreparedBids(leagueId: string): Observable<PreparedBids> {
+    return this.http.get<PreparedBids>(this.url(`leagues/${leagueId}/prepared-bids`));
+  }
+
+  savePreparedBid(leagueId: string, playerId: string, price: number): Observable<PreparedBids> {
+    return this.http.post<PreparedBids>(this.url(`leagues/${leagueId}/prepared-bids`), { playerId, price });
+  }
+
+  updatePreparedBid(leagueId: string, id: number, price: number): Observable<PreparedBids> {
+    return this.http.put<PreparedBids>(this.url(`leagues/${leagueId}/prepared-bids/${id}`), { price });
+  }
+
+  deletePreparedBid(leagueId: string, id: number): Observable<PreparedBids> {
+    return this.http.delete<PreparedBids>(this.url(`leagues/${leagueId}/prepared-bids/${id}`));
+  }
+
+  /** Schickt die genannten (oder ohne ids alle noch vorbereiteten) Gebote nacheinander ab. */
+  sendPreparedBids(
+    leagueId: string,
+    ids?: number[],
+  ): Observable<{ results: PreparedBidSendResult[]; bids: PreparedBids }> {
+    return this.http.post<{ results: PreparedBidSendResult[]; bids: PreparedBids }>(
+      this.url(`leagues/${leagueId}/prepared-bids/send`),
+      { ids: ids ?? null },
+    );
+  }
+
+  getLineup(leagueId: string): Observable<Lineup> {
+    return this.http.get<Lineup>(this.url(`leagues/${leagueId}/lineup`));
+  }
+
+  saveLineup(leagueId: string, formation: string, playerIds: string[]): Observable<Lineup> {
+    return this.http.put<Lineup>(this.url(`leagues/${leagueId}/lineup`), { formation, playerIds });
   }
 
   savePushSubscription(request: PushSubscriptionRequest): Observable<PushSettings> {

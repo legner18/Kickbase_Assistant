@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { RefresherCustomEvent } from '@ionic/angular';
 import {
   IonBackButton,
   IonButtons,
@@ -16,13 +17,16 @@ import {
   IonSpinner,
   IonTitle,
   IonToolbar,
-  RefresherCustomEvent,
 } from '@ionic/angular';
+
 import { ApiService } from '../core/api.service';
-import { POSITION_LABELS, money, relativeTime, remaining, signedMoney, trendClass } from '../core/format';
+import { POSITION_LABELS, money, relativeTime, signedMoney, trendClass } from '../core/format';
 import { leagueResource } from '../core/league-resource';
 import { detailLinks } from '../core/links';
-import { BarChartComponent, ChartBar, ChartPoint, LineChartComponent, changeSince } from './charts';
+
+import type { ChartBar, ChartPoint } from './charts';
+import { BarChartComponent, LineChartComponent, changeSince } from './charts';
+import { MarketActionsComponent } from './market-actions.component';
 
 type Section = 'overview' | 'performance' | 'value' | 'transfers';
 
@@ -96,37 +100,30 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
           <ion-segment-button value="transfers"><ion-label>Transfers</ion-label></ion-segment-button>
         </ion-segment>
 
-        @switch (section()) {
-          @case ('overview') {
-            <div class="grid">
-              <div><div class="label">Startelf-Quote</div><div class="num">{{ percent(p.startingXiQuota) }}</div></div>
-              <div><div class="label">Median</div><div class="num">{{ p.medianPoints ?? '–' }}</div></div>
-              <div><div class="label">LigaInsider</div><div>{{ lineupLabel() }}</div></div>
-              <div>
-                <div class="label">MW-Prognose</div>
-                <div class="num" [class]="trend(p.predictedNextValue - p.marketValue)">
-                  {{ signed(p.predictedNextValue - p.marketValue) }}
-                </div>
+        @if (section() === 'overview') {
+          <div class="grid">
+            <div><div class="label">Startelf-Quote</div><div class="num">{{ percent(p.startingXiQuota) }}</div></div>
+            <div><div class="label">Median</div><div class="num">{{ p.medianPoints ?? '–' }}</div></div>
+            <div><div class="label">LigaInsider</div><div>{{ lineupLabel() }}</div></div>
+            <div>
+              <div class="label">MW-Prognose</div>
+              <div class="num" [class]="trend(p.predictedNextValue - p.marketValue)">
+                {{ signed(p.predictedNextValue - p.marketValue) }}
               </div>
             </div>
+          </div>
+        }
 
-            @if (details.value()?.listing; as listing) {
-              <div class="section-title">Auf dem Transfermarkt</div>
-              <ion-list>
-                <ion-item>
-                  <ion-label>
-                    <h3 class="num">{{ money(listing.price) }}</h3>
-                    <p>
-                      läuft noch {{ left(listing.expiresAt) }}
-                      @if (listing.offerCount > 0) {
-                        · {{ listing.offerCount }} {{ listing.offerCount === 1 ? 'Gebot' : 'Gebote' }}
-                      }
-                    </p>
-                  </ion-label>
-                </ion-item>
-              </ion-list>
-            }
+        <!-- Bleibt beim Wechsel der Bereiche bestehen, damit Kickbase nicht jedes Mal neu gefragt wird. -->
+        <app-market-actions
+          [hidden]="section() !== 'overview'"
+          [playerId]="playerId()"
+          [fallback]="details.value()?.listing ?? null"
+          (changed)="details.reload()"
+        ></app-market-actions>
 
+        @switch (section()) {
+          @case ('overview') {
             @if (p.nextMatch; as match) {
               <div class="section-title">Nächstes Spiel · {{ match.matchdayNumber }}. Spieltag</div>
               <ion-list>
@@ -315,6 +312,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     }
     ion-segment {
       margin: 4px 12px 0;
+      width: auto;
     }
     ion-segment-button {
       min-width: 0;
@@ -385,6 +383,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     IonSpinner,
     LineChartComponent,
     BarChartComponent,
+    MarketActionsComponent,
   ],
 })
 export class PlayerPage {
@@ -397,6 +396,7 @@ export class PlayerPage {
   readonly name = input<string>();
 
   protected readonly section = signal<Section>('overview');
+  private readonly marketCard = viewChild(MarketActionsComponent);
 
   protected readonly player = leagueResource(
     () => this.api.getPlayer(this.playerId()),
@@ -433,7 +433,6 @@ export class PlayerPage {
   protected readonly money = money;
   protected readonly signed = signedMoney;
   protected readonly trend = trendClass;
-  protected readonly left = remaining;
   protected readonly ago = relativeTime;
 
   /** Änderung des Marktwerts über die letzten Tage, aus dem Verlauf. */
@@ -468,7 +467,7 @@ export class PlayerPage {
   }
 
   protected async refresh(event: RefresherCustomEvent): Promise<void> {
-    await Promise.all([this.player.reload(), this.details.reload()]);
+    await Promise.all([this.player.reload(), this.details.reload(), this.marketCard()?.reload()]);
     await event.target.complete();
   }
 }
