@@ -22,4 +22,14 @@ public class PlayerMatchdayPerformance
     public int Points { get; set; }
     public int MinutesPlayed { get; set; }
     public bool StartedInLineup { get; set; }
+
+    /// <summary>
+    /// Laufende Saison eines Spielers unter seinen gespeicherten: die höchste Nummer. Saisons anderer
+    /// Wettbewerbe, die das durcheinanderbrächten, hält MatchdayPointsSyncService aus der Tabelle heraus.
+    /// </summary>
+    public static string? CurrentSeasonId(IEnumerable<string> seasonIds) =>
+        seasonIds
+            .Distinct()
+            .OrderByDescending(seasonId => int.TryParse(seasonId, out var value) ? value : 0)
+            .FirstOrDefault();
 }

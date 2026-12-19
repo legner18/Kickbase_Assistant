@@ -57,13 +57,6 @@ public static class DreamTeamOptimizer
     public static double ExpectedPoints(double formPoints, string? lineupStatus) =>
         formPoints * LineupOptimizer.StartProbability(lineupStatus);
 
-    /// <summary>Laufende Saison eines Spielers - wie PlayerMetricsService: die höchste Saison-Nummer.</summary>
-    public static string? CurrentSeasonId(IEnumerable<string> seasonIds) =>
-        seasonIds
-            .Distinct()
-            .OrderByDescending(seasonId => int.TryParse(seasonId, out var value) ? value : 0)
-            .FirstOrDefault();
-
     /// <summary>
     /// Wie PlayerMetricsService.ComputeExpectedPointsAsync: Ø Punkte der letzten (bis zu) 5
     /// gespielten Spieltage der laufenden Saison, sonst der Saison-Durchschnitt.

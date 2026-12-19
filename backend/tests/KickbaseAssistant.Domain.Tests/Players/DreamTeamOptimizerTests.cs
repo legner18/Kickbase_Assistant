@@ -237,8 +237,9 @@ public class DreamTeamOptimizerTests
     [Fact]
     public void CurrentSeasonId_TakesHighestSeasonNumber()
     {
-        Assert.Equal("2026", DreamTeamOptimizer.CurrentSeasonId(["2024", "2026", "2025", "2026"]));
-        Assert.Null(DreamTeamOptimizer.CurrentSeasonId([]));
+        Assert.Equal("2026", PlayerMatchdayPerformance.CurrentSeasonId(["2024", "2026", "2025", "2026"]));
+        Assert.Equal("42", PlayerMatchdayPerformance.CurrentSeasonId(["9", "42"])); // als Zahl, nicht als Text
+        Assert.Null(PlayerMatchdayPerformance.CurrentSeasonId([]));
     }
 
     [Fact]

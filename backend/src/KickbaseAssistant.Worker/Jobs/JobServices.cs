@@ -1,3 +1,5 @@
+using KickbaseAssistant.Infrastructure.Players;
+
 namespace KickbaseAssistant.Worker.Jobs;
 
 public static class JobServices
@@ -20,6 +22,9 @@ public static class JobServices
         services.AddScoped<AppUserSquadSyncService>();
         services.AddScoped<ManagerSquadSyncService>();
         services.AddScoped<TransferFollowUpService>();
+
+        // Spieltagspunkte: nächtlicher Lauf über alle Spieler und der kleine nach Abpfiff.
+        services.AddScoped<MatchdayPointsSyncService>();
 
         return services;
     }

@@ -3,10 +3,15 @@ using System.Text;
 
 namespace KickbaseAssistant.Api.Tests;
 
-/// <summary>Kickbase mit festen Antworten je Pfad, das sich schreibende Aufrufe merkt.</summary>
+/// <summary>Kickbase mit festen Antworten je Pfad, das sich die Aufrufe merkt.</summary>
 internal sealed class StubKickbase : HttpMessageHandler, IHttpClientFactory
 {
     public Dictionary<string, string> Answers { get; } = [];
+    public Dictionary<string, HttpStatusCode> Failures { get; } = [];
+
+    /// <summary>Scheitert schon vor der Anfrage, z. B. weil das Konto abgelehnt ist.</summary>
+    public Exception? Unreachable { get; set; }
+    public List<string> Reads { get; } = [];
     public List<string> Writes { get; } = [];
 
     /// <summary>Nach einem schreibenden Aufruf, um die Antworten an den neuen Stand anzupassen.</summary>
@@ -24,8 +29,14 @@ internal sealed class StubKickbase : HttpMessageHandler, IHttpClientFactory
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         }
 
-        return Task.FromResult(Answers.TryGetValue(path, out var json)
+        Reads.Add(path);
+        if (Unreachable is not null)
+        {
+            throw Unreachable;
+        }
+
+        return Task.FromResult(Answers.TryGetValue(path, out var json) && !Failures.ContainsKey(path)
             ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") }
-            : new HttpResponseMessage(HttpStatusCode.NotFound));
+            : new HttpResponseMessage(Failures.GetValueOrDefault(path, HttpStatusCode.NotFound)));
     }
 }

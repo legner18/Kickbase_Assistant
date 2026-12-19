@@ -104,6 +104,11 @@ migrieren, ersetzen, fehlende Konfiguration ergänzen, starten, Log prüfen → 
 - `Kickbase:OnlyLeagueId` (Worker) gilt nur für Admin-Konten.
 - Die Api spricht nur für die Detailseiten (Marktwertverlauf, Leistung) live mit Kickbase,
   gecacht und mit Rückfall auf die DB; alles andere holt der Worker.
+- Spieltagspunkte (`PlayerMatchdayPerformances`, `MatchdayPointsSyncService`): Kickbase liefert immer die
+  ganze Saison, künftige Spieltage mit 0 – Quoten deshalb nur über beendete Spiele rechnen. Ob etwas
+  fehlt, zeigt die Spielansicht (`PlayersWithPoints()`): Punkte dort, aber 0 Minuten hier. Laufende
+  Saison ist überall `PlayerMatchdayPerformance.CurrentSeasonId`. Nachts kommen alle Spieler aus Kadern
+  und Markt und frühere dazu, nach Abpfiff nur die mit leerem Spieltag.
 - Admin-Bereich (`frontend/src/app/pages/admin`, Api `api/admin/*`, immer mit `AdminPolicy`): liest nur
   aus der eigenen Datenbank und `/proc`, löst keine Kickbase-Aufrufe aus und ändert außer
   Freigeben/Sperren nichts. Läufe hält der Worker zentral fest (`RecordingJobFactory`); ein neuer Job

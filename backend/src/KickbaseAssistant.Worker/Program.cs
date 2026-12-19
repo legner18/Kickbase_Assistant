@@ -181,9 +181,18 @@ builder.Services.AddQuartz(q =>
         .ForJob(playerMatchdayIngestJobKey)
         .WithIdentity($"{nameof(PlayerMatchdayIngestJob)}-trigger")
         .WithDescription("23:20 Uhr")
-        // Ganz am Ende der Abend-Kette - Spieltagspunkte ändern sich nicht untertägig, es reicht,
-        // einmal täglich nach fehlenden Spieltagen zu schauen.
+        // Ganz am Ende der Abend-Kette: ein Aufruf je Spieler, zusammen ein paar hundert.
         .WithCronSchedule("0 20 23 * * ?", x => x.InTimeZone(germanyTimeZone)));
+
+    var finishedMatchPointsJobKey = new JobKey(nameof(FinishedMatchPointsJob));
+    q.AddJob<FinishedMatchPointsJob>(opts => opts.WithIdentity(finishedMatchPointsJobKey));
+    q.AddTrigger(t => t
+        .ForJob(finishedMatchPointsJobKey)
+        .WithIdentity($"{nameof(FinishedMatchPointsJob)}-trigger")
+        .WithDescription("14:10 bis 22:40 Uhr alle 30 Minuten")
+        // In dieser Zeit enden die Spiele. Fragt Kickbase nur nach Spielern, deren Spiel vorbei und
+        // deren Spieltag noch leer ist; was danach kommt, holt der nächtliche Lauf.
+        .WithCronSchedule("0 10/30 14-22 * * ?", x => x.InTimeZone(germanyTimeZone)));
 
     var balanceGuardJobKey = new JobKey(nameof(BalanceGuardJob));
     q.AddJob<BalanceGuardJob>(opts => opts.WithIdentity(balanceGuardJobKey));
