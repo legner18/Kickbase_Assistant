@@ -319,7 +319,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
             .ToListAsync(ct);
         var currentSeasonByPlayer = seasonsByPlayer
             .GroupBy(row => row.PlayerId)
-            .ToDictionary(group => group.Key, group => DreamTeamOptimizer.CurrentSeasonId(group.Select(row => row.SeasonId))!);
+            .ToDictionary(group => group.Key, group => PlayerMatchdayPerformance.CurrentSeasonId(group.Select(row => row.SeasonId))!);
         var currentSeasonIds = currentSeasonByPlayer.Values.Distinct().ToList();
 
         var playedMatchdays = await dbContext.PlayerMatchdayPerformances

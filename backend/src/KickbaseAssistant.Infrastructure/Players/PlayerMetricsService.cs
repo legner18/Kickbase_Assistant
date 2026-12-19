@@ -152,11 +152,26 @@ public class PlayerMetricsService(AppDbContext dbContext)
 
         var matchdays = await dbContext.PlayerMatchdayPerformances
             .Where(p => p.PlayerId == playerId && p.SeasonId == currentSeasonId)
-            .Select(p => new { p.Points, p.MinutesPlayed, p.StartedInLineup })
+            .Select(p => new { p.MatchdayNumber, p.Points, p.MinutesPlayed, p.StartedInLineup })
             .ToListAsync(ct);
 
-        var startingXiQuota = matchdays.Count > 0
-            ? matchdays.Count(m => m.StartedInLineup) / (double)matchdays.Count
+        // Gespeichert ist immer die ganze Saison, auch die künftigen Spieltage. In die Quote gehört neben
+        // seinen Einsätzen nur, was der Verein schon ohne ihn gespielt hat - aber kein Spiel, dessen
+        // Punkte uns noch fehlen.
+        var finishedMatchdays = await dbContext.LiveMatches
+            .Where(match => match.Status == LiveMatchStatus.Finished
+                && dbContext.Players.Any(p => p.Id == playerId && (p.TeamId == match.HomeTeamId || p.TeamId == match.AwayTeamId)))
+            .Select(match => match.MatchdayNumber)
+            .ToListAsync(ct);
+        var matchdaysWithPoints = await dbContext.PlayersWithPoints()
+            .Where(p => p.PlayerId == playerId)
+            .Select(p => p.Match!.MatchdayNumber)
+            .ToListAsync(ct);
+        var counted = matchdays
+            .Where(m => m.MinutesPlayed > 0 || (finishedMatchdays.Contains(m.MatchdayNumber) && !matchdaysWithPoints.Contains(m.MatchdayNumber)))
+            .ToList();
+        var startingXiQuota = counted.Count > 0
+            ? counted.Count(m => m.StartedInLineup) / (double)counted.Count
             : (double?)null;
 
         var played = matchdays.Where(m => m.MinutesPlayed > 0).ToList();
@@ -181,9 +196,7 @@ public class PlayerMetricsService(AppDbContext dbContext)
             .Distinct()
             .ToListAsync(ct);
 
-        return seasonIds.Count == 0
-            ? null
-            : seasonIds.OrderByDescending(s => int.TryParse(s, out var value) ? value : 0).First();
+        return PlayerMatchdayPerformance.CurrentSeasonId(seasonIds);
     }
 
     private static double Median(List<double> values)

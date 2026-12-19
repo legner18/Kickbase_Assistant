@@ -10,7 +10,8 @@ namespace KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 /// all. "mp" (minutes, a string like "72'") was expected on every entry from the single sample
 /// player first checked, but a broader live run (2026-10-11) showed it's also sometimes entirely
 /// absent - both are nullable, missing means "did not play". There is no explicit starting-XI
-/// flag - only minutes played - PlayerMatchdayIngestJob approximates "started" as minutes >= 60.
+/// flag - only minutes played - PlayerMatchday approximates "started" as minutes >= 60. Use
+/// PlayerPerformance.From instead of the raw seasons: matchdays and seasons can be ambiguous.
 /// </summary>
 public class KickbasePlayerPerformanceMatchdayDto
 {

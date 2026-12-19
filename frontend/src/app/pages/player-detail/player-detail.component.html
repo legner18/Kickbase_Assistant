@@ -68,7 +68,7 @@
     <div class="card stat-card">
       <div>
         <div class="stat-label">S11-Quote</div>
-        <div class="stat">{{ p.startingXiQuota !== null ? (p.startingXiQuota | number: '1.0-0' : 'de') + ' %' : '–' }}</div>
+        <div class="stat">{{ p.startingXiQuota !== null ? (p.startingXiQuota * 100 | number: '1.0-0' : 'de') + ' %' : '–' }}</div>
       </div>
     </div>
     <div class="card stat-card">

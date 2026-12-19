@@ -7,6 +7,7 @@ using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using PlayerMatchdayPerformance = KickbaseAssistant.Domain.Players.PlayerMatchdayPerformance;
 
 namespace KickbaseAssistant.Api.Controllers;
 
@@ -251,23 +252,29 @@ public class LeagueDetailsController(
     public record MatchdayPoints(int MatchdayNumber, int Points, int MinutesPlayed, bool StartedInLineup);
 
     /// <summary>
-    /// Punkte je Spieltag der laufenden Saison. Gespeichert sind sie für alle Spieler aus den
-    /// Kadern der Ligen; für Spieler nur auf dem Transfermarkt fragt der Server Kickbase direkt.
+    /// Punkte je Spieltag der laufenden Saison, wie der Worker sie gespeichert hat
+    /// (<see cref="MatchdayPointsSyncService"/>). Hat er den Spieler noch nicht oder fehlt ein Spiel, in dem
+    /// er Punkte geholt hat, fragt der Server Kickbase direkt - sonst stünde dort "kein Einsatz".
     /// </summary>
     private async Task<IReadOnlyList<MatchdayPoints>> LoadPerformanceAsync(string competitionId, string playerId, CancellationToken ct)
     {
-        var stored = await dbContext.PlayerMatchdayPerformances
+        var rows = await dbContext.PlayerMatchdayPerformances
             .Where(p => p.PlayerId == playerId)
             .Select(p => new { p.SeasonId, p.MatchdayNumber, p.Points, p.MinutesPlayed, p.StartedInLineup })
             .ToListAsync(ct);
-        if (stored.Count > 0)
+        var season = PlayerMatchdayPerformance.CurrentSeasonId(rows.Select(p => p.SeasonId));
+        var stored = rows
+            .Where(p => p.SeasonId == season)
+            .OrderBy(p => p.MatchdayNumber)
+            .Select(p => new MatchdayPoints(p.MatchdayNumber, p.Points, p.MinutesPlayed, p.StartedInLineup))
+            .ToList();
+        var matchdaysWithPoints = await dbContext.PlayersWithPoints()
+            .Where(p => p.PlayerId == playerId)
+            .Select(p => p.Match!.MatchdayNumber)
+            .ToListAsync(ct);
+        if (stored.Count > 0 && matchdaysWithPoints.All(day => stored.Any(p => p.MatchdayNumber == day && p.MinutesPlayed > 0)))
         {
-            var season = stored.MaxBy(p => int.TryParse(p.SeasonId, out var id) ? id : 0)!.SeasonId;
-            return stored
-                .Where(p => p.SeasonId == season)
-                .OrderBy(p => p.MatchdayNumber)
-                .Select(p => new MatchdayPoints(p.MatchdayNumber, p.Points, p.MinutesPlayed, p.StartedInLineup))
-                .ToList();
+            return stored;
         }
 
         var key = $"player-performance:{competitionId}:{playerId}";
@@ -278,30 +285,28 @@ public class LeagueDetailsController(
 
         if (marketValueHistory.KickbaseUnavailable)
         {
-            return []; // das Zeitlimit nicht noch einmal abwarten
+            return stored; // das Zeitlimit nicht noch einmal abwarten
         }
 
         try
         {
-            var seasons = await kickbaseApiClient.GetPlayerPerformanceAsync(competitionId, playerId, ct);
-            var current = seasons.MaxBy(s => int.TryParse(s.SeasonId, out var id) ? id : 0);
-            IReadOnlyList<MatchdayPoints> result = current is null
-                ? []
-                : current.Matchdays
-                    .OrderBy(m => m.Day)
-                    .Select(m =>
-                    {
-                        var minutes = m.MinutesPlayedRaw is not null && int.TryParse(m.MinutesPlayedRaw.TrimEnd('\''), out var parsed) ? parsed : 0;
-                        return new MatchdayPoints(m.Day, m.Points ?? 0, minutes, minutes >= 60);
-                    })
-                    .ToList();
+            var performance = PlayerPerformance.From(await kickbaseApiClient.GetPlayerPerformanceAsync(competitionId, playerId, ct));
+            IReadOnlyList<MatchdayPoints> result = performance.Current is { } current
+                ? [.. current.Matchdays.Select(m => new MatchdayPoints(m.Number, m.Points, m.MinutesPlayed, m.StartedInLineup))]
+                : stored;
             cache.Set(key, result, TimeSpan.FromHours(1));
             return result;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Spieltagspunkte für Spieler {PlayerId} konnten nicht bei Kickbase geladen werden.", playerId);
-            return [];
+            if (stored.Count > 0 && KickbaseApiClient.IsUnavailable(ex))
+            {
+                // Hängt Kickbase, soll nicht jedes Öffnen der Seite wieder das ganze Zeitlimit abwarten.
+                cache.Set(key, (IReadOnlyList<MatchdayPoints>)stored, TimeSpan.FromMinutes(5));
+            }
+
+            return stored;
         }
     }
 }
