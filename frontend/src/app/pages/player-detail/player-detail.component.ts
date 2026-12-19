@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -24,6 +24,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   selector: 'app-player-detail',
   imports: [DecimalPipe, DatePipe, RouterLink, ValueChartComponent, OutcomeBarComponent],
   templateUrl: './player-detail.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './player-detail.component.css',
 })
 export class PlayerDetailComponent {

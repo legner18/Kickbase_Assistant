@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, ChangeDetectionStrategy } from '@angular/core';
 import { AdminChartBase } from '../admin-chart-base';
 import { formatBytes, formatPercent, formatWhen } from '../admin-format';
 import { HistoryAxis, linePath } from './history-axis';
@@ -22,6 +22,7 @@ const PLOT_HEIGHT = BASELINE - PAD_TOP;
 @Component({
   selector: 'app-admin-history-chart',
   templateUrl: './admin-history-chart.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-chart.css', './admin-history-chart.component.css'],
 })
 export class AdminHistoryChartComponent extends AdminChartBase {

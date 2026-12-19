@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LeagueContextService } from '../../core/league-context.service';
 import { LiveHubService } from '../../core/live-hub.service';
@@ -18,6 +18,7 @@ interface WorkerWarning {
   selector: 'app-live',
   imports: [DatePipe, LiveLeagueComponent, LiveMatchesComponent],
   templateUrl: './live.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './live.component.css',
 })
 export class LiveComponent implements OnInit, OnDestroy {

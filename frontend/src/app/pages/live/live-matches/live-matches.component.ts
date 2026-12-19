@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/api.service';
 import { LeagueContextService } from '../../../core/league-context.service';
@@ -23,6 +23,7 @@ function teamKey(matchId: string, teamId: string): string {
   selector: 'app-live-matches',
   imports: [DatePipe, DecimalPipe, RouterLink, SignedNumberPipe, LiveTimelineComponent],
   templateUrl: './live-matches.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './live-matches.component.css',
 })
 export class LiveMatchesComponent {

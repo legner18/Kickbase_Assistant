@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth.service';
 
@@ -58,6 +58,7 @@ import { AuthService } from '../../core/auth.service';
       </form>
     </main>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     .login {
       display: grid;

@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 
@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth.service';
   selector: 'app-admin',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   templateUrl: './admin.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './admin.component.css',
 })
 export class AdminComponent {

@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/api.service';
 import { LeagueContextService } from '../../../core/league-context.service';
@@ -20,6 +20,7 @@ import { LiveTimelineComponent } from '../live-timeline/live-timeline.component'
   selector: 'app-live-league',
   imports: [DatePipe, DecimalPipe, NgTemplateOutlet, RouterLink, SignedNumberPipe, LiveTimelineComponent],
   templateUrl: './live-league.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './live-league.component.css',
 })
 export class LiveLeagueComponent {

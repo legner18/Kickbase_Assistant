@@ -5,7 +5,7 @@ Commits und Doku: **Deutsch**.
 
 - `backend/` – .NET 10: Domain, Infrastructure (EF Core, Postgres, Kickbase-Client), Api, Worker
   (Quartz-Jobs), Tests in `backend/tests`.
-- `frontend/` – Web-App, Angular 19 (PWA mit Web-Push).
+- `frontend/` – Web-App, Angular 22 (PWA mit Web-Push).
 - `mobile/` – Android-App, Ionic + Angular + Capacitor, Push über Firebase (FCM).
 - `docs/plan-app-umbau.md` – Phasenplan der Android-App.
 

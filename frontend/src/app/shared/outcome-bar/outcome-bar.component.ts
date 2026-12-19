@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, ChangeDetectionStrategy } from '@angular/core';
 
 @Component({
   selector: 'app-outcome-bar',
@@ -16,6 +16,7 @@ import { Component, computed, input } from '@angular/core';
       <span><span class="swatch swatch-away"></span>{{ awayLabel() }} {{ awayProbability() * 100 | number: '1.0-0' : 'de' }} %</span>
     </div>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       display: block;

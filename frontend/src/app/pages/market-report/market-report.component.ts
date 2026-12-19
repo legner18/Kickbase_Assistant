@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe, formatNumber } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -53,6 +53,7 @@ export function formatEuros(value: number): string {
   selector: 'app-market-report',
   imports: [DatePipe, DecimalPipe, SignedNumberPipe],
   templateUrl: './market-report.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './market-report.component.css',
 })
 export class MarketReportComponent {

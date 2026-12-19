@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 import { LeagueContextService } from '../../core/league-context.service';
@@ -13,6 +13,7 @@ const MAX_RECENT_ACTIVITY = 10;
   selector: 'app-market-scan',
   imports: [DecimalPipe],
   templateUrl: './market-scan.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './market-scan.component.css',
 })
 export class MarketScanComponent implements OnInit, OnDestroy {

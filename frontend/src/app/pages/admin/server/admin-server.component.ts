@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AdminApiService } from '../admin-api.service';
 import {
@@ -67,6 +67,7 @@ function levelTile(label: string, percent: number, level: ServerLevel, notes: st
   selector: 'app-admin-server',
   imports: [AdminHistoryChartComponent, AdminLoadErrorComponent, BytesPipe, PercentPipe, RouterLink, WhenPipe],
   templateUrl: './admin-server.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-shared.css', './admin-server.component.css'],
 })
 export class AdminServerComponent {

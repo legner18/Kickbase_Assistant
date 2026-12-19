@@ -1,11 +1,12 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, signal, ChangeDetectionStrategy } from '@angular/core';
 import { MarketValueHistoryPoint } from '../../core/models';
 
 @Component({
   selector: 'app-value-chart',
   imports: [DecimalPipe, DatePipe],
   templateUrl: './value-chart.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './value-chart.component.css',
 })
 export class ValueChartComponent {

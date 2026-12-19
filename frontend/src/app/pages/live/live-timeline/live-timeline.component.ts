@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { ApiService } from '../../../core/api.service';
 import { LeagueContextService } from '../../../core/league-context.service';
 import { onLiveRefresh } from '../../../core/live-refresh';
@@ -11,6 +11,7 @@ const SIGNIFICANT_POINTS = 10;
   selector: 'app-live-timeline',
   imports: [DatePipe],
   templateUrl: './live-timeline.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './live-timeline.component.css',
 })
 export class LiveTimelineComponent {

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, input, ChangeDetectionStrategy } from '@angular/core';
 import { WhenPipe } from '../admin-format';
 import { DataItem } from '../admin-models';
 
@@ -60,6 +60,7 @@ export interface DataGroup {
       }
     </table>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     th,
     td {

@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -28,6 +28,7 @@ const OPERATORS: { value: DbFilterOperator; label: string }[] = [
   selector: 'app-admin-table-browser',
   imports: [AdminResultTableComponent, BytesPipe, DecimalPipe, FormsModule, RouterLink],
   templateUrl: './admin-table-browser.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './admin-table-browser.component.css',
 })
 export class AdminTableBrowserComponent {

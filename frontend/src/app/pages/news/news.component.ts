@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -20,6 +20,7 @@ const CATEGORY_BADGES: Record<string, string> = {
   selector: 'app-news',
   imports: [DatePipe, RouterLink],
   templateUrl: './news.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './news.component.css',
 })
 export class NewsComponent implements OnInit {

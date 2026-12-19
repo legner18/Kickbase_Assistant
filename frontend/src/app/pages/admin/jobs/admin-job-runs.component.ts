@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { AdminApiService } from '../admin-api.service';
 import { describeError, formatDuration, formatWhen } from '../admin-format';
 import { AdminJobRun } from '../admin-models';
@@ -33,6 +33,7 @@ import { OUTCOME_BADGES } from './job-badges';
       <div class="skeleton" style="height: 120px"></div>
     }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: `
     :host {
       display: block;

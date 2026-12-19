@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnDestroy, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -17,6 +17,7 @@ const STATUS_LABELS: Record<LeagueBalanceStatus['status'], string> = {
   selector: 'app-dashboard',
   imports: [RouterLink, DecimalPipe, DatePipe, SignedNumberPipe],
   templateUrl: './dashboard.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './dashboard.component.css',
 })
 export class DashboardComponent implements OnDestroy {

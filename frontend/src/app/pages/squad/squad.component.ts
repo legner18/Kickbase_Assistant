@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
@@ -25,6 +25,7 @@ const MARKING_COLORS: MarkingColor[] = ['None', 'Green', 'Yellow', 'Red', 'Blue'
   selector: 'app-squad',
   imports: [DatePipe, DecimalPipe, SignedNumberPipe, SparklineComponent],
   templateUrl: './squad.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './squad.component.css',
 })
 export class SquadComponent {

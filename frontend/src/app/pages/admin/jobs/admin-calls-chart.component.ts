@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, ChangeDetectionStrategy } from '@angular/core';
 import { AdminChartBase } from '../admin-chart-base';
 import { formatDay } from '../admin-format';
 import { KickbaseHour } from '../admin-models';
@@ -30,6 +30,7 @@ function barPath(x: number, top: number, width: number, height: number, rounded:
   selector: 'app-admin-calls-chart',
   imports: [DecimalPipe],
   templateUrl: './admin-calls-chart.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['../admin-chart.css', './admin-calls-chart.component.css'],
 })
 export class AdminCallsChartComponent extends AdminChartBase {
