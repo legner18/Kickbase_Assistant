@@ -20,6 +20,8 @@ Api schreibt nie von selbst (kein Job verschickt Gebote).
 | DELETE | `market/{playerId}/listing` | – | `MarketPlayerState` |
 | POST | `market/{playerId}/offers/{offerId}/accept` | – | `MarketPlayerState` |
 | POST | `market/{playerId}/offers/{offerId}/decline` | – | `MarketPlayerState` |
+| POST | `market/{playerId}/sell` | `{ price }` = bestätigter Marktwert | `MarketPlayerState` |
+| GET | `my-sales` | – | `MySale[]`: meine Spieler auf dem Markt mit allen Geboten |
 
 `MarketPlayerState` wird jedes Mal frisch von Kickbase gelesen (`GET /v4/leagues/{l}/market` und
 `GET /v4/leagues/{l}/me/budget`), auch nach einer Aktion – die Antworten der Schreib-Endpunkte sind
@@ -33,6 +35,18 @@ Prüfungen vor dem Schreiben:
   gibt es nicht).
 - Anbieten: Spieler ist in meinem Kader (SquadMemberships des Benutzers), `price` > 0.
 - Annehmen/Ablehnen: `offerId` gehört zu einem Gebot auf meinen angebotenen Spieler.
+- An Kickbase verkaufen: Spieler steht in meinem Kader bei Kickbase und `price` ist noch sein Marktwert,
+  sonst 409. Kickbase nimmt keinen Betrag entgegen und der Verkauf ist endgültig – so geht er nie zu einem
+  anderen Betrag raus als bestätigt (z. B. nach dem Marktwert-Update um 22 Uhr).
+
+`my-sales` kommt aus demselben Live-Markt, darf aber bis zu 20 Sekunden alt sein. Meine offenen Gebote stehen in
+`GET market-scan` (`ownOfferPrice`): Nach einer Aktion speichert die Api sie gleich selbst, sonst gleicht der Worker
+sie jede Minute ab, außer nachts zwischen 1 und 7 Uhr.
+
+`expiresAt` ist null bei Angeboten von Managern: die laufen nicht ab. `GET market-scan` liefert sie nur mit
+`?openEnded=true`, weil Android-Apps bis 1.63 immer eine Ablaufzeit erwarten. `lastValueUpdateAt` dort ist das
+letzte Marktwert-Update vor dem Ablauf; wo es sich in der nach Ablauf sortierten Liste ändert, zeigen die Apps die
+Linie „Marktwert-Update“.
 
 `BudgetInfo`: `balance` und `teamValue` live, `floor = −CreditLimit` aus
 `BalanceGuardCalculator.CreditLimit(teamValue, balance)`, `openOffersTotal` = Summe meiner `uop` auf
@@ -81,15 +95,18 @@ Quellen: kevinskyba/kickbase-api-doc (Spec 4.5.0) und mehrere Open-Source-Client
 | Gebot zurückziehen | `DELETE /v4/leagues/{l}/market/{p}/offers/{uoid}` |
 | Anbieten | `POST /v4/leagues/{l}/market` `{ "pi": "<id>", "prc": int }` |
 | Angebot zurücknehmen | `DELETE /v4/leagues/{l}/market/{p}` |
-| Gebot annehmen / ablehnen | `DELETE /v4/leagues/{l}/market/{p}/offers/{offerId}/accept` bzw. `/decline` |
+| Gebot annehmen / ablehnen | `POST /v4/leagues/{l}/market/{p}/offers/{offerId}/accept` bzw. `/decline` |
+| Sofort an Kickbase verkaufen | `POST /v4/leagues/{l}/market/{p}/sell` ohne Body, zum Marktwert, auch ohne Angebot |
 | Aufstellung speichern | `POST /v4/leagues/{l}/lineup` `{ "type", "players" }` |
 
+Für Annehmen, Ablehnen und Sofortverkauf meldet Kickbase selbst `Allow: POST` (OPTIONS ohne Anmeldung,
+18.12.2026); ältere Beschreibungen nennen DELETE. Mit einem echten Konto ausprobiert sind sie nicht.
+
 Markt-Einträge (`it[]`): `i` Spieler-Id, `n` Name, `prc` Preis, `mv` Marktwert, `exs` Sekunden bis
-Ablauf, `ofc` Anzahl Gebote, `uoid`/`uop` mein Gebot, `u` Verkäufer (`i`, `n`; fehlt = Kickbase),
+Ablauf (fehlt bei Angeboten von Managern), `ofc` Anzahl Gebote, `uoid`/`uop` mein Gebot, `u` Verkäufer (`i`, `n`; fehlt = Kickbase),
 `ofs[]` Gebote auf meine Spieler (`u`, `unm`, `uoid`, `uop`). Budget: `b` Kontostand.
 
 Vorsicht: Kickbase blockt viele Anfragen kurz hintereinander (Cloudflare 1015, HTTP 429) – kein
 Dauerfeuer, Fehlertext von Kickbase protokollieren und als `error` an die App geben.
 
-Nicht in Phase 4: direkt an Kickbase verkaufen (Quellen widersprechen sich), „überboten“-Push
-(Gebote sind verdeckt).
+Nicht in Phase 4: „überboten“-Push (Gebote sind verdeckt).

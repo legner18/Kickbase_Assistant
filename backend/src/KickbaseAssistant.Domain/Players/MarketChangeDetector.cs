@@ -1,7 +1,10 @@
 namespace KickbaseAssistant.Domain.Players;
 
+/// <param name="ExpiresAt">Null bei Angeboten von Managern: die stehen ohne Frist auf dem Markt.</param>
+/// <param name="SellerId">Anbietender Manager; null, wenn Kickbase selbst anbietet.</param>
 public readonly record struct MarketListingSnapshot(
-    string PlayerId, string PlayerName, int Price, int OfferCount, DateTimeOffset ExpiresAt);
+    string PlayerId, string PlayerName, int Price, int OfferCount, DateTimeOffset? ExpiresAt,
+    string? SellerId = null, string? SellerName = null);
 
 public enum MarketChangeType
 {

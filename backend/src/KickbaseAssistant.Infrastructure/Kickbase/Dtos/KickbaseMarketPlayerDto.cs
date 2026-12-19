@@ -37,7 +37,7 @@ public class KickbaseMarketPlayerDto
     [JsonPropertyName("ofc")]
     public int OfferCount { get; set; }
 
-    /// <summary>Seconds until the listing expires.</summary>
+    /// <summary>Sekunden bis zum Ablauf; fehlt bei Angeboten von Managern, siehe <see cref="EndsAt"/>.</summary>
     [JsonPropertyName("exs")]
     public int ExpiresInSeconds { get; set; }
 
@@ -61,6 +61,20 @@ public class KickbaseMarketPlayerDto
     [JsonPropertyName("ofs")]
     [JsonConverter(typeof(LenientOfferListConverter))]
     public List<KickbaseMarketOfferDto>? Offers { get; set; }
+
+    /// <summary>Anbietender Manager; null, wenn Kickbase selbst anbietet.</summary>
+    [JsonIgnore]
+    public string? SellerId => Seller?.Id is { Length: > 0 } id && id != "0" ? id : null;
+
+    [JsonIgnore]
+    public string? SellerName => SellerId is null ? null : string.IsNullOrWhiteSpace(Seller?.Name) ? "Manager" : Seller.Name;
+
+    /// <summary>
+    /// Ablauf, gerechnet ab dem Abruf. Null bei Angeboten von Managern: die stehen ohne Frist auf dem
+    /// Markt, bis der Manager sie zurücknimmt oder verkauft.
+    /// </summary>
+    public DateTimeOffset? EndsAt(DateTimeOffset loadedAt) =>
+        SellerId is not null && ExpiresInSeconds <= 0 ? null : loadedAt.AddSeconds(ExpiresInSeconds);
 }
 
 public class KickbaseMarketSellerDto

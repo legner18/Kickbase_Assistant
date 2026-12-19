@@ -164,8 +164,9 @@ export class ApiService {
     return this.http.post<void>(`${this.base}/api/sell-alerts/${id}/acknowledge`, {});
   }
 
+  /** Auch Angebote ohne Ablauf (von Managern); ohne `openEnded` lässt der Server sie für ältere Apps weg. */
   getMarketScan(leagueId: string): Observable<MarketScanEntry[]> {
-    return this.http.get<MarketScanEntry[]>(`${this.base}/api/leagues/${leagueId}/market-scan`);
+    return this.http.get<MarketScanEntry[]>(`${this.base}/api/leagues/${leagueId}/market-scan?openEnded=true`);
   }
 
   getManagerStats(leagueId: string): Observable<ManagerStat[]> {

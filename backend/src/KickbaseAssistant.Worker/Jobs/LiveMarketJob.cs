@@ -171,7 +171,7 @@ public class LiveMarketJob(
     {
         var current = listings.ToDictionary(
             p => p.Id,
-            p => new MarketListingSnapshot(p.Id, p.Name, p.Price, p.OfferCount, DateTimeOffset.UtcNow.AddSeconds(p.ExpiresInSeconds)));
+            p => new MarketListingSnapshot(p.Id, p.Name, p.Price, p.OfferCount, p.EndsAt(DateTimeOffset.UtcNow)));
 
         if (!stateCache.MarketByLeague.TryGetValue(leagueId, out var previous))
         {
@@ -328,12 +328,12 @@ public class LiveMarketJob(
             }
 
             var offerPrice = listing.UserOfferPrice!.Value;
-            var expiresAt = now.AddSeconds(listing.ExpiresInSeconds);
+            var expiresAt = listing.EndsAt(now);
             var hasChanged = offer.Id == 0
                 || offer.OfferPrice != offerPrice
                 || offer.MarketValue != listing.MarketValue
                 || offer.ListingPrice != listing.Price
-                || Math.Abs((offer.ExpiresAt - expiresAt).TotalMinutes) >= 1;
+                || MarketScanSync.ExpiryMoved(offer.ExpiresAt, expiresAt);
             if (!hasChanged)
             {
                 continue;

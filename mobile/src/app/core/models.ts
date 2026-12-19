@@ -46,7 +46,10 @@ export interface MarketScanEntry {
   position: number;
   price: number;
   offerCount: number;
-  expiresAt: string;
+  /** Null bei Angeboten von Managern: die laufen nicht ab. */
+  expiresAt: string | null;
+  /** Letztes Marktwert-Update (22 Uhr) vor dem Ablauf; null, wenn bis dahin keines mehr kommt. */
+  lastValueUpdateAt: string | null;
   momentumScore: number;
   lineupScore: number;
   fixtureScore: number;
@@ -61,7 +64,12 @@ export interface MarketScanEntry {
   latestMarketValueChange?: number | null;
   /** Startelf-Wahrscheinlichkeit 1–5 laut LigaInsider; fehlt bei älteren Servern. */
   startProbability?: StartProbability | null;
+  /** Anbietender Manager; null, wenn Kickbase selbst anbietet. */
   ownerManagerName: string | null;
+  /** Von mir angeboten. */
+  isMine: boolean;
+  /** Mein offenes Gebot. */
+  ownOfferPrice: number | null;
   scannedAt: string;
 }
 
@@ -281,7 +289,7 @@ export interface PlayerLeagueDetails {
     isMe?: boolean;
     isAssigned?: boolean;
   } | null;
-  listing: { price: number; expiresAt: string; offerCount: number } | null;
+  listing: { price: number; expiresAt: string | null; offerCount: number } | null;
   marketValueHistory: MarketValueDay[];
   performance: MatchdayPoints[];
   transfers: PlayerTransfer[];
@@ -352,6 +360,18 @@ export interface IncomingOffer {
   managerId: string | null;
   managerName: string;
   price: number;
+}
+
+/** Eigener Spieler auf dem Transfermarkt mit allen Geboten, das höchste zuerst. */
+export interface MySale {
+  playerId: string;
+  playerName: string;
+  position: number;
+  teamId: string;
+  teamName: string | null;
+  marketValue: number;
+  askingPrice: number;
+  offers: IncomingOffer[];
 }
 
 /** Live-Stand eines Spielers auf dem Transfermarkt, frisch von Kickbase. */

@@ -73,6 +73,14 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 }
 
+/** "heute 22:00 Uhr", "morgen 22:00 Uhr", danach mit Wochentag: "Mo 22:00 Uhr". */
+export function dayAndTime(iso: string, now = Date.now()): string {
+  const date = new Date(iso);
+  const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  const day = ['heute', 'morgen'][days] ?? date.toLocaleDateString('de-DE', { weekday: 'short' });
+  return `${day} ${date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+}
+
 /** Verbleibende Zeit bis zum Ablauf, z. B. "3 Std. 12 Min." */
 export function remaining(iso: string, now = Date.now()): string {
   const minutes = Math.max(0, Math.round((new Date(iso).getTime() - now) / 60_000));

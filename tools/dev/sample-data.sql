@@ -57,12 +57,18 @@ INSERT INTO "LeagueTransfers" ("LeagueId", "ManagerId", "ManagerName", "PlayerId
   ('t1', 'u1', 'Owner Test', 'p2', 'Ben Abwehr', 'Buy', 4800000, 'Anna', NULL, NULL, now() - interval '25 days'),
   ('t1', 'm2', 'Anna', 'p2', 'Ben Abwehr', 'Sell', 4800000, 'Owner Test', NULL, NULL, now() - interval '25 days');
 
-INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent") VALUES
-  ('t1', 'p5', 6400000, 2, now() + interval '3 hours', 70, 80, 60, 74, now(), 120000, 1.9, 35000, 0.6),
-  ('t1', 'p6', 11800000, 0, now() + interval '20 hours', 30, 50, 40, 38, now(), -250000, -2.1, -18000, -0.2),
-  -- Neuer Spieler ohne 14 Tage Historie und ein abgelaufenes Angebot (darf nicht erscheinen)
-  ('t1', 'p4', 2200000, 0, now() + interval '8 hours', 50, 70, 50, 57, now(), NULL, NULL, 64000, 3.0),
-  ('t1', 'p3', 15300000, 1, now() - interval '30 minutes', 60, 60, 60, 60, now() - interval '3 hours', 400000, 2.7, 40000, 0.3);
+INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent", "SellerId", "SellerName") VALUES
+  ('t1', 'p5', 6400000, 1, now() + interval '3 hours', 70, 80, 60, 74, now(), 120000, 1.9, 35000, 0.6, NULL, NULL),
+  ('t1', 'p6', 11800000, 1, now() + interval '20 hours', 30, 50, 40, 38, now(), -250000, -2.1, -18000, -0.2, NULL, NULL),
+  -- Angebote von Managern laufen nicht ab. Annas Spieler ohne 14 Tage Historie, p2 biete ich selbst an.
+  ('t1', 'p4', 23000000, 0, NULL, 50, 70, 50, 57, now(), NULL, NULL, 64000, 3.0, 'm2', 'Anna'),
+  ('t1', 'p2', 9500000, 2, NULL, 50, 100, 50, 67, now(), 90000, 1.0, 12000, 0.1, 'u1', 'Owner Test'),
+  -- Abgelaufenes Angebot (darf nicht erscheinen)
+  ('t1', 'p3', 15300000, 1, now() - interval '30 minutes', 60, 60, 60, 60, now() - interval '3 hours', 400000, 2.7, 40000, 0.3, NULL, NULL);
+
+-- Mein offenes Gebot auf p6, wie in fake_kickbase.py.
+INSERT INTO "OwnMarketOffers" ("UserId", "LeagueId", "PlayerId", "PlayerName", "OfferPrice", "MarketValue", "ListingPrice", "ExpiresAt", "UpdatedAt") VALUES
+  ('u1', 't1', 'p6', 'Ole Knipser', 12100000, 11800000, 11800000, now() + interval '20 hours', now());
 
 INSERT INTO "LigaInsiderNews" ("Id", "Title", "Url", "PlayerName", "TeamName", "Category", "PlayerId", "FirstSeenAt") VALUES
   (1, 'Leo Mitte zurück im Mannschaftstraining', 'https://example.org/news/1', 'Leo Mitte', 'Team West', 'Training', 'p3', now() - interval '20 minutes'),
@@ -273,10 +279,12 @@ INSERT INTO "LineupPredictions" ("PlayerId", "MatchdayNumber", "Status", "StartP
   ('d19', 0, 'Starting', 1, 'LigaInsider', now() - interval '3 hours'),
   ('d26', 0, 'Bench', 4, 'LigaInsider', now() - interval '3 hours');
 
--- Zwei weitere Angebote von Kickbase, damit der Markt alle fünf Stufen zeigt.
+-- Weitere Angebote von Kickbase: Damit zeigt der Markt alle fünf Stufen und zu jeder Uhrzeit zwei
+-- Trennlinien "Marktwert-Update" (22 Uhr heute bzw. morgen und am Tag danach).
 INSERT INTO "MarketScanResults" ("LeagueId", "PlayerId", "Price", "OfferCount", "ExpiresAt", "MomentumScore", "LineupScore", "FixtureScore", "OverallScore", "ScannedAt", "MarketValueChangeAbs", "MarketValueChangePercent", "DayChangeAbs", "DayChangePercent") VALUES
   ('t1', 'd19', 8300000, 1, now() + interval '14 hours', 55, 100, 50, 68, now(), 90000, 1.1, 15000, 0.2),
-  ('t1', 'd26', 21700000, 0, now() + interval '1 day', 40, 20, 70, 41, now(), -300000, -1.4, -50000, -0.2);
+  ('t1', 'd26', 21700000, 0, now() + interval '1 day', 40, 20, 70, 41, now(), -300000, -1.4, -50000, -0.2),
+  ('t1', 'd29', 3600000, 0, now() + interval '47 hours', 60, 50, 60, 57, now(), 70000, 2.0, 9000, 0.3);
 
 -- Admin-Bereich: weitere Konten mit fehlenden und veralteten Daten. u1 und u2 entstehen erst beim
 -- Login. Annas letzte Prüfung schlug fehl, bei Chris lehnt Kickbase das Passwort ab, Dana ist gesperrt.

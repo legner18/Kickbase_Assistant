@@ -153,7 +153,8 @@ public class PreparedBidService(
             await dbContext.SaveChangesAsync(CancellationToken.None);
         }
 
-        var fresh = await marketActions.LoadSnapshotAsync(leagueId, userId, ct);
+        var sent = bids.Where(b => b.Status == PreparedBidStatus.Sent).Select(b => b.PlayerId);
+        var fresh = await marketActions.LoadAfterOffersAsync(leagueId, userId, sent, ct);
         return new PreparedBidSendResponse(results, await BuildAsync(leagueId, userId, fresh, ct));
     }
 

@@ -1,3 +1,5 @@
+using KickbaseAssistant.Api.Auth;
+using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
@@ -9,55 +11,108 @@ namespace KickbaseAssistant.Api.Controllers;
 [Route("api/leagues/{leagueId}/market-scan")]
 public class MarketScanController(AppDbContext dbContext) : ControllerBase
 {
+    private static readonly TimeZoneInfo GermanyTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+
+    public record MarketEntry
+    {
+        public required string PlayerId { get; init; }
+        public required string PlayerName { get; init; }
+        public required string TeamId { get; init; }
+        public string? TeamName { get; init; }
+        public int Position { get; init; }
+        public int Price { get; init; }
+        public int OfferCount { get; init; }
+
+        /// <summary>Null bei Angeboten von Managern: die stehen ohne Frist auf dem Markt.</summary>
+        public DateTimeOffset? ExpiresAt { get; init; }
+
+        /// <summary>
+        /// Das letzte Marktwert-Update (22 Uhr) vor dem Ablauf; null, wenn bis dahin keines mehr kommt. Wo es
+        /// sich in der nach Ablauf sortierten Liste ändert, ziehen die Apps die Linie "Marktwert-Update".
+        /// </summary>
+        public DateTimeOffset? LastValueUpdateAt { get; init; }
+
+        public double MomentumScore { get; init; }
+        public double LineupScore { get; init; }
+        public double FixtureScore { get; init; }
+        public double OverallScore { get; init; }
+        public double? MarketValueChangeAbs { get; init; }
+        public double? MarketValueChangePercent { get; init; }
+        public double? DayChangeAbs { get; init; }
+        public double? DayChangePercent { get; init; }
+
+        /// <summary>
+        /// Letzte Tagesänderung aus den täglichen Marktwert-Schnappschüssen, wie "MW heute" im Kader.
+        /// Unabhängig davon, ob der Scan vor oder nach Kickbases Update lief.
+        /// </summary>
+        public int? LatestMarketValueChange { get; init; }
+        public int? StartProbability { get; init; }
+
+        /// <summary>Anbietender Manager; null, wenn Kickbase selbst anbietet.</summary>
+        public string? OwnerManagerName { get; init; }
+
+        /// <summary>Von mir angeboten.</summary>
+        public bool IsMine { get; init; }
+
+        /// <summary>Mein offenes Gebot.</summary>
+        public int? OwnOfferPrice { get; init; }
+        public DateTimeOffset ScannedAt { get; init; }
+    }
+
+    /// <param name="openEnded">
+    /// Auch Angebote ohne Ablauf (von Managern). Ohne den Parameter fehlen sie: Android-Apps bis 1.63
+    /// rechnen bei jedem Eintrag mit einer Ablaufzeit.
+    /// </param>
     [HttpGet]
-    public async Task<ActionResult> GetScan(string leagueId, CancellationToken ct)
+    public async Task<ActionResult<IReadOnlyList<MarketEntry>>> GetScan(string leagueId, CancellationToken ct, bool openEnded = false)
     {
         // Abgelaufene Angebote bleiben bis zum nächsten Scan in der Tabelle, sind aber nicht mehr kaufbar.
         var now = DateTimeOffset.UtcNow;
+        var userId = User.UserId();
         var startProbabilities = dbContext.CurrentStartProbabilities(now);
-        var results = await dbContext.MarketScanResults
-            .Where(r => r.LeagueId == leagueId && r.ExpiresAt > now)
-            .Include(r => r.Player)
+        var entries = await dbContext.MarketScanResults
+            .Where(r => r.LeagueId == leagueId && (r.ExpiresAt > now || (openEnded && r.ExpiresAt == null)))
             .OrderByDescending(r => r.OverallScore)
-            .Select(r => new
+            .Select(r => new MarketEntry
             {
-                playerId = r.PlayerId,
-                playerName = r.Player!.Name,
-                teamId = r.Player.TeamId,
-                teamName = r.Player.TeamName,
-                position = r.Player.Position,
-                price = r.Price,
-                offerCount = r.OfferCount,
-                expiresAt = r.ExpiresAt,
-                momentumScore = r.MomentumScore,
-                lineupScore = r.LineupScore,
-                fixtureScore = r.FixtureScore,
-                overallScore = r.OverallScore,
-                marketValueChangeAbs = r.MarketValueChangeAbs,
-                marketValueChangePercent = r.MarketValueChangePercent,
-                dayChangeAbs = r.DayChangeAbs,
-                dayChangePercent = r.DayChangePercent,
-                // Letzte Tagesänderung aus den täglichen Marktwert-Schnappschüssen, wie "MW heute"
-                // im Kader. Unabhängig davon, ob der Scan vor oder nach Kickbases Update lief.
-                latestMarketValueChange = dbContext.MarketValueSnapshots
+                PlayerId = r.PlayerId,
+                PlayerName = r.Player!.Name,
+                TeamId = r.Player.TeamId,
+                TeamName = r.Player.TeamName,
+                Position = r.Player.Position,
+                Price = r.Price,
+                OfferCount = r.OfferCount,
+                ExpiresAt = r.ExpiresAt,
+                MomentumScore = r.MomentumScore,
+                LineupScore = r.LineupScore,
+                FixtureScore = r.FixtureScore,
+                OverallScore = r.OverallScore,
+                MarketValueChangeAbs = r.MarketValueChangeAbs,
+                MarketValueChangePercent = r.MarketValueChangePercent,
+                DayChangeAbs = r.DayChangeAbs,
+                DayChangePercent = r.DayChangePercent,
+                LatestMarketValueChange = dbContext.MarketValueSnapshots
                     .Where(s => s.PlayerId == r.PlayerId)
                     .OrderByDescending(s => s.Date)
                     .Select(s => (int?)s.MarketValueChange)
                     .FirstOrDefault(),
-                startProbability = startProbabilities
+                StartProbability = startProbabilities
                     .Where(l => l.PlayerId == r.PlayerId)
                     .Select(l => (int?)l.StartProbability)
                     .FirstOrDefault(),
-                // Ein Marktangebot ist ein Verkauf, aber der Spieler bleibt bis zum Zuschlag im
-                // Kader des bisherigen Besitzers - genau das findet sich hier in SquadMemberships.
-                ownerManagerName = dbContext.SquadMemberships
-                    .Where(m => m.LeagueId == leagueId && m.PlayerId == r.PlayerId)
-                    .Select(m => (string?)m.ManagerName)
+                OwnerManagerName = r.SellerName,
+                IsMine = r.SellerId == userId,
+                OwnOfferPrice = dbContext.OwnMarketOffers
+                    .Where(o => o.LeagueId == leagueId && o.UserId == userId && o.PlayerId == r.PlayerId)
+                    .Select(o => (int?)o.OfferPrice)
                     .FirstOrDefault(),
-                scannedAt = r.ScannedAt,
+                ScannedAt = r.ScannedAt,
             })
             .ToListAsync(ct);
 
-        return Ok(results);
+        return entries.ConvertAll(entry => entry with { LastValueUpdateAt = UpdateBefore(entry.ExpiresAt, now) });
     }
+
+    private static DateTimeOffset? UpdateBefore(DateTimeOffset? expiresAt, DateTimeOffset now) =>
+        expiresAt is { } end && MarketValuePredictor.LastUpdateBefore(end, GermanyTimeZone) is var update && update > now ? update : null;
 }

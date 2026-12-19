@@ -1,5 +1,6 @@
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
+using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Worker.Monitoring;
 using Quartz;
@@ -11,7 +12,8 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// (MarketValueSnapshotJob already owns that - see its notes). Full-refresh per (league,
 /// manager) each run, same pattern as MarketScanResult - the per-manager work, including the
 /// one-time 92-day market value backfill for newly-seen players, lives in ManagerSquadSyncService,
-/// which TransferFollowUpService also uses right after a transfer.
+/// which TransferFollowUpService also uses right after a transfer. Managers who left the league are
+/// removed from squads and table - Kickbase sells their players again.
 ///
 /// Holds LeagueDataLock for the whole run, so a follow-up after a transfer never writes the same
 /// squad rows at the same time.
@@ -63,6 +65,17 @@ public class LeagueSquadSyncJob(
             {
                 logger.LogWarning(ex, "Liga-Kader-Sync: Ranking für {LeagueName} konnte nicht geladen werden.", league.Name);
                 continue;
+            }
+
+            // Fehlt das Mitglied selbst, ist die Rangliste unvollständig - dann lieber nichts löschen.
+            if (managers.Any(m => m.UserId == member.UserId))
+            {
+                var removed = await dbContext.RemoveDepartedManagersAsync(
+                    league.Id, [.. managers.Select(m => m.UserId), .. appUsersByLeague[league.Id]], ct);
+                if (removed > 0)
+                {
+                    logger.LogInformation("Liga-Kader-Sync: {Count} Kaderplätze ausgetretener Manager in {LeagueName} entfernt.", removed, league.Name);
+                }
             }
 
             if (!teamNamesByCompetition.TryGetValue(league.CompetitionId, out var teamNames))

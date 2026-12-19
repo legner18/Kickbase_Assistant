@@ -89,7 +89,7 @@
             <a [routerLink]="['/spieler', offer.playerId]">{{ offer.playerName }}</a>
             <span>
               {{ offer.offerPrice | number: '1.0-0' : 'de' }} €
-              <span class="muted">· MW {{ offer.marketValue | number: '1.0-0' : 'de' }} € · bis {{ offer.expiresAt | date: 'dd.MM. HH:mm' }}</span>
+              <span class="muted">· MW {{ offer.marketValue | number: '1.0-0' : 'de' }} € · {{ offer.expiresAt ? 'bis ' + (offer.expiresAt | date: 'dd.MM. HH:mm') : 'läuft nicht ab' }}</span>
             </span>
           </div>
         }

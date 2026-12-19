@@ -261,7 +261,12 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                       <span [class]="'pill mini pos-' + m.position">{{ labels[m.position] ?? '–' }}</span>
                       MW&nbsp;{{ money(m.marketValue) }} · Preis&nbsp;{{ money(m.price) }}
                     </div>
-                    <div class="meta">{{ m.ownerManagerName ?? 'Kickbase' }} · bis {{ kickoff(m.expiresAt) }}</div>
+                    <div class="meta">
+                      {{ m.ownerManagerName ?? 'Kickbase' }}
+                      @if (m.expiresAt) {
+                        · bis {{ kickoff(m.expiresAt) }}
+                      }
+                    </div>
                   </ion-toggle>
                 </ion-item>
                 @if (isBought(m)) {

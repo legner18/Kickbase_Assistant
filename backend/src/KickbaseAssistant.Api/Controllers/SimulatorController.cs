@@ -67,10 +67,7 @@ public class SimulatorController(AppDbContext dbContext, PlayerMetricsService pl
                 marketValue = result.Player.MarketValue,
                 price = result.Price,
                 expiresAt = result.ExpiresAt,
-                ownerManagerName = dbContext.SquadMemberships
-                    .Where(membership => membership.LeagueId == leagueId && membership.PlayerId == result.PlayerId)
-                    .Select(membership => (string?)membership.ManagerName)
-                    .FirstOrDefault(),
+                ownerManagerName = result.SellerName,
             })
             .ToListAsync(ct);
 

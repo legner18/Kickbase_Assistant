@@ -1,4 +1,7 @@
+import { TestBed } from '@angular/core/testing';
+
 import type { MarketPlayerState } from '../core/models';
+import { RefreshService } from '../core/refresh.service';
 import { answer, clickButton, pageTest, settle, textOf } from '../testing/page-test';
 
 import { MarketActionsComponent } from './market-actions.component';
@@ -26,10 +29,10 @@ describe('Karte "Transfermarkt"', () => {
     ...changes,
   });
 
-  async function open() {
+  async function open(initial = state()) {
     const test = pageTest();
     const fixture = await test.open(MarketActionsComponent, { playerId: 'p1' });
-    await answer(fixture, test.requests()[0], state());
+    await answer(fixture, test.requests()[0], initial);
     return { ...test, fixture };
   }
 
@@ -84,6 +87,21 @@ describe('Karte "Transfermarkt"', () => {
     await answer(fixture, bid, state({ myOffer: { offerId: 'o1', price: 5_000_000 } }));
     expect(textOf(fixture)).toContain('Gebot ändern');
     expect(requests()).toHaveLength(0);
+    expect(TestBed.inject(RefreshService).tick()).toBe(2); // die anderen Seiten laden trotzdem neu
+  });
+
+  it('verkauft einen eigenen Spieler auch ohne Angebot auf dem Markt an Kickbase', async () => {
+    const mine = { isMine: true, listed: false, askingPrice: null };
+    const { fixture, requests } = await open(state(mine));
+    expect(textOf(fixture, 'app-offer-list')).toContain('Kickbase');
+
+    await clickButton(fixture, 'Annehmen');
+    const [sell] = requests();
+    expect(sell.request.url).toContain('/market/p1/sell');
+    expect(sell.request.body).toEqual({ price: 5_000_000 });
+
+    await answer(fixture, sell, state({ ...mine, isMine: false }));
+    expect(textOf(fixture)).not.toContain('Annehmen');
   });
 
   it('lädt nach einem Gebot doch noch einmal, wenn währenddessen eine Nachricht kommt', async () => {

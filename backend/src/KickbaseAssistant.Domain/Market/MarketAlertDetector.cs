@@ -6,9 +6,10 @@ public readonly record struct ReceivedOffer(
     string OfferKey, string PlayerId, string PlayerName, string BidderName, int Price, int MarketValue);
 
 /// <summary>Eigenes Gebot, wie es zuletzt auf dem Markt stand.</summary>
+/// <param name="ExpiresAt">Null bei Angeboten von Managern: die stehen ohne Frist auf dem Markt.</param>
 /// <param name="SeenSince">Seit wann das Gebot in dieser Höhe bekannt ist; der Transfer liegt danach.</param>
 public readonly record struct OwnBid(
-    string PlayerId, string PlayerName, int OfferPrice, int MarketValue, DateTimeOffset ExpiresAt, DateTimeOffset SeenSince);
+    string PlayerId, string PlayerName, int OfferPrice, int MarketValue, DateTimeOffset? ExpiresAt, DateTimeOffset SeenSince);
 
 /// <summary>Transfer aus dem Activity-Feed der Liga. Käufer fehlt beim Verkauf an Kickbase, Verkäufer beim Kauf von Kickbase.</summary>
 public sealed record TransferActivity(
@@ -58,7 +59,7 @@ public static class MarketAlertDetector
         previousBids
             .Where(bid => !currentBidPlayerIds.Contains(bid.PlayerId)
                 && !listedPlayerIds.Contains(bid.PlayerId)
-                && bid.ExpiresAt > now - MaxResultAge)
+                && (bid.ExpiresAt ?? now) > now - MaxResultAge)
             .ToList();
 
     /// <summary>

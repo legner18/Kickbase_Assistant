@@ -65,13 +65,12 @@ public class LeagueOverviewController(AppDbContext dbContext) : ControllerBase
                         - playerSnapshots.Single(snapshot => snapshot.Date != date).MarketValue);
         }
 
-        var managerNames = results
-            .GroupBy(result => result.ManagerId)
-            .ToDictionary(managerResults => managerResults.Key, managerResults => managerResults.OrderByDescending(result => result.MatchdayNumber).First().ManagerName);
-        foreach (var stat in stats.Values)
-        {
-            managerNames[stat.ManagerId] = stat.ManagerName;
-        }
+        // Wer die Liga verlassen hat, hat noch alte Spieltage, aber keine Statistik mehr.
+        var managerNames = stats.Count > 0
+            ? stats.ToDictionary(stat => stat.Key, stat => stat.Value.ManagerName)
+            : results
+                .GroupBy(result => result.ManagerId)
+                .ToDictionary(managerResults => managerResults.Key, managerResults => managerResults.OrderByDescending(result => result.MatchdayNumber).First().ManagerName);
 
         var managers = managerNames
             .Select(manager =>

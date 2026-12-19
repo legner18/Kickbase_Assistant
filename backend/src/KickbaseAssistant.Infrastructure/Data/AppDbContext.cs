@@ -384,6 +384,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         builder.Entity<MarketScanResult>(r =>
         {
             r.Property(x => x.LeagueId).IsRequired().HasMaxLength(50);
+            r.Property(x => x.SellerId).HasMaxLength(50);
+            r.Property(x => x.SellerName).HasMaxLength(200);
 
             r.HasIndex(x => new { x.LeagueId, x.OverallScore });
         });

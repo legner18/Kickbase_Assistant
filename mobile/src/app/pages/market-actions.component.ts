@@ -1,24 +1,33 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonItem, IonLabel, IonList, IonNote, IonSpinner } from '@ionic/angular';
-import type { Observable } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService } from '../core/api.service';
 import { money, remaining } from '../core/format';
 import { LeagueService } from '../core/league.service';
-import type { PricePreset } from '../core/market-actions';
-import { ActionDialogs, actionError, euros, marketValuePresets } from '../core/market-actions';
-import type { IncomingOffer, MarketPlayerState, PlayerLeagueDetails } from '../core/models';
+import type { MarketAction, PricePreset } from '../core/market-actions';
+import {
+  ActionDialogs,
+  acceptOffer,
+  actionError,
+  declineOffer,
+  euros,
+  marketValuePresets,
+  sellToKickbase,
+} from '../core/market-actions';
+import type { MarketPlayerState, PlayerLeagueDetails } from '../core/models';
 import { onRefresh } from '../core/refresh.service';
 
+import { OfferListComponent } from './offer-list.component';
 import { PriceEditorComponent } from './price-editor.component';
 
 type Editor = 'bid' | 'prepare' | 'list';
 
 /**
  * Karte "Transfermarkt" auf der Spielerseite: Live-Stand von Kickbase und die Aktionen dazu
- * (bieten, vormerken, anbieten, Gebote annehmen). Jede Aktion erst nach einer Bestätigung.
+ * (bieten, vormerken, anbieten, Gebote annehmen, an Kickbase verkaufen). Jede Aktion erst nach einer
+ * Bestätigung.
  */
 @Component({
   selector: 'app-market-actions',
@@ -34,7 +43,7 @@ type Editor = 'bid' | 'prepare' | 'list';
             <ion-label>
               <h3 class="num price">{{ money(listing.price) }}</h3>
               <p>
-                läuft noch {{ left(listing.expiresAt) }}
+                {{ listing.expiresAt ? 'läuft noch ' + left(listing.expiresAt) : 'läuft nicht ab' }}
                 @if (listing.offerCount > 0) {
                   · {{ listing.offerCount }} {{ listing.offerCount === 1 ? 'Gebot' : 'Gebote' }}
                 }
@@ -98,23 +107,17 @@ type Editor = 'bid' | 'prepare' | 'list';
         </ion-item>
       </ion-list>
 
-      @if (s.isMine && s.listed && s.incomingOffers.length > 0) {
+      @if (s.isMine) {
         <div class="section-title">Gebote auf deinen Spieler</div>
         <ion-list>
-          @for (o of s.incomingOffers; track o.offerId) {
-            <ion-item>
-              <ion-label>
-                <h3>{{ o.managerName }}</h3>
-                <p class="num">{{ euros(o.price) }}</p>
-              </ion-label>
-              <div slot="end" class="offer-buttons">
-                <ion-button size="small" fill="outline" color="medium" [disabled]="!!busy()" (click)="decline(s, o)">
-                  Ablehnen
-                </ion-button>
-                <ion-button size="small" [disabled]="!!busy()" (click)="accept(s, o)">Annehmen</ion-button>
-              </div>
-            </ion-item>
-          }
+          <app-offer-list
+            [marketValue]="s.marketValue"
+            [offers]="s.incomingOffers"
+            [disabled]="!!busy()"
+            (accept)="run('accept', acceptOffer(s, $event))"
+            (decline)="run('decline', declineOffer(s, $event))"
+            (sell)="run('sell', sellToKickbase(s))"
+          />
         </ion-list>
       }
 
@@ -221,10 +224,6 @@ type Editor = 'bid' | 'prepare' | 'list';
       gap: 4px;
       padding: 8px 12px 0;
     }
-    .offer-buttons {
-      display: flex;
-      gap: 4px;
-    }
     .link {
       display: block;
       padding: 8px 16px 0;
@@ -233,7 +232,17 @@ type Editor = 'bid' | 'prepare' | 'list';
       text-decoration: none;
     }
   `,
-  imports: [RouterLink, IonList, IonItem, IonLabel, IonNote, IonButton, IonSpinner, PriceEditorComponent],
+  imports: [
+    RouterLink,
+    IonList,
+    IonItem,
+    IonLabel,
+    IonNote,
+    IonButton,
+    IonSpinner,
+    OfferListComponent,
+    PriceEditorComponent,
+  ],
 })
 export class MarketActionsComponent {
   private readonly api = inject(ApiService);
@@ -243,8 +252,6 @@ export class MarketActionsComponent {
   readonly playerId = input.required<string>();
   /** Angebot aus der DB, falls der Live-Stand nicht geladen werden kann. */
   readonly fallback = input<PlayerLeagueDetails['listing']>(null);
-  /** Nach jeder erfolgreichen Aktion, z. B. damit die Seite den Besitzer neu lädt. */
-  readonly changed = output<void>();
 
   protected readonly state = signal<MarketPlayerState | null>(null);
   protected readonly loading = signal(false);
@@ -255,6 +262,17 @@ export class MarketActionsComponent {
   /** Neu laden, sobald kein Betragsfeld offen ist und keine Aktion läuft. */
   private readonly missed = signal(false);
   private request = 0;
+  /** Nach einer Aktion: Markt, Kader usw. und den Rest der Spielerseite neu laden. */
+  private readonly refreshOthers = onRefresh(
+    () => {
+      if (this.editor() || this.busy()) {
+        this.missed.set(true);
+      } else {
+        void this.reloadSilently();
+      }
+    },
+    { whenVisible: true },
+  );
 
   /** Kontostand, von dem ein neues Gebot abgeht: nach allen offenen Geboten, ohne mein altes. */
   protected readonly bidBase = computed(() => {
@@ -293,6 +311,9 @@ export class MarketActionsComponent {
   protected readonly money = money;
   protected readonly euros = euros;
   protected readonly left = remaining;
+  protected readonly acceptOffer = acceptOffer;
+  protected readonly declineOffer = declineOffer;
+  protected readonly sellToKickbase = sellToKickbase;
 
   constructor() {
     effect(() => {
@@ -304,16 +325,6 @@ export class MarketActionsComponent {
         void this.load(leagueId, playerId);
       });
     });
-    onRefresh(
-      () => {
-        if (this.editor() || this.busy()) {
-          this.missed.set(true);
-        } else {
-          void this.reloadSilently();
-        }
-      },
-      { whenVisible: true },
-    );
     effect(() => {
       if (this.missed() && !this.editor() && !this.busy()) {
         untracked(() => void this.reloadSilently());
@@ -377,81 +388,53 @@ export class MarketActionsComponent {
     const after = (this.bidBase() ?? 0) - price;
     const balance = `Kontostand danach: ${euros(after)}.`;
     if (s.myOffer) {
-      return this.run(
-        'bid',
-        'Gebot ändern?',
-        `Gebot für ${s.playerName} von ${euros(s.myOffer.price)} auf ${euros(price)} ändern? ${balance}`,
-        'Ändern',
-        (leagueId) => this.api.placeOffer(leagueId, s.playerId, price),
-        'Gebot geändert.',
-      );
+      return this.run('bid', {
+        header: 'Gebot ändern?',
+        message: `Gebot für ${s.playerName} von ${euros(s.myOffer.price)} auf ${euros(price)} ändern? ${balance}`,
+        confirmText: 'Ändern',
+        call: (api, leagueId) => api.placeOffer(leagueId, s.playerId, price),
+        success: 'Gebot geändert.',
+      });
     }
-    return this.run(
-      'bid',
-      'Gebot abgeben?',
-      `Gebot über ${euros(price)} für ${s.playerName} abgeben? ${balance}`,
-      'Bieten',
-      (leagueId) => this.api.placeOffer(leagueId, s.playerId, price),
-      'Gebot abgegeben.',
-    );
+    return this.run('bid', {
+      header: 'Gebot abgeben?',
+      message: `Gebot über ${euros(price)} für ${s.playerName} abgeben? ${balance}`,
+      confirmText: 'Bieten',
+      call: (api, leagueId) => api.placeOffer(leagueId, s.playerId, price),
+      success: 'Gebot abgegeben.',
+    });
   }
 
   protected withdraw(s: MarketPlayerState): Promise<void> {
-    return this.run(
-      'withdraw',
-      'Gebot zurückziehen?',
-      `Gebot über ${euros(s.myOffer?.price ?? 0)} für ${s.playerName} zurückziehen?`,
-      'Zurückziehen',
-      (leagueId) => this.api.withdrawOffer(leagueId, s.playerId),
-      'Gebot zurückgezogen.',
-      true,
-    );
+    return this.run('withdraw', {
+      header: 'Gebot zurückziehen?',
+      message: `Gebot über ${euros(s.myOffer?.price ?? 0)} für ${s.playerName} zurückziehen?`,
+      confirmText: 'Zurückziehen',
+      destructive: true,
+      call: (api, leagueId) => api.withdrawOffer(leagueId, s.playerId),
+      success: 'Gebot zurückgezogen.',
+    });
   }
 
   private list(s: MarketPlayerState, price: number): Promise<void> {
-    return this.run(
-      'list',
-      'Auf den Markt stellen?',
-      `${s.playerName} für ${euros(price)} auf den Transfermarkt stellen?`,
-      'Anbieten',
-      (leagueId) => this.api.listPlayer(leagueId, s.playerId, price),
-      `${s.playerName} steht auf dem Transfermarkt.`,
-    );
+    return this.run('list', {
+      header: 'Auf den Markt stellen?',
+      message: `${s.playerName} für ${euros(price)} auf den Transfermarkt stellen?`,
+      confirmText: 'Anbieten',
+      call: (api, leagueId) => api.listPlayer(leagueId, s.playerId, price),
+      success: `${s.playerName} steht auf dem Transfermarkt.`,
+    });
   }
 
   protected removeListing(s: MarketPlayerState): Promise<void> {
-    return this.run(
-      'remove',
-      'Vom Markt nehmen?',
-      `Angebot über ${euros(s.askingPrice ?? 0)} für ${s.playerName} zurücknehmen?`,
-      'Vom Markt nehmen',
-      (leagueId) => this.api.removeListing(leagueId, s.playerId),
-      `${s.playerName} ist nicht mehr angeboten.`,
-      true,
-    );
-  }
-
-  protected accept(s: MarketPlayerState, offer: IncomingOffer): Promise<void> {
-    return this.run(
-      'accept',
-      'Gebot annehmen?',
-      `Gebot von ${offer.managerName} über ${euros(offer.price)} für ${s.playerName} annehmen? ${s.playerName} gehört danach ${offer.managerName}.`,
-      'Annehmen',
-      (leagueId) => this.api.acceptOffer(leagueId, s.playerId, offer.offerId),
-      `${s.playerName} an ${offer.managerName} verkauft.`,
-    );
-  }
-
-  protected decline(s: MarketPlayerState, offer: IncomingOffer): Promise<void> {
-    return this.run(
-      'decline',
-      'Gebot ablehnen?',
-      `Gebot von ${offer.managerName} über ${euros(offer.price)} für ${s.playerName} ablehnen?`,
-      'Ablehnen',
-      (leagueId) => this.api.declineOffer(leagueId, s.playerId, offer.offerId),
-      'Gebot abgelehnt.',
-      true,
-    );
+    return this.run('remove', {
+      header: 'Vom Markt nehmen?',
+      message: `Angebot über ${euros(s.askingPrice ?? 0)} für ${s.playerName} zurücknehmen?`,
+      confirmText: 'Vom Markt nehmen',
+      destructive: true,
+      call: (api, leagueId) => api.removeListing(leagueId, s.playerId),
+      success: `${s.playerName} ist nicht mehr angeboten.`,
+    });
   }
 
   private async prepare(s: MarketPlayerState, price: number): Promise<void> {
@@ -480,26 +463,18 @@ export class MarketActionsComponent {
   }
 
   /** Nachfragen, ausführen, den neuen Stand übernehmen und Bescheid geben. */
-  private async run(
-    key: string,
-    header: string,
-    message: string,
-    confirmText: string,
-    call: (leagueId: string) => Observable<MarketPlayerState>,
-    success: string,
-    destructive = false,
-  ): Promise<void> {
+  protected async run(key: string, action: MarketAction): Promise<void> {
     const leagueId = this.leagues.selectedId();
     if (!leagueId || this.busy()) {
       return;
     }
-    if (!(await this.dialogs.confirm(header, message, confirmText, destructive))) {
+    if (!(await this.dialogs.confirm(action.header, action.message, action.confirmText, action.destructive))) {
       return;
     }
     this.busy.set(key);
     this.missed.set(false); // die Antwort zeigt alles bis hierhin; was ab jetzt gemeldet wird, vielleicht nicht
     try {
-      const state = await firstValueFrom(call(leagueId));
+      const state = await firstValueFrom(action.call(this.api, leagueId));
       if (leagueId === this.leagues.selectedId()) {
         this.request++;
         this.state.set(state);
@@ -507,8 +482,8 @@ export class MarketActionsComponent {
         this.loading.set(false);
       }
       this.editor.set(null);
-      await this.dialogs.toast(success, 'success');
-      this.changed.emit();
+      this.refreshOthers();
+      await this.dialogs.toast(action.success, 'success');
     } catch (error) {
       // Ein Teil kann trotzdem bei Kickbase angekommen sein, z. B. das alte Gebot schon zurückgezogen.
       this.missed.set(true);

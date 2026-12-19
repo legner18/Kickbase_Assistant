@@ -32,8 +32,8 @@ export class MarketScanComponent implements OnInit, OnDestroy {
     const key = this.sortKey();
     const dir = this.sortDesc() ? -1 : 1;
     return [...this.entries()].sort((a, b) => {
-      // Angebote anderer Manager laufen deutlich länger als die von Kickbase und verdecken sonst
-      // die bald endenden Spieler - bei der Ablaufzeit stehen sie deshalb in beiden Richtungen am Ende.
+      // Angebote von Managern laufen nicht ab - bei der Ablaufzeit stehen sie deshalb in beiden
+      // Richtungen am Ende.
       if (key === 'expiresAt') {
         const byOwner = Number(!!a.ownerManagerName) - Number(!!b.ownerManagerName);
         if (byOwner !== 0) return byOwner;
@@ -45,6 +45,22 @@ export class MarketScanComponent implements OnInit, OnDestroy {
       }
       return dir * ((av as number) - (bv as number));
     });
+  });
+
+  /**
+   * Trennlinien wie in der Kickbase-App, je Spieler der Text über seiner Zeile: "Marktwert-Update" trennt
+   * die Angebote, die vor 22 Uhr enden, von denen danach. Nur mit den bald endenden zuerst.
+   */
+  readonly dividers = computed(() => {
+    const texts = new Map<string, string>();
+    if (this.sortKey() !== 'expiresAt' || this.sortDesc()) return texts;
+    let above: string | null = null;
+    for (const entry of this.sorted()) {
+      const text = entry.ownerManagerName ? 'Von Managern angeboten' : updateText(entry.lastValueUpdateAt);
+      if (text && text !== above) texts.set(entry.playerId, text);
+      above = text;
+    }
+    return texts;
   });
 
   constructor() {
@@ -122,7 +138,8 @@ export class MarketScanComponent implements OnInit, OnDestroy {
     return '#d03b3b';
   }
 
-  expiresInLabel(iso: string): string {
+  expiresInLabel(iso: string | null): string {
+    if (!iso) return 'läuft nicht ab';
     const diffMs = new Date(iso).getTime() - Date.now();
     if (diffMs <= 0) return 'abgelaufen';
     const hours = Math.round(diffMs / 3_600_000);
@@ -130,4 +147,11 @@ export class MarketScanComponent implements OnInit, OnDestroy {
     if (hours < 24) return `${hours} Std.`;
     return `${Math.round(hours / 24)} Tage`;
   }
+}
+
+/** Null auch, wenn das Update inzwischen vorbei ist, z. B. in einer Liste von kurz vor 22 Uhr. */
+function updateText(updateAt: string | null): string | null {
+  if (!updateAt || new Date(updateAt).getTime() <= Date.now()) return null;
+  const time = new Date(updateAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return `Marktwert-Update · ${time} Uhr`;
 }

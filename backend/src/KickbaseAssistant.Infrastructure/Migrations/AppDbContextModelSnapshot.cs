@@ -1203,7 +1203,7 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.Property<double?>("DayChangePercent")
                         .HasColumnType("double precision");
 
-                    b.Property<DateTimeOffset>("ExpiresAt")
+                    b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<double>("FixtureScore")
@@ -1241,6 +1241,14 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset>("ScannedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SellerId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("SellerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
 
@@ -1357,7 +1365,7 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<DateTimeOffset>("ExpiresAt")
+                    b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("LeagueId")

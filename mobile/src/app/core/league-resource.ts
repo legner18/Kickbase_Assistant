@@ -14,13 +14,14 @@ export interface LeagueResource<T> {
 /**
  * Lädt Daten der gewählten Liga und lädt neu, sobald eine andere Liga gewählt wird. Kommt die App
  * zurück oder trifft eine Benachrichtigung ein (RefreshService), lädt sie still neu - außer mit
- * `autoRefresh: false`, wenn die Komponente das selbst übernimmt (onRefresh).
+ * `autoRefresh: false`, wenn die Komponente das selbst übernimmt (onRefresh), und mit `whenVisible`
+ * erst, wenn sie zu sehen ist.
  * Muss im Konstruktor (Injection-Kontext) aufgerufen werden.
  */
 export function leagueResource<T>(
   loader: (leagueId: string) => Observable<T>,
-  errorText = 'Daten konnten nicht geladen werden.',
-  { autoRefresh = true } = {},
+  errorText: string | ((error: unknown) => string) = 'Daten konnten nicht geladen werden.',
+  { autoRefresh = true, whenVisible = false } = {},
 ): LeagueResource<T> {
   const leagues = inject(LeagueService);
   const value = signal<T | null>(null);
@@ -40,9 +41,9 @@ export function leagueResource<T>(
         value.set(result);
         error.set(null);
       }
-    } catch {
+    } catch (failure) {
       if (current === request && !(silent && value() !== null)) {
-        error.set(errorText);
+        error.set(typeof errorText === 'string' ? errorText : errorText(failure));
       }
     } finally {
       if (current === request) {
@@ -61,7 +62,7 @@ export function leagueResource<T>(
   });
 
   if (autoRefresh) {
-    onRefresh(() => void load(leagues.selectedId(), true));
+    onRefresh(() => void load(leagues.selectedId(), true), { whenVisible });
   }
 
   return {

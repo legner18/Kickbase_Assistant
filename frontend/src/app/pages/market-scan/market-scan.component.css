@@ -17,6 +17,19 @@
   border-bottom: none;
 }
 
+.divider td {
+  padding: 0.35rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Bleibt beim Seitwärtsscrollen der Tabelle sichtbar, wie die Spalte mit dem Namen. */
+.divider span {
+  position: sticky;
+  left: 1rem;
+}
+
 .mini-scores {
   display: flex;
   flex-direction: column;
