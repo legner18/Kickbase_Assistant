@@ -125,7 +125,7 @@
           <span class="mvp-matchday">ST {{ mvp.matchdayNumber }}</span>
           <span class="mvp-name">
             {{ mvp.playerName }}
-            <span class="muted">{{ positionLabels[mvp.position] ?? '' }} · {{ mvp.teamName ?? '' }} · {{ mvp.ownerManagerName ?? 'frei' }}</span>
+            <span class="muted">{{ positionLabels[mvp.position] }} · {{ mvp.teamName }} · {{ mvp.ownerManagerName ?? 'frei' }}</span>
           </span>
           <span class="mvp-points">{{ mvp.points | number: '1.0-0' : 'de' }}</span>
         </div>
