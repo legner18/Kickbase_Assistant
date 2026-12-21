@@ -62,5 +62,7 @@ describe('live-matches', () => {
       { label: 'Gelb', tone: 'warn' },
     ]);
     expect(summarizeEvents([])).toEqual([]);
+    expect(summarizeEvents([4, 3], 'YellowRed').map((e) => e.label)).toEqual(['Gelb-Rot', 'Vorlage', 'Gelb']);
+    expect(summarizeEvents([], 'Red')).toEqual([{ label: 'Rot', tone: 'bad' }]);
   });
 });

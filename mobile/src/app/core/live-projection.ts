@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { SendingOff } from './live-matches';
 import { SettingsService } from './settings.service';
 
 /** Stand eines aufgestellten Spielers am laufenden Spieltag (siehe LiveProjectionCalculator). */
@@ -29,6 +30,9 @@ export interface LiveProjectionPlayer {
   projectedPoints: number;
   averagePoints: number | null;
   startProbability: number | null;
+  eventKeys: number[];
+  sentOff: SendingOff | null;
+  hasTimeline: boolean;
   match: LiveProjectionMatch | null;
 }
 

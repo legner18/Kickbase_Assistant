@@ -1,6 +1,7 @@
 using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -117,6 +118,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
         var positionByPlayer = await dbContext.Players
             .Where(player => playerIds.Contains(player.Id))
             .ToDictionaryAsync(player => player.Id, player => player.Position, ct);
+        var sendingOffs = await dbContext.SendingOffsAsync([matchId], ct);
 
         return Ok(new
         {
@@ -139,6 +141,7 @@ public class LiveMatchesController(AppDbContext dbContext) : ControllerBase
                         position = hasPosition ? position : (int?)null,
                         points = player.Points,
                         eventKeys = player.EventKeys,
+                        sentOff = sendingOffs.TryGetValue((matchId, player.PlayerId), out var sentOff) ? sentOff : (SendingOff?)null,
                         ownerManagerName = owner?.ManagerName,
                         isMine = owner?.ManagerId == userId,
                         hasDetail = hasPosition,

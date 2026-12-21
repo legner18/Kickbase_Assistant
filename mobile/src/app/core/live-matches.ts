@@ -6,6 +6,9 @@ import { SettingsService } from './settings.service';
 /** Spiele des laufenden Spieltags, wie sie auch die Web-App zeigt (LiveMatchesController). */
 export type LiveMatchStatus = 'NotStarted' | 'Live' | 'Finished';
 
+/** Platzverweis; der Server erkennt ihn an den Ereignissen des Spielers. */
+export type SendingOff = 'Red' | 'YellowRed';
+
 export interface LiveMatchTeam {
   teamId: string;
   name: string | null;
@@ -41,10 +44,12 @@ export interface LiveTeamPlayer {
   position: number | null;
   points: number;
   eventKeys: number[];
+  sentOff: SendingOff | null;
   ownerManagerName: string | null;
   isMine: boolean;
   /** Spieler ist in der DB bekannt, die Spielerseite lässt sich öffnen. */
   hasDetail: boolean;
+  /** Einzelne Ereignisse sind geladen, siehe {@link LiveMatchesService.timeline}. */
   hasTimeline: boolean;
 }
 
@@ -57,7 +62,24 @@ export interface LiveTeamPoints {
   players: LiveTeamPlayer[];
 }
 
-/** GET api/leagues/{leagueId}/live-matches und …/{matchId}/teams/{teamId}. */
+export interface LiveTimelineEvent {
+  eventId: string;
+  minute: number;
+  title: string | null;
+  points: number;
+}
+
+/** Alle Ereignisse eines Spielers in einem Spiel, das neueste zuerst. */
+export interface LivePlayerTimeline {
+  matchId: string;
+  playerId: string;
+  playerName: string;
+  points: number;
+  fetchedAt: string | null;
+  events: LiveTimelineEvent[];
+}
+
+/** GET api/leagues/{leagueId}/live-matches, …/{matchId}/players/{playerId}/timeline und …/{matchId}/teams/{teamId}. */
 @Injectable({ providedIn: 'root' })
 export class LiveMatchesService {
   private readonly http = inject(HttpClient);
@@ -70,6 +92,12 @@ export class LiveMatchesService {
   team(leagueId: string, matchId: string, teamId: string): Observable<LiveTeamPoints> {
     return this.http.get<LiveTeamPoints>(
       `${this.base()}/api/leagues/${leagueId}/live-matches/${encodeURIComponent(matchId)}/teams/${encodeURIComponent(teamId)}`,
+    );
+  }
+
+  timeline(leagueId: string, matchId: string, playerId: string): Observable<LivePlayerTimeline> {
+    return this.http.get<LivePlayerTimeline>(
+      `${this.base()}/api/leagues/${leagueId}/live-matches/${encodeURIComponent(matchId)}/players/${encodeURIComponent(playerId)}/timeline`,
     );
   }
 
@@ -184,18 +212,32 @@ export interface MatchEventChip {
   tone: MatchEventTone;
 }
 
-/** Fasst Ereignisse zusammen: [1, 1, 4] → "2× Tor", "Gelb". Unbekannte Schlüssel entfallen. */
-export function summarizeEvents(eventKeys: readonly number[]): MatchEventChip[] {
+const SENDING_OFF_LABELS: Record<SendingOff, string> = { Red: 'Rot', YellowRed: 'Gelb-Rot' };
+
+/**
+ * Fasst Ereignisse zusammen: [1, 1, 4] → "2× Tor", "Gelb". Unbekannte Schlüssel entfallen, ein
+ * Platzverweis steht vorn.
+ */
+export function summarizeEvents(eventKeys: readonly number[], sentOff: SendingOff | null = null): MatchEventChip[] {
   const counts = new Map<number, number>();
   for (const key of eventKeys) {
     if (EVENT_LABELS[key]) {
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
-  return [...counts.entries()]
+  const chips = [...counts.entries()]
     .sort(([a], [b]) => a - b)
     .map(([key, count]) => ({
       label: (count > 1 ? `${count}× ` : '') + EVENT_LABELS[key],
       tone: EVENT_TONES[key] ?? 'neutral',
     }));
+  return sentOff ? [{ label: SENDING_OFF_LABELS[sentOff], tone: 'bad' }, ...chips] : chips;
+}
+
+/** Ab so vielen Punkten gilt ein Ereignis als groß (wie in der Web-App). */
+const BIG_EVENT_POINTS = 10;
+
+/** Tore, Karten und Ähnliches sowie Marken ohne Punkte (Anpfiff, Wechsel), nicht jeder Pass. */
+export function isBigEvent(event: Pick<LiveTimelineEvent, 'points'>): boolean {
+  return event.points === 0 || Math.abs(event.points) >= BIG_EVENT_POINTS;
 }

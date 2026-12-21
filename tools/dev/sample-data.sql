@@ -117,15 +117,34 @@ INSERT INTO "LiveMatches" ("Id", "CompetitionId", "MatchdayNumber", "KickoffAt",
   ('lp-m3', '1', 14, now() + interval '2 hours', '2', 'Team Nord', 'NOR', '7', 'Team Hafen', 'HAF', NULL, NULL, 'NotStarted', NULL, NULL, NULL, NULL, NULL);
 
 INSERT INTO "LiveMatchPlayers" ("MatchId", "TeamId", "PlayerId", "PlayerName", "Points", "EventKeys") VALUES
-  ('lp-m1', '4', 'p3', 'Leo Mitte', 52, '{}'),
-  ('lp-m1', '4', 'p7', 'Kai Innen', 18, '{}'),
+  ('lp-m1', '4', 'p3', 'Leo Mitte', 52, '{1}'),
+  ('lp-m1', '4', 'p7', 'Kai Innen', 18, '{4}'),
   ('lp-m1', '4', 'p11', 'Luca Sechser', -4, '{}'),
-  ('lp-m1', '5', 'p4', 'Tim Sturm', 96, '{}'),
-  ('lp-m1', '5', 'p8', 'Nico Links', 12, '{}'),
+  ('lp-m1', '5', 'p4', 'Tim Sturm', 96, '{1}'),
+  ('lp-m1', '5', 'p8', 'Nico Links', 12, '{3}'),
   ('lp-m1', '5', 'p12', 'Emil Zehner', 40, '{}'),
-  ('lp-m2', '3', 'p2', 'Ben Abwehr', 134, '{}'),
-  ('lp-m2', '3', 'p6', 'Ole Knipser', 77, '{}'),
-  ('lp-m2', '3', 'p10', 'Felix Libero', 8, '{}');
+  ('lp-m2', '3', 'p2', 'Ben Abwehr', 134, '{1,3}'),
+  ('lp-m2', '3', 'p6', 'Ole Knipser', 77, '{1,9}'),
+  ('lp-m2', '3', 'p10', 'Felix Libero', 8, '{4}');
+
+-- Ereignisse, aus denen die Punkte entstehen (Titel erfunden, je Spieler ergeben sie seine Punkte). Rot für
+-- Luca Sechser, Gelb-Rot für Felix Libero; bei Emil Zehner fehlen sie, wie kurz nach dem Anpfiff.
+INSERT INTO "LiveMatchPlayerEvents" ("LiveMatchPlayerId", "EventId", "EventTypeId", "Title", "Points", "Minute")
+SELECT p."Id", v.player_id || '-' || row_number() OVER (PARTITION BY v.player_id ORDER BY v.minute), 0, v.title, v.points, v.minute
+FROM (VALUES
+  ('p3', 0, 'Anpfiff', 0), ('p3', 9, 'Erfolgreicher Pass', 2), ('p3', 21, 'Ballverlust', -6), ('p3', 34, 'Tor', 60), ('p3', 41, 'Foul', -8), ('p3', 55, 'Zweikampf gewonnen', 4),
+  ('p7', 0, 'Anpfiff', 0), ('p7', 12, 'Klärende Aktion', 14), ('p7', 28, 'Gelbe Karte', -12), ('p7', 39, 'Erfolgreicher Pass', 3), ('p7', 51, 'Schuss geblockt', 13),
+  ('p11', 0, 'Anpfiff', 0), ('p11', 8, 'Zweikampf gewonnen', 5), ('p11', 19, 'Ball erobert', 21), ('p11', 30, 'Schuss aufs Tor', 20), ('p11', 47, 'Rote Karte', -50),
+  ('p4', 0, 'Anpfiff', 0), ('p4', 15, 'Schuss aufs Tor', 18), ('p4', 44, 'Tor', 80), ('p4', 52, 'Abseits', -2),
+  ('p8', 0, 'Anpfiff', 0), ('p8', 23, 'Ballverlust', -7), ('p8', 31, 'Fehlpass', -6), ('p8', 44, 'Torvorlage', 25),
+  ('p2', 0, 'Anpfiff', 0), ('p2', 18, 'Torvorlage', 25), ('p2', 63, 'Tor', 79), ('p2', 90, 'Zu null gespielt', 30),
+  ('p6', 0, 'Anpfiff', 0), ('p6', 18, 'Tor', 70), ('p6', 37, 'Erfolgreicher Pass', 7), ('p6', 78, 'Ausgewechselt', 0),
+  ('p10', 0, 'Anpfiff', 0), ('p10', 14, 'Klärende Aktion', 36), ('p10', 26, 'Gelbe Karte', -12), ('p10', 60, 'Ball erobert', 9), ('p10', 81, 'Gelb-Rote Karte', -25)
+) v(player_id, minute, title, points)
+JOIN "LiveMatchPlayers" p ON p."PlayerId" = v.player_id AND p."MatchId" IN ('lp-m1', 'lp-m2');
+
+UPDATE "LiveMatchPlayers" p SET "TimelineFetchedAt" = now(), "TimelinePoints" = p."Points"
+WHERE EXISTS (SELECT 1 FROM "LiveMatchPlayerEvents" e WHERE e."LiveMatchPlayerId" = p."Id");
 
 INSERT INTO "LiveManagerPlayers" ("LiveManagerScoreId", "PlayerId", "PlayerName", "TeamId", "MatchId", "InLineup")
 SELECT s."Id", v.player_id, v.player_name, v.team_id, v.match_id, v.in_lineup

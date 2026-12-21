@@ -2,6 +2,7 @@ using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,11 +52,12 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
         var matchesById = await dbContext.LiveMatches
             .Where(match => matchIds.Contains(match.Id))
             .ToDictionaryAsync(match => match.Id, ct);
-        var livePointsByKey = (await dbContext.LiveMatchPlayers
+        var livePlayersByKey = (await dbContext.LiveMatchPlayers
                 .Where(player => matchIds.Contains(player.MatchId) && playerIds.Contains(player.PlayerId))
-                .Select(player => new { player.MatchId, player.PlayerId, player.Points })
+                .Select(player => new { player.MatchId, player.PlayerId, player.Points, player.EventKeys, HasTimeline = player.TimelineFetchedAt != null })
                 .ToListAsync(ct))
-            .ToDictionary(player => (player.MatchId, player.PlayerId), player => player.Points);
+            .ToDictionary(player => (player.MatchId, player.PlayerId));
+        var sendingOffs = await dbContext.SendingOffsAsync(matchIds, ct);
         var knownPlayers = await dbContext.Players
             .Where(player => playerIds.Contains(player.Id))
             .Select(player => new
@@ -83,9 +85,7 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                     {
                         var match = player.MatchId is not null ? matchesById.GetValueOrDefault(player.MatchId) : null;
                         var known = knownPlayers.GetValueOrDefault(player.PlayerId);
-                        int? livePoints = match is not null && livePointsByKey.TryGetValue((match.Id, player.PlayerId), out var points)
-                            ? points
-                            : null;
+                        var live = match is null ? null : livePlayersByKey.GetValueOrDefault((match.Id, player.PlayerId));
                         double? startProbability = known?.LatestLineupStatus is { } lineupStatus
                             ? LineupOptimizer.StartProbability(lineupStatus.ToString())
                             : null;
@@ -95,7 +95,7 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                         var projection = LiveProjectionCalculator.ProjectPlayer(new LivePlayerInput(
                             match?.Status,
                             playedMinutes,
-                            livePoints,
+                            live?.Points,
                             known?.AveragePoints ?? 0,
                             startProbability,
                             known?.StatusCode == PlayerStatus.Verletzt));
@@ -116,6 +116,11 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                                 expectedRemaining = Math.Round(projection.ExpectedRemaining, 1),
                                 projectedPoints = projection.ProjectedPoints,
                                 averagePoints = known?.AveragePoints,
+                                eventKeys = live?.EventKeys ?? [],
+                                sentOff = match is not null && sendingOffs.TryGetValue((match.Id, player.PlayerId), out var sentOff)
+                                    ? sentOff
+                                    : (SendingOff?)null,
+                                hasTimeline = live?.HasTimeline ?? false,
                                 startProbability,
                                 match = match is null
                                     ? null

@@ -17,6 +17,7 @@ import {
 import { detailLinks } from '../core/links';
 import { POSITION_LABELS, relativeTime } from '../core/format';
 import { leagueResource } from '../core/league-resource';
+import { summarizeEvents } from '../core/live-matches';
 import {
   LiveProjectionManager,
   LiveProjectionPlayer,
@@ -24,6 +25,7 @@ import {
   playerStateLabel,
 } from '../core/live-projection';
 import { LiveMatchesComponent } from './live-matches.component';
+import { LiveTimelineComponent } from './live-timeline.component';
 import { PlayerAvatarComponent } from './player-avatar.component';
 
 /** Alle so viele Sekunden neu laden, solange der Tab offen ist. */
@@ -37,7 +39,8 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
 
 /**
  * Tab 5: Live-Punkte des Spieltags mit Hochrechnung bis Spielende, als Rangliste für Spieltag
- * oder Gesamt. Ein Manager klappt auf und zeigt seine Elf mit Stand, Punkten und Prognose.
+ * oder Gesamt. Ein Manager klappt auf und zeigt seine Elf mit Stand, Punkten und Prognose, ein Spieler
+ * darin seine Ereignisse ({@link LiveTimelineComponent}).
  * Umschaltbar auf die einzelnen Spiele des Spieltags ({@link LiveMatchesComponent}).
  */
 @Component({
@@ -136,7 +139,12 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                     <span class="num">Prognose</span>
                   </div>
                   @for (p of m.players; track p.playerId) {
-                    <div class="prow" [class.link]="p.hasDetail" (click)="openPlayer(p)">
+                    <div
+                      class="prow"
+                      [class.link]="p.hasTimeline || p.hasDetail"
+                      [attr.aria-expanded]="p.hasTimeline ? isOpen(m, p) : null"
+                      (click)="onPlayer(m, p)"
+                    >
                       <app-player-avatar
                         [playerId]="p.playerId"
                         [name]="p.playerName"
@@ -144,7 +152,12 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                         [size]="32"
                       />
                       <div class="pname">
-                        <div class="name">{{ p.playerName }}</div>
+                        <div class="name">
+                          {{ p.playerName }}
+                          @if (p.hasTimeline) {
+                            <span class="chev" [class.open]="isOpen(m, p)">›</span>
+                          }
+                        </div>
                         <div class="pstate">
                           @if (p.position && labels[p.position]; as pos) {
                             <span [class]="'pill mini pos-' + p.position">{{ pos }}</span>
@@ -152,12 +165,25 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
                           <span [class]="'sdot ' + p.state"></span>
                           {{ stateLabel(p) }}{{ matchInfo(p) }}
                         </div>
+                        <div class="events">
+                          @for (e of events(p); track e.label) {
+                            <span [class]="'ev ' + e.tone">{{ e.label }}</span>
+                          }
+                        </div>
                       </div>
                       <span class="num cur" [class.muted]="p.state !== 'Running' && p.state !== 'Finished'">
                         {{ p.state === 'NotStarted' ? '–' : p.points }}
                       </span>
                       <span class="num proj">{{ p.projectedPoints }}</span>
                     </div>
+                    @if (p.hasTimeline && p.match && isOpen(m, p)) {
+                      <app-live-timeline
+                        [matchId]="p.match.matchId"
+                        [playerId]="p.playerId"
+                        [hasDetail]="p.hasDetail"
+                        [version]="projection"
+                      />
+                    }
                   } @empty {
                     <div class="prow empty">Keine Aufstellung bekannt.</div>
                   }
@@ -350,6 +376,37 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .chev {
+      display: inline-block;
+      margin-left: 2px;
+      color: var(--ion-color-medium);
+      transition: transform 0.15s;
+    }
+    .chev.open {
+      transform: rotate(90deg);
+    }
+    .events {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .ev {
+      padding: 0 5px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--ion-color-medium);
+      font-size: 10px;
+    }
+    .ev.good {
+      color: var(--ion-color-success);
+    }
+    .ev.bad {
+      color: var(--ion-color-danger);
+    }
+    .ev.warn {
+      color: var(--ion-color-warning);
+    }
     .sdot {
       display: inline-block;
       width: 6px;
@@ -416,6 +473,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
     IonSpinner,
     RouterLink,
     LiveMatchesComponent,
+    LiveTimelineComponent,
     PlayerAvatarComponent,
   ],
 })
@@ -437,6 +495,8 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   private readonly matchesView = viewChild(LiveMatchesComponent);
   /** Aufgeklappte Manager; bleibt beim automatischen Neuladen erhalten. */
   private readonly expanded = signal<ReadonlySet<string>>(new Set());
+  /** Spieler mit aufgeklappten Ereignissen, höchstens einer. */
+  private readonly openPlayer = signal<string | null>(null);
 
   protected readonly managers = computed(() => {
     const managers = [...(this.live.value()?.managers ?? [])];
@@ -448,6 +508,7 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
   protected readonly time = relativeTime;
   protected readonly stateLabel = playerStateLabel;
   protected readonly abs = Math.abs;
+  protected readonly events = (p: LiveProjectionPlayer) => summarizeEvents(p.eventKeys, p.sentOff);
 
   ionViewDidEnter(): void {
     void this.reloadView();
@@ -516,8 +577,15 @@ export class LivePage implements ViewDidEnter, ViewDidLeave, OnDestroy {
     this.expanded.set(next);
   }
 
-  protected openPlayer(p: LiveProjectionPlayer): void {
-    if (p.hasDetail) {
+  protected isOpen(m: LiveProjectionManager, p: LiveProjectionPlayer): boolean {
+    return this.openPlayer() === `${m.managerId}:${p.playerId}`;
+  }
+
+  /** Ereignisse auf- oder zuklappen; gibt es keine, geht es direkt zur Spielerseite. */
+  protected onPlayer(m: LiveProjectionManager, p: LiveProjectionPlayer): void {
+    if (p.hasTimeline) {
+      this.openPlayer.set(this.isOpen(m, p) ? null : `${m.managerId}:${p.playerId}`);
+    } else if (p.hasDetail) {
       void this.router.navigate(this.links.player(p.playerId));
     }
   }

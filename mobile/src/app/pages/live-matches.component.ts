@@ -22,6 +22,7 @@ import {
   teamKey,
 } from '../core/live-matches';
 import { onRefresh } from '../core/refresh.service';
+import { LiveTimelineComponent } from './live-timeline.component';
 import { PlayerAvatarComponent } from './player-avatar.component';
 import { TeamCrestComponent } from './team-crest.component';
 
@@ -46,7 +47,8 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
 
 /**
  * Die Bundesliga-Spiele des laufenden Spieltags im Live-Tab, wie in der Web-App: Stand, Tore und
- * Kickbase-Punkte je Mannschaft. Eine Mannschaft klappt auf und zeigt ihre Spieler mit Live-Punkten.
+ * Kickbase-Punkte je Mannschaft. Eine Mannschaft klappt auf und zeigt ihre Spieler mit Live-Punkten,
+ * ein Spieler klappt auf und zeigt seine Ereignisse ({@link LiveTimelineComponent}).
  * Neu geladen wird über {@link reload} aus der Live-Seite (alle 30 s, solange der Tab offen ist).
  */
 @Component({
@@ -119,7 +121,13 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
                 <div class="pstate">Spielerpunkte konnten nicht geladen werden.</div>
               } @else if (panel.data; as team) {
                 @for (p of team.players; track p.playerId) {
-                  <div class="prow" [class.me]="p.isMine" [class.link]="p.hasDetail" (click)="openPlayer(p)">
+                  <div
+                    class="prow"
+                    [class.me]="p.isMine"
+                    [class.link]="p.hasTimeline || p.hasDetail"
+                    [attr.aria-expanded]="p.hasTimeline ? isOpen(match, p) : null"
+                    (click)="onPlayer(match, p)"
+                  >
                     <app-player-avatar
                       [playerId]="p.playerId"
                       [name]="p.playerName"
@@ -127,7 +135,12 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
                       [size]="32"
                     />
                     <div class="pname">
-                      <div class="name">{{ p.playerName }}</div>
+                      <div class="name">
+                        {{ p.playerName }}
+                        @if (p.hasTimeline) {
+                          <span class="chev" [class.open]="isOpen(match, p)">›</span>
+                        }
+                      </div>
                       <div class="pmeta">
                         @if (p.position && labels[p.position]; as pos) {
                           <span [class]="'pill mini pos-' + p.position">{{ pos }}</span>
@@ -149,6 +162,14 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
                       <span [class.neg]="p.points < 0">{{ format(p.points) }}</span>
                     </span>
                   </div>
+                  @if (p.hasTimeline && isOpen(match, p)) {
+                    <app-live-timeline
+                      [matchId]="match.matchId"
+                      [playerId]="p.playerId"
+                      [hasDetail]="p.hasDetail"
+                      [version]="team"
+                    />
+                  }
                 } @empty {
                   <div class="pstate">Noch keine Spielerpunkte für diese Mannschaft.</div>
                 }
@@ -200,9 +221,11 @@ function teamEntries(matchday: LiveMatchday | null): [string, number | null][] {
     .ev.good{color:var(--ion-color-success)}
     .ev.bad{color:var(--ion-color-danger)}
     .ev.warn{color:var(--ion-color-warning)}
+    .chev{display:inline-block;margin-left:2px;color:var(--ion-color-medium);transition:transform .15s}
+    .chev.open{transform:rotate(90deg)}
     .ppts{display:flex;align-items:baseline;gap:6px;font-size:15px;font-weight:700}
   `,
-  imports: [IonSpinner, PlayerAvatarComponent, TeamCrestComponent],
+  imports: [IonSpinner, LiveTimelineComponent, PlayerAvatarComponent, TeamCrestComponent],
 })
 export class LiveMatchesComponent {
   private readonly service = inject(LiveMatchesService);
@@ -219,6 +242,8 @@ export class LiveMatchesComponent {
 
   /** Aufgeklappte Mannschaft je Spiel (Spiel-Id → Mannschafts-Id). */
   private readonly selected = signal<ReadonlyMap<string, string>>(new Map());
+  /** Spieler mit aufgeklappten Ereignissen, höchstens einer. */
+  private readonly openPlayer = signal<string | null>(null);
   private readonly panels = signal<ReadonlyMap<string, TeamPanel>>(new Map());
   /** Punkteänderung je Mannschaft seit dem letzten Neuladen. */
   private readonly teamDeltas = signal<ReadonlyMap<string, number>>(new Map());
@@ -232,7 +257,7 @@ export class LiveMatchesComponent {
 
   protected readonly statusLabel = matchStatusLabel;
   protected readonly canOpen = canOpenMatch;
-  protected readonly events = (p: LiveTeamPlayer) => summarizeEvents(p.eventKeys);
+  protected readonly events = (p: LiveTeamPlayer) => summarizeEvents(p.eventKeys, p.sentOff);
 
   constructor() {
     // Andere Liga: Aufgeklapptes und Änderungen gehören zur alten Liga.
@@ -291,8 +316,15 @@ export class LiveMatchesComponent {
     void this.loadTeam(leagueId, match.matchId, team.teamId, false);
   }
 
-  protected openPlayer(p: LiveTeamPlayer): void {
-    if (p.hasDetail) {
+  protected isOpen(match: LiveMatch, p: LiveTeamPlayer): boolean {
+    return this.openPlayer() === teamKey(match.matchId, p.playerId);
+  }
+
+  /** Ereignisse auf- oder zuklappen; gibt es keine, geht es direkt zur Spielerseite. */
+  protected onPlayer(match: LiveMatch, p: LiveTeamPlayer): void {
+    if (p.hasTimeline) {
+      this.openPlayer.set(this.isOpen(match, p) ? null : teamKey(match.matchId, p.playerId));
+    } else if (p.hasDetail) {
       void this.router.navigate(this.links.player(p.playerId));
     }
   }

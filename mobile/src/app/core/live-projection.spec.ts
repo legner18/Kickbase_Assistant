@@ -13,6 +13,9 @@ function player(state: LiveProjectionPlayer['state'], match: Partial<LiveProject
     projectedPoints: 0,
     averagePoints: 60,
     startProbability: null,
+    eventKeys: [],
+    sentOff: null,
+    hasTimeline: false,
     match:
       match === null
         ? null
