@@ -15,6 +15,6 @@ public sealed class LeagueDataLock
     /// <summary>Kader fremder Manager, Liga-Transfers und Manager-Statistiken: LeagueSquadSyncJob, LeagueAnalysisJob.</summary>
     public SemaphoreSlim WriteLock { get; } = new(1, 1);
 
-    /// <summary>Kader und Kontostand der App-Benutzer: OwnSquadSyncJob, MarketValueSnapshotJob.</summary>
+    /// <summary>Kader und Kontostand der App-Benutzer: OwnSquadSyncJob, MarketValueSnapshotJob. Dazu die Marktwerte nach 22 Uhr (LiveMarketJob).</summary>
     public SemaphoreSlim OwnSquadLock { get; } = new(1, 1);
 }

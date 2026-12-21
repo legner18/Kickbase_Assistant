@@ -1,4 +1,4 @@
-import { DestroyRef, ElementRef, Injectable, NgZone, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, ElementRef, Injectable, NgZone, Signal, effect, inject, signal, untracked } from '@angular/core';
 import { App } from '@capacitor/app';
 
 /**
@@ -10,6 +10,25 @@ export const MIN_BACKGROUND_MS = 10_000;
 /** Kurz hintereinander (z. B. Benachrichtigung antippen und App kommt zurück) reicht ein Neuladen. */
 export const MIN_REQUEST_GAP_MS = 2_000;
 
+/** So oft laden die Listen mit Marktwerten neu, während das 22-Uhr-Update eintrifft. */
+export const MARKET_VALUE_INTERVAL_MS = 60_000;
+
+const germanTime = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * Treffen gerade neue Marktwerte ein? Kickbase rechnet sie um 22 Uhr deutscher Zeit neu, der Server trägt
+ * sie in den Minuten danach ein, die letzten mit dem Lauf um 23:05 Uhr.
+ */
+export function marketValuesArriving(now: Date): boolean {
+  const [hour, minute] = germanTime.format(now).split(':').map(Number);
+  return (hour === 22 && minute > 0) || (hour === 23 && minute <= 10);
+}
+
 /** Beim Zurückkommen neu laden? Nur, wenn die App lange genug im Hintergrund war. */
 export function shouldReloadOnReturn(hiddenAt: number | null, now: number): boolean {
   return hiddenAt !== null && now - hiddenAt >= MIN_BACKGROUND_MS;
@@ -20,6 +39,7 @@ export function shouldReloadOnReturn(hiddenAt: number | null, now: number): bool
  * Weile im Hintergrund zurückkommt, wenn bei offener App eine Benachrichtigung eintrifft und wenn
  * man eine antippt. Ionic hält Tab-Seiten am Leben - ohne das zeigten Markt, Kader und Manager bis
  * zum Herunterziehen den Stand vom ersten Öffnen, auch nach einer Meldung über einen Transfer.
+ * Nach 22 Uhr meldet er dazu jede Minute neue Marktwerte, siehe {@link onMarketValues}.
  */
 @Injectable({ providedIn: 'root' })
 export class RefreshService {
@@ -31,14 +51,21 @@ export class RefreshService {
 
   /** Zählt bei jedem Anlass hoch; siehe {@link onRefresh}. */
   readonly tick = signal(0);
+  /** Zählt hoch, solange neue Marktwerte eintreffen; siehe {@link onMarketValues}. */
+  readonly marketValueTick = signal(0);
 
-  /** Einmal beim Start der App: Vorder- und Hintergrund beobachten. */
+  /** Einmal beim Start der App: Vorder- und Hintergrund und das Marktwert-Update beobachten. */
   start(): void {
     if (this.started) {
       return;
     }
     this.started = true;
     void App.addListener('appStateChange', ({ isActive }) => this.zone.run(() => this.onAppState(isActive)));
+    setInterval(() => {
+      if (this.hiddenAt === null && marketValuesArriving(new Date())) {
+        this.marketValueTick.update((tick) => tick + 1);
+      }
+    }, MARKET_VALUE_INTERVAL_MS);
   }
 
   /**
@@ -88,18 +115,34 @@ export class RefreshService {
  */
 export function onRefresh(reload: () => void, { whenVisible = false } = {}): () => void {
   const refresh = inject(RefreshService);
-  const run = whenVisible ? onceVisible(reload) : reload;
-  let seen = untracked(refresh.tick);
+  const skip = onTick(refresh.tick, whenVisible ? onceVisible(reload) : reload);
+  return () => {
+    refresh.request({ catchUp: true });
+    skip();
+  };
+}
+
+/**
+ * Ruft `reload` nach 22 Uhr jede Minute auf, bis alle neuen Marktwerte da sind - für Listen aus der Datenbank
+ * des Servers, nicht für Seiten, die live bei Kickbase nachfragen. Verdeckt lädt die Komponente nur einmal,
+ * beim nächsten Erscheinen: Kommt man von der Spielerseite zurück, stimmt auch die Liste.
+ */
+export function onMarketValues(reload: () => void): void {
+  onTick(inject(RefreshService).marketValueTick, onceVisible(reload));
+}
+
+/** @returns Aufrufen, um den aktuellen Stand als erledigt zu merken. */
+function onTick(source: Signal<number>, run: () => void): () => void {
+  let seen = untracked(source);
   effect(() => {
-    const tick = refresh.tick();
+    const tick = source();
     if (tick !== seen) {
       seen = tick;
       untracked(run);
     }
   });
   return () => {
-    refresh.request({ catchUp: true });
-    seen = untracked(refresh.tick);
+    seen = untracked(source);
   };
 }
 

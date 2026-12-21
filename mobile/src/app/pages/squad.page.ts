@@ -97,6 +97,7 @@ export class SquadPage {
   protected readonly squad = leagueResource(
     (leagueId) => this.api.getSquad(leagueId),
     'Kader konnte nicht geladen werden.',
+    { marketValues: true },
   );
 
   protected select(section: Section): void {

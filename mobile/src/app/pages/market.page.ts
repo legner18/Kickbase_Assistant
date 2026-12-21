@@ -372,6 +372,7 @@ export class MarketPage {
   protected readonly market = leagueResource(
     (leagueId) => this.api.getMarketScan(leagueId),
     'Transfermarkt konnte nicht geladen werden.',
+    { marketValues: true },
   );
 
   protected readonly section = signal<Section>('buy');

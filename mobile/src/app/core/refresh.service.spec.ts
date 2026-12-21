@@ -2,9 +2,12 @@ import { Component, ElementRef, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import {
+  MARKET_VALUE_INTERVAL_MS,
   MIN_BACKGROUND_MS,
   MIN_REQUEST_GAP_MS,
   RefreshService,
+  marketValuesArriving,
+  onMarketValues,
   onRefresh,
   shouldReloadOnReturn,
 } from './refresh.service';
@@ -24,6 +27,37 @@ describe('shouldReloadOnReturn', () => {
 
   it('lädt nicht neu, wenn die App nie im Hintergrund war', () => {
     expect(shouldReloadOnReturn(null, now)).toBe(false);
+  });
+});
+
+describe('marketValuesArriving', () => {
+  it.each([
+    ['2026-12-21T21:00:30Z', false], // 22:00 Uhr: der Server hat noch nichts Neues
+    ['2026-12-21T21:01:00Z', true],
+    ['2026-12-21T22:10:00Z', true],
+    ['2026-12-21T22:11:00Z', false],
+    ['2026-12-21T20:30:00Z', false],
+    ['2026-07-01T20:30:00Z', true], // Sommerzeit
+  ])('%s → %s', (time, expected) => {
+    expect(marketValuesArriving(new Date(time))).toBe(expected);
+  });
+});
+
+describe('RefreshService.start', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('meldet nur nach 22 Uhr jede Minute neue Marktwerte', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-21T20:59:30Z') });
+    const refresh = TestBed.inject(RefreshService);
+    refresh.start();
+
+    vi.advanceTimersByTime(MARKET_VALUE_INTERVAL_MS); // 22:00:30
+    expect(refresh.marketValueTick()).toBe(0);
+    vi.advanceTimersByTime(3 * MARKET_VALUE_INTERVAL_MS);
+    expect(refresh.marketValueTick()).toBe(3);
+    vi.advanceTimersByTime(3 * 60 * MARKET_VALUE_INTERVAL_MS);
+    expect(refresh.marketValueTick()).toBe(70); // 22:01 bis 23:10
+    expect(refresh.tick()).toBe(0);
   });
 });
 
@@ -87,6 +121,7 @@ describe('onRefresh', () => {
     constructor() {
       onRefresh(() => reloads.update((list) => [...list, 'immer']));
       onRefresh(() => reloads.update((list) => [...list, 'sichtbar']), { whenVisible: true });
+      onMarketValues(() => reloads.update((list) => [...list, 'Marktwerte']));
     }
   }
 
@@ -114,6 +149,23 @@ describe('onRefresh', () => {
     FakeObserver.report(true);
     FakeObserver.report(true);
     expect(reloads()).toEqual(['immer', 'immer', 'sichtbar']);
+  });
+
+  it('lädt bei neuen Marktwerten nur sichtbare Listen, verdeckte einmal beim Erscheinen', () => {
+    const fixture = TestBed.createComponent(RefreshTestComponent);
+    fixture.detectChanges();
+    const refresh = TestBed.inject(RefreshService);
+
+    refresh.marketValueTick.set(1);
+    fixture.detectChanges();
+    FakeObserver.report(false);
+    refresh.marketValueTick.set(2);
+    fixture.detectChanges();
+    expect(reloads()).toEqual([]);
+
+    FakeObserver.report(true);
+    FakeObserver.report(true);
+    expect(reloads()).toEqual(['Marktwerte']);
   });
 
   it('lädt nach einer eigenen Aktion alle neu, nur nicht, wer sie ausgelöst hat', () => {

@@ -5,6 +5,7 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Notifications;
+using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Infrastructure.Users;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 using KickbaseAssistant.Infrastructure.Realtime;
@@ -38,6 +39,9 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// heraus. In eigenem Scope und abgefangen, damit ein Fehler dort weder Pushes noch die übrigen
 /// Änderungen dieses Laufs aufhält.
 ///
+/// Nach 22 Uhr stehen in demselben Markt auch die neuen Marktwerte: MarketValueUpdateService trägt sie ein,
+/// ebenfalls ohne zusätzlichen Aufruf.
+///
 /// Neue Transfers lösen vor allen Transfer-Pushes den TransferFollowUpService aus: Kader und Transfers
 /// der beteiligten Manager werden sofort nachgeladen, wer die Meldung antippt, sieht schon den neuen
 /// Stand. Deshalb kommen die eigenen Gebote ("Transfer geschafft") erst nach Markt und Aktivitäten dran.
@@ -49,6 +53,7 @@ public class LiveMarketJob(
     LiveHubClient liveHubClient,
     LiveMarketStateCache stateCache,
     AlertPushService alertPushService,
+    LeagueDataLock dataLock,
     IServiceScopeFactory scopeFactory,
     AppDbContext dbContext,
     ILogger<LiveMarketJob> logger) : IJob
@@ -89,6 +94,7 @@ public class LiveMarketJob(
 
                 // Vor dem SignalR-Update, damit die Web-App beim Nachladen schon die neue Liste bekommt.
                 await UpdateMarketScanAsync(league, market, ct);
+                await UpdateMarketValuesAsync(league, market, ct);
 
                 if (await CheckMarketAsync(league.Id, league.Name, market.Listings, transfers, ct))
                 {
@@ -162,6 +168,39 @@ public class LiveMarketJob(
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Live-Markt-Check: Markt-Liste der App für {LeagueName} konnte nicht aktualisiert werden.", league.Name);
+        }
+    }
+
+    /// <summary>
+    /// Neue Marktwerte nach dem 22-Uhr-Update eintragen (MarketValueUpdateService). Eigener Scope wie bei
+    /// <see cref="UpdateMarketScanAsync"/>; hält gerade ein anderer Job die Sperre zu lange, klappt es beim
+    /// nächsten Lauf in einer Minute.
+    /// </summary>
+    private async Task UpdateMarketValuesAsync(League league, LoadedMarket market, CancellationToken ct)
+    {
+        if (MarketValueUpdateWindow.PhaseAt(market.LoadedAt, GermanyTimeZone) == MarketValueUpdatePhase.None
+            || !await dataLock.OwnSquadLock.WaitAsync(MarketScanLiveUpdater.MaxScanWait, ct))
+        {
+            return;
+        }
+
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var marketValues = market.Listings.DistinctBy(listing => listing.Id).ToDictionary(listing => listing.Id, listing => listing.MarketValue);
+            var count = await scope.ServiceProvider.GetRequiredService<MarketValueUpdateService>().ApplyAsync(marketValues, market.LoadedAt, ct);
+            if (count > 0)
+            {
+                logger.LogInformation("Markt-Liste {LeagueName}: {Count} neue Marktwerte eingetragen.", league.Name, count);
+            }
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Live-Markt-Check: Neue Marktwerte in {LeagueName} konnten nicht eingetragen werden.", league.Name);
+        }
+        finally
+        {
+            dataLock.OwnSquadLock.Release();
         }
     }
 

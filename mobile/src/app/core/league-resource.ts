@@ -1,7 +1,7 @@
 import { Signal, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, firstValueFrom } from 'rxjs';
 import { LeagueService } from './league.service';
-import { onRefresh } from './refresh.service';
+import { onMarketValues, onRefresh } from './refresh.service';
 
 export interface LeagueResource<T> {
   readonly value: Signal<T | null>;
@@ -15,13 +15,14 @@ export interface LeagueResource<T> {
  * Lädt Daten der gewählten Liga und lädt neu, sobald eine andere Liga gewählt wird. Kommt die App
  * zurück oder trifft eine Benachrichtigung ein (RefreshService), lädt sie still neu - außer mit
  * `autoRefresh: false`, wenn die Komponente das selbst übernimmt (onRefresh), und mit `whenVisible`
- * erst, wenn sie zu sehen ist.
+ * erst, wenn sie zu sehen ist. Mit `marketValues` lädt sie auch, während nach 22 Uhr die neuen
+ * Marktwerte eintreffen (onMarketValues).
  * Muss im Konstruktor (Injection-Kontext) aufgerufen werden.
  */
 export function leagueResource<T>(
   loader: (leagueId: string) => Observable<T>,
   errorText: string | ((error: unknown) => string) = 'Daten konnten nicht geladen werden.',
-  { autoRefresh = true, whenVisible = false } = {},
+  { autoRefresh = true, whenVisible = false, marketValues = false } = {},
 ): LeagueResource<T> {
   const leagues = inject(LeagueService);
   const value = signal<T | null>(null);
@@ -63,6 +64,9 @@ export function leagueResource<T>(
 
   if (autoRefresh) {
     onRefresh(() => void load(leagues.selectedId(), true), { whenVisible });
+  }
+  if (marketValues) {
+    onMarketValues(() => void load(leagues.selectedId(), true));
   }
 
   return {
