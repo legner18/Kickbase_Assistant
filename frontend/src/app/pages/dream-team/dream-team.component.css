@@ -1,0 +1,328 @@
+.page-header .hint {
+  margin: 0.2rem 0 0;
+  max-width: 70ch;
+}
+
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+  padding: 0.7rem 1rem;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem 1.5rem;
+}
+
+.controls label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.controls select {
+  max-width: 100%;
+}
+
+.custom {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.custom input {
+  width: 11rem;
+  min-width: 0;
+}
+
+.controls-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.layout.busy {
+  opacity: 0.5;
+}
+
+.layout .card {
+  margin-bottom: 0;
+}
+
+/* Rasen mit Mittellinie und -kreis; in hellem und dunklem Design gleich. */
+.pitch {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 520px;
+  padding: 1.25rem 0.5rem;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at 50% 50%, transparent 58px, rgba(255, 255, 255, 0.22) 59px 61px, transparent 62px),
+    linear-gradient(rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.22)) center / 100% 2px no-repeat,
+    repeating-linear-gradient(#1c6b3c 0 65px, #1f7542 65px 130px);
+}
+
+.row {
+  display: flex;
+  justify-content: space-evenly;
+}
+
+.slot {
+  flex: 0 1 19%;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.25rem 0.1rem;
+  border-radius: var(--radius);
+  background: none;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.slot:disabled {
+  opacity: 1;
+}
+
+.token {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.token.pos-1 {
+  background: #8a5a00;
+}
+
+.token.pos-2 {
+  background: #1f5fae;
+}
+
+.token.pos-3 {
+  background: #5a49b8;
+}
+
+.token.pos-4 {
+  background: #b03a3a;
+}
+
+.token-own {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px #4ade80;
+}
+
+.token-empty {
+  border-style: dashed;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.token-status {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #dc2626;
+  font-size: 0.7rem;
+}
+
+.slot-name,
+.slot-value {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.slot-name {
+  font-size: 0.8125rem;
+}
+
+.slot-value {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  margin: 0.6rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.legend-own {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--status-good);
+  border-radius: 50%;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.right {
+  text-align: right;
+}
+
+.wrap {
+  white-space: normal;
+}
+
+.sub {
+  font-size: 0.8125rem;
+}
+
+.sub:not(.negative) {
+  color: var(--text-muted);
+}
+
+.picker {
+  width: 620px;
+  height: 720px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+
+.picker::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.picker-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.picker-head,
+.picker-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem var(--card-pad-x) 0;
+}
+
+.picker-tools {
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--gridline);
+}
+
+.picker-tools input {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-list {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.candidate {
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.65rem var(--card-pad-x);
+  border-bottom: 1px solid var(--gridline);
+  border-radius: 0;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+
+.candidate:not(:disabled):hover {
+  background: var(--surface-hover);
+}
+
+.candidate-main .sub {
+  display: block;
+}
+
+.candidate-name {
+  font-weight: 600;
+}
+
+.candidate-numbers {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .pitch {
+    min-height: 440px;
+    padding: 0.9rem 0.1rem;
+  }
+
+  .card-grid .stat {
+    font-size: 1.25rem;
+  }
+
+  .token {
+    width: 40px;
+    height: 40px;
+    font-size: 0.9rem;
+  }
+
+  .slot-name {
+    font-size: 0.6875rem;
+  }
+
+  .slot-value {
+    font-size: 0.5938rem;
+  }
+}

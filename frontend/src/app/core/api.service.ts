@@ -3,6 +3,10 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from './api-config';
 import {
+  DreamTeam,
+  DreamTeamPlan,
+  DreamTeamPlanSave,
+  DreamTeamPlayer,
   FairValueComparisonEntry,
   FairValueRadar,
   FinanceCheck,
@@ -197,6 +201,34 @@ export class ApiService {
 
   getLiveManager(leagueId: string, managerId: string): Observable<LiveManagerDetail> {
     return this.http.get<LiveManagerDetail>(`${this.base}/api/leagues/${leagueId}/live-managers/${managerId}`);
+  }
+
+  /** Beste Elf der ganzen Bundesliga für diese Formation; ohne `budget` ohne Grenze. */
+  getDreamTeam(leagueId: string, formation: string, budget: number | null): Observable<DreamTeam> {
+    const params: Record<string, string | number> = { formation };
+    if (budget !== null) {
+      params['budget'] = Math.round(budget);
+    }
+    return this.http.get<DreamTeam>(`${this.base}/api/leagues/${leagueId}/dreamteam`, { params });
+  }
+
+  getDreamTeamCandidates(leagueId: string, position: number): Observable<DreamTeamPlayer[]> {
+    return this.http.get<DreamTeamPlayer[]>(`${this.base}/api/leagues/${leagueId}/dreamteam/candidates`, {
+      params: { position, limit: 200 },
+    });
+  }
+
+  /** null, wenn kein Plan gespeichert ist. */
+  getDreamTeamPlan(leagueId: string): Observable<DreamTeamPlan | null> {
+    return this.http.get<DreamTeamPlan | null>(`${this.base}/api/leagues/${leagueId}/dreamteam/plan`);
+  }
+
+  saveDreamTeamPlan(leagueId: string, plan: DreamTeamPlanSave): Observable<unknown> {
+    return this.http.put(`${this.base}/api/leagues/${leagueId}/dreamteam/plan`, plan);
+  }
+
+  deleteDreamTeamPlan(leagueId: string): Observable<unknown> {
+    return this.http.delete(`${this.base}/api/leagues/${leagueId}/dreamteam/plan`);
   }
 
   getNews(onlySquad: boolean): Observable<NewsItem[]> {

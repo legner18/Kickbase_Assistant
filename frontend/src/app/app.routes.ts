@@ -3,6 +3,7 @@ import { adminGuard } from './core/admin.guard';
 import { AppSettingsComponent } from './pages/app-settings/app-settings.component';
 import { ArchivedLeaguesComponent } from './pages/archived-leagues/archived-leagues.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
+import { DreamTeamComponent } from './pages/dream-team/dream-team.component';
 import { LeagueAnalysisComponent } from './pages/league-analysis/league-analysis.component';
 import { LineupOptimizerComponent } from './pages/lineup-optimizer/lineup-optimizer.component';
 import { LiveComponent } from './pages/live/live.component';
@@ -26,6 +27,7 @@ export const routes: Routes = [
   { path: 'simulator', component: SimulatorComponent },
   { path: 'transfer-bilanz', component: TransferBalanceComponent },
   { path: 'aufstellung', component: LineupOptimizerComponent },
+  { path: 'dreamteam', component: DreamTeamComponent },
   { path: 'transfermarkt', component: MarketScanComponent },
   { path: 'marktbericht', component: MarketReportComponent },
   { path: 'liga-analyse', component: LeagueAnalysisComponent },

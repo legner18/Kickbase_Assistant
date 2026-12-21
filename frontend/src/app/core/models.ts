@@ -864,3 +864,58 @@ export interface PushSubscriptionRequest extends Partial<PushSettings> {
   p256dh: string;
   auth: string;
 }
+
+/** Ein Spieler im Dreamteam oder in der Auswahl für einen Platz. */
+export interface DreamTeamPlayer {
+  playerId: string;
+  name: string;
+  position: number;
+  teamName: string | null;
+  marketValue: number;
+  /** Form-Punkte × Startwahrscheinlichkeit, wie beim Aufstellungs-Optimierer. */
+  expectedPoints: number;
+  formPoints: number;
+  startProbability: number;
+  averagePoints: number;
+  /** Kickbase-Status: 0 fit, 2 verletzt, sonst auffällig. */
+  status: number;
+  ownedByMe: boolean;
+  /** Anderer Manager der Liga, dem der Spieler gehört. */
+  ownerName: string | null;
+}
+
+/** Vorschlag des Servers: die Elf mit den meisten erwarteten Punkten. */
+export interface DreamTeam {
+  formation: string;
+  formations: string[];
+  budget: number | null;
+  includeInjured: boolean;
+  players: DreamTeamPlayer[];
+  totalMarketValue: number;
+  totalExpectedPoints: number;
+  /** Teamwert + Kontostand, wenn der Kontostand bekannt ist. */
+  ownBudget: number | null;
+  /** Grund, wenn keine Elf zustande kam. */
+  message: string | null;
+}
+
+/** Gespeicherte eigene Elf, dieselbe wie in der Android-App. */
+export interface DreamTeamPlan {
+  formation: string;
+  /** null = ohne Grenze; bei `useOwnBudget` der Wert beim Speichern. */
+  budget: number | null;
+  useOwnBudget: boolean;
+  includeInjured: boolean;
+  /** Je Platz: Torwart, Abwehr, Mittelfeld, Sturm laut Formation; null = leer. */
+  slots: (DreamTeamPlayer | null)[];
+  /** Gespeicherte Spieler, die es nicht mehr gibt oder die die Position gewechselt haben. */
+  removedCount: number;
+}
+
+export interface DreamTeamPlanSave {
+  formation: string;
+  budget: number | null;
+  useOwnBudget: boolean;
+  includeInjured: boolean;
+  slotPlayerIds: (string | null)[];
+}

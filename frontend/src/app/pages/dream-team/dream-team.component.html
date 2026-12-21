@@ -1,0 +1,279 @@
+<div class="card-header page-header">
+  <div>
+    <h1>Dreamteam</h1>
+    <p class="hint">
+      Stell dir deine Elf aus der ganzen Bundesliga zusammen: Platz anklicken und Spieler wählen. Dieselbe Elf siehst
+      du in der Android-App. Nur Planung – bei Kickbase ändert sich nichts.
+    </p>
+  </div>
+  <div class="toolbar">
+    <span class="save-state" role="status">
+      @switch (saveState()) {
+        @case ('pending') { speichert … }
+        @case ('saving') { speichert … }
+        @case ('saved') { gespeichert }
+        @case ('error') {
+          <span class="negative">nicht gespeichert</span>
+          <button type="button" (click)="retrySave()">Erneut speichern</button>
+        }
+      }
+    </span>
+    <button type="button" class="icon-btn" (click)="reload()" [disabled]="loading()" title="Aktualisieren">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 4v5h-5" />
+      </svg>
+    </button>
+  </div>
+</div>
+
+@if (error()) {
+  <p class="notice">
+    {{ error() }}
+    @if (!suggestion()) {
+      <button type="button" (click)="reload()">Erneut laden</button>
+    }
+  </p>
+}
+
+@if (suggestion(); as s) {
+  <div class="card controls">
+    <label>
+      <span class="stat-label">Formation</span>
+      <select [disabled]="loading()" (change)="onFormationChange($event)">
+        @for (option of s.formations; track option) {
+          <option [value]="option" [selected]="option === formation()">{{ option }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span class="stat-label">Budget</span>
+      <select [disabled]="loading()" (change)="onBudgetChange($event)">
+        <option value="none" [selected]="budget() === 'none'">Ohne Grenze</option>
+        @if (s.ownBudget !== null) {
+          <option value="own" [selected]="budget() === 'own'">
+            Teamwert + Kontostand ({{ s.ownBudget | number: '1.0-0' : 'de' }} €)
+          </option>
+        }
+        @for (value of budgetOptions(); track value) {
+          <option [value]="value" [selected]="budget() === value">{{ value | number: '1.0-0' : 'de' }} €</option>
+        }
+        <option value="custom" [selected]="customBudget()">Eigener Betrag …</option>
+      </select>
+    </label>
+    @if (customBudget()) {
+      <form class="custom" (submit)="onCustomBudget($event, amount.value)">
+        <input #amount type="text" inputmode="numeric" placeholder="z. B. 120.000.000" aria-label="Eigenes Budget in Euro" />
+        <button type="submit" class="primary">Übernehmen</button>
+      </form>
+    }
+    <p class="hint controls-hint">Eine andere Formation oder ein anderes Budget stellt die Elf neu zusammen.</p>
+  </div>
+
+  <div class="card-grid">
+    <div class="card stat-card">
+      <div>
+        <div class="stat-label">Marktwert</div>
+        <div class="stat">{{ totalValue() | number: '1.0-0' : 'de' }} €</div>
+        @let left = budgetLeft();
+        @if (left === null) {
+          <div class="stat-sub">ohne Grenze</div>
+        } @else if (left < 0) {
+          <div class="stat-sub negative">{{ -left | number: '1.0-0' : 'de' }} € über Budget</div>
+        } @else {
+          <div class="stat-sub">noch {{ left | number: '1.0-0' : 'de' }} € frei</div>
+        }
+      </div>
+    </div>
+    <div class="card stat-card">
+      <div>
+        <div class="stat-label">Erwartete Punkte</div>
+        <div class="stat">{{ totalPoints() | number: '1.0-0' : 'de' }}</div>
+        <div class="stat-sub">
+          @if (changed()) {
+            {{ pointsDelta() | signedNumber }} zum Vorschlag
+          } @else {
+            je Spieltag
+          }
+        </div>
+      </div>
+    </div>
+    <div class="card stat-card">
+      <div>
+        <div class="stat-label">Spieler</div>
+        <div class="stat">{{ players().length }} / 11</div>
+        <div class="stat-sub">{{ ownedCount() }} in deinem Kader</div>
+      </div>
+    </div>
+  </div>
+
+  @if (s.message) {
+    <p class="notice">{{ s.message }} Du kannst die Plätze trotzdem selbst besetzen.</p>
+  }
+  @if (note()) {
+    <p class="notice">{{ note() }}</p>
+  }
+
+  <div class="layout" [class.busy]="loading()">
+    <div>
+      <div class="pitch">
+        @for (row of rows(); track $index) {
+          <div class="row">
+            @for (slot of row; track slot.index) {
+              <button
+                type="button"
+                class="slot"
+                [disabled]="loading()"
+                [attr.aria-label]="groupNames[slot.position] + ': ' + (slot.player?.name ?? 'leerer Platz')"
+                (click)="pick(slot)"
+              >
+                @if (slot.player; as player) {
+                  <span [class]="'token pos-' + player.position" [class.token-own]="player.ownedByMe">
+                    {{ player.expectedPoints | number: '1.0-0' : 'de' }}
+                    @if (player.status !== 0) {
+                      <span class="token-status" [title]="statusLabel(player.status)">!</span>
+                    }
+                  </span>
+                  <span class="slot-name">{{ shortName(player.name) }}</span>
+                  <span class="slot-value">{{ player.marketValue | number: '1.0-0' : 'de' }}</span>
+                } @else {
+                  <span class="token token-empty">+</span>
+                  <span class="slot-name">{{ positionLabels[slot.position] }}</span>
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <p class="legend">Zahl im Kreis: erwartete Punkte · <span class="legend-own"></span> in deinem Kader</p>
+      <div class="actions">
+        @if (changed()) {
+          <button type="button" [disabled]="loading()" (click)="restore()">Vorschlag übernehmen</button>
+        }
+        @if (hasPlan()) {
+          <button type="button" [disabled]="loading()" (click)="discard()">Elf verwerfen</button>
+        }
+      </div>
+    </div>
+
+    <div class="card card-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Spieler</th>
+            <th class="right">Marktwert</th>
+            <th class="right">Punkte</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (player of players(); track player.playerId) {
+            <tr [class.own-row]="player.ownedByMe">
+              <td class="wrap">
+                <a [routerLink]="['/spieler', player.playerId]">{{ player.name }}</a>
+                @if (player.status !== 0) {
+                  <span class="badge badge-critical">{{ statusLabel(player.status) }}</span>
+                }
+                <div class="sub">
+                  {{ positionLabels[player.position] }} · {{ player.teamName ?? '–' }}
+                  @if (player.ownedByMe) {
+                    · dein Kader
+                  } @else if (player.ownerName) {
+                    · bei {{ player.ownerName }}
+                  }
+                </div>
+              </td>
+              <td class="right">{{ player.marketValue | number: '1.0-0' : 'de' }} €</td>
+              <td class="right">{{ player.expectedPoints | number: '1.0-0' : 'de' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="3" class="empty-state">Noch kein Spieler gewählt.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="hint">
+    Erwartete Punkte wie beim Aufstellungs-Optimierer: Ø der letzten 5 Einsätze (sonst Saison-Ø) ×
+    Startwahrscheinlichkeit laut LigaInsider. Verletzte werden nicht vorgeschlagen.
+  </p>
+} @else if (loading()) {
+  <div class="card"><div class="skeleton" style="height: 420px"></div></div>
+}
+
+@if (picking(); as slot) {
+  <dialog #picker class="picker" aria-labelledby="picker-title" (close)="closePicker()" (click)="onDialogClick($event)">
+    <div class="picker-body">
+      <div class="picker-head">
+        <h2 id="picker-title">
+          {{ slot.player ? shortName(slot.player.name) + ' ersetzen' : groupNames[slot.position] + ' besetzen' }}
+        </h2>
+        <button type="button" (click)="closePicker()">Schließen</button>
+      </div>
+      <div class="picker-tools">
+        <input
+          type="search"
+          autofocus
+          placeholder="Name oder Verein"
+          aria-label="Spieler suchen"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+        @if (slot.player) {
+          <button type="button" (click)="put(null)">Platz leeren</button>
+        }
+      </div>
+
+      <div class="picker-list">
+        @if (candidatesError()) {
+          <p class="empty-state">Spieler konnten nicht geladen werden.</p>
+        } @else if (candidates() === null) {
+          <div class="skeleton" style="height: 240px"></div>
+        } @else {
+          @for (entry of visibleCandidates(); track entry.player.playerId) {
+            <button type="button" class="candidate" [disabled]="entry.inTeam" (click)="put(entry.player)">
+              <span class="candidate-main">
+                <span class="candidate-name">{{ entry.player.name }}</span>
+                @if (entry.player.status !== 0) {
+                  <span class="badge badge-critical">{{ statusLabel(entry.player.status) }}</span>
+                }
+                <span class="sub">
+                  {{ entry.player.teamName ?? '–' }}
+                  @if (entry.inTeam) {
+                    · schon in deiner Elf
+                  } @else if (entry.player.ownedByMe) {
+                    · dein Kader
+                  } @else if (entry.player.ownerName) {
+                    · bei {{ entry.player.ownerName }}
+                  }
+                </span>
+              </span>
+              <span class="candidate-numbers">
+                <span>
+                  @if (!entry.inTeam && slot.player) {
+                    <span [class.positive]="entry.points > 0" [class.negative]="entry.points < 0">
+                      {{ entry.points | signedNumber }}
+                    </span>
+                    ·
+                  }
+                  <strong>{{ entry.player.expectedPoints | number: '1.0-0' : 'de' }} Pkt.</strong>
+                </span>
+                <span>{{ entry.player.marketValue | number: '1.0-0' : 'de' }} €</span>
+                @if (!entry.inTeam && entry.left !== null) {
+                  @if (entry.left < 0) {
+                    <span class="sub negative">{{ -entry.left | number: '1.0-0' : 'de' }} € über Budget</span>
+                  } @else {
+                    <span class="sub">dann {{ entry.left | number: '1.0-0' : 'de' }} € frei</span>
+                  }
+                }
+              </span>
+            </button>
+          } @empty {
+            <p class="empty-state">Keine Spieler gefunden.</p>
+          }
+        }
+      </div>
+    </div>
+  </dialog>
+}
