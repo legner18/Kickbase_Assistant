@@ -131,6 +131,32 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
             .ToList());
     }
 
+    /// <summary>
+    /// Beste Elf aus dem eigenen Kader mit der dazu passenden Formation, auch mit Verletzten. Speichert
+    /// nichts - das macht die App, wenn der Benutzer sie einsetzt. Plätze wie in <see cref="GetPlan"/>.
+    /// </summary>
+    [HttpGet("own-squad")]
+    public async Task<ActionResult> GetOwnSquad(string leagueId, CancellationToken ct)
+    {
+        var league = await dbContext.Leagues.FindAsync([leagueId], ct);
+        if (league is null)
+        {
+            return NotFound();
+        }
+
+        var squad = (await LoadPoolAsync(leagueId, league.CompetitionId, User.UserId(), ct))
+            .Where(player => player.OwnedByMe)
+            .ToDictionary(player => player.PlayerId);
+        var lineup = DreamTeamOptimizer.FindBestFromSquad(
+            [.. squad.Values.Select(player => new DreamTeamCandidate(player.PlayerId, player.Position, player.MarketValue, player.ExpectedPoints))]);
+
+        return Ok(new
+        {
+            formation = lineup.Formation.ToString(),
+            slots = lineup.SlotPlayerIds.Select(id => id is null ? null : squad[id]),
+        });
+    }
+
     /// <summary>Plan zum Speichern: Spieler-Id je Platz (Torwart, Abwehr, Mittelfeld, Sturm), null = leer.</summary>
     public sealed record PlanRequest(
         string? Formation,

@@ -384,6 +384,59 @@ describe('Dreamteam', () => {
     expect(textOf(fixture)).not.toContain('Eigener');
   });
 
+  it('setzt die beste Elf aus dem Kader mit ihrer Formation ein und speichert sie', async () => {
+    const { fixture, requests } = await open(plan('Eigener'));
+    await clickButton(fixture, 'Mein Kader');
+    const [own] = requests();
+    expect(own.request.url).toBe('https://server.test/api/leagues/t1/dreamteam/own-squad');
+    // Der Kader hat nur einen Stürmer: Ein Platz bleibt leer.
+    const slots = [player('Kaderkeeper', 1), ...eleven('Tom', '3-5-2').slice(1, 10), null];
+    await answer(fixture, own, { formation: '3-5-2', slots });
+    expect(textOf(fixture)).toContain('Kaderkeeper');
+    expect(textOf(fixture)).toContain('10/11');
+
+    const [next] = requests();
+    expect(next.request.params.get('formation')).toBe('3-5-2');
+    await answer(fixture, next, suggestion('Anna', '3-5-2'));
+    expect(textOf(fixture)).toContain('Kaderkeeper');
+    expect(formationSelect(fixture).value).toBe('3-5-2');
+    await save(fixture);
+    expect(requests()[0].request.body).toMatchObject({
+      formation: '3-5-2',
+      slotPlayerIds: slots.map((p) => p?.playerId ?? null),
+    });
+  });
+
+  it.each([
+    [500, {}, 'konnte nicht geladen werden'],
+    [200, { formation: '3-4-3', slots: Array(11).fill(null) }, 'noch kein Spieler'],
+  ])('lässt die Elf stehen, wenn der Kader leer ist oder nicht lädt (%i)', async (status, body, text) => {
+    const { fixture, requests } = await open(plan('Eigener'));
+    await clickButton(fixture, 'Mein Kader');
+    await answer(fixture, requests()[0], body, status);
+    expect(textOf(fixture)).toContain(text);
+    expect(textOf(fixture)).toContain('Eigener');
+    await save(fixture);
+    expect(requests()).toHaveLength(0);
+  });
+
+  it('leert alle Plätze, behält Formation und Budget und holt den Vorschlag zurück', async () => {
+    const { fixture, requests } = await open({ ...plan('Eigener'), budget: 100_000_000 });
+    await clickButton(fixture, 'Alle leeren');
+    expect(textOf(fixture)).toContain('0/11');
+    await save(fixture);
+    const [saved] = requests();
+    expect(saved.request.body).toMatchObject({
+      formation: '4-4-2',
+      budget: 100_000_000,
+      slotPlayerIds: Array(11).fill(null),
+    });
+    await answer(fixture, saved, null, 204);
+
+    await clickButton(fixture, 'Vorschlag wiederherstellen');
+    expect(textOf(fixture)).toContain('11/11');
+  });
+
   /** Anfrage beantworten, während die Seite verdeckt oder schon verlassen ist: gezeichnet wird nichts. */
   async function answerUnseen(request: TestRequest, body: object | null): Promise<void> {
     request.flush(body, { status: body ? 200 : 204, statusText: '' });

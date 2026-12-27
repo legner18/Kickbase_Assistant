@@ -27,7 +27,14 @@ import { addIcons } from 'ionicons';
 import { informationCircleOutline } from 'ionicons/icons';
 import { firstValueFrom } from 'rxjs';
 
-import type { BudgetChoice, DreamTeam, DreamTeamPlan, DreamTeamPlayer, SavedDreamTeam } from '../core/dreamteam';
+import type {
+  BudgetChoice,
+  DreamTeam,
+  DreamTeamPlan,
+  DreamTeamPlayer,
+  OwnSquadLineup,
+  SavedDreamTeam,
+} from '../core/dreamteam';
 import { DreamTeamService, budgetChoiceOf, flattenSlots, unflattenSlots } from '../core/dreamteam';
 import { POSITION_LABELS, groupWhileTyping, money, parseMoney, signedMoney } from '../core/format';
 import { LeagueService } from '../core/league.service';
@@ -232,6 +239,21 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
         <div class="legend">
           Zahl am Spieler: erwartete Punkte · <span class="owned-dot">✓</span> mein Kader · Platz antippen zum Tauschen
         </div>
+
+        <div class="actions pair">
+          <ion-button expand="block" [disabled]="loading() || opening()" (click)="useOwnSquad()">
+            Mein Kader
+          </ion-button>
+          <ion-button
+            expand="block"
+            fill="outline"
+            [disabled]="loading() || opening() || filled() === 0"
+            (click)="clearAll()"
+          >
+            Alle leeren
+          </ion-button>
+        </div>
+        <div class="legend">„Mein Kader“ setzt deine beste Elf daraus ein, mit passender Formation.</div>
 
         @if ((dirty() && t.players.length > 0) || hasPlan()) {
           <div class="actions">
@@ -540,6 +562,11 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
     }
     .actions {
       padding: 8px 12px 0;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
     }
     h3 {
       font-weight: 600 !important;
@@ -1014,6 +1041,48 @@ export class DreamTeamPage implements OnDestroy {
       this.planNote.set(null);
       this.queueSave();
     }
+  }
+
+  /** Beste Elf aus dem eigenen Kader einsetzen und speichern. Die Formation richtet sich danach, das Budget bleibt. */
+  protected async useOwnSquad(): Promise<void> {
+    const leagueId = this.leagues.selectedId();
+    if (!leagueId) {
+      return;
+    }
+    const current = ++this.request;
+    const changes = this.service.changeCount(leagueId);
+    this.loading.set(true);
+    let own: OwnSquadLineup;
+    try {
+      own = await firstValueFrom(this.service.getOwnSquad(leagueId));
+    } catch (error) {
+      if (current === this.request) {
+        this.loading.set(false);
+        this.error.set(actionError(error, 'Dein Kader konnte nicht geladen werden.'));
+      }
+      return;
+    }
+    if (this.superseded(current, changes !== this.service.changeCount(leagueId))) {
+      return;
+    }
+    if (own.slots.every((player) => player === null)) {
+      this.loading.set(false);
+      this.planNote.set('In deinem Kader ist noch kein Spieler.');
+      return;
+    }
+    this.formation.set(own.formation);
+    this.slots.set(toPlanSlots(own.formation, own.slots));
+    this.planNote.set(null);
+    this.queueSave();
+    // Der Vorschlag zum Vergleich gehört zur neuen Formation.
+    await this.load(leagueId, { keepSlots: true });
+  }
+
+  /** Alle Plätze leeren und speichern; Formation und Budget bleiben. */
+  protected clearAll(): void {
+    this.slots.set(emptySlots(formationOf(this.slots())));
+    this.planNote.set(null);
+    this.queueSave();
   }
 
   /** Plan verwerfen: eigene Elf, Formation und Budget zurück auf den Standard-Vorschlag. */

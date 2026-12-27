@@ -121,6 +121,43 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
     }
 
     [DatabaseFact]
+    public async Task DreamTeam_TakesTheOwnSquadAndCanBeEmptied()
+    {
+        // Gehört einem anderen Manager und wäre der beste Stürmer.
+        _db.Players.Add(new Player { Id = "fremd", Name = "fremd", TeamId = "t1", Position = 4, CompetitionId = 1, AveragePoints = 500, LastSeenAt = _now });
+        _db.SquadMemberships.Add(new SquadMembership { LeagueId = LeagueId, ManagerId = "x9", ManagerName = "Xaver", PlayerId = "fremd" });
+        await _db.SaveChangesAsync();
+        var controller = new DreamTeamController(_db) { ControllerContext = SignedIn() };
+
+        var own = Body(await controller.GetOwnSquad(LeagueId, default));
+        var formation = own.GetProperty("formation").GetString();
+        var ids = own.GetProperty("slots").EnumerateArray().Select(slot => slot.GetProperty("playerId").GetString()).ToList();
+        Assert.Equal((11, "p1", false), (ids.Count, ids[0], ids.Contains("fremd")));
+
+        // So, wie die App sie schickt, lassen sich beide Stände speichern und wieder laden.
+        Body(await controller.SavePlan(LeagueId, new(formation, null, false, false, ids), default));
+        Assert.Equal(ids, Slots(Body(await controller.GetPlan(LeagueId, default))));
+        Body(await controller.SavePlan(LeagueId, new(formation, null, false, false, new string?[11]), default));
+        Assert.Equal(new string?[11], Slots(Body(await controller.GetPlan(LeagueId, default))));
+
+        static IEnumerable<string?> Slots(JsonElement plan) => plan.GetProperty("slots").EnumerateArray()
+            .Select(slot => slot.ValueKind == JsonValueKind.Null ? null : slot.GetProperty("playerId").GetString());
+    }
+
+    [DatabaseFact]
+    public async Task PlayerPage_LinksToTheLineupOfTheTeam()
+    {
+        await _db.Players.Where(player => player.Id == "p1").ExecuteUpdateAsync(players => players.SetProperty(player => player.TeamName, "Dortmund"));
+        _db.ChangeTracker.Clear();
+        var controller = new PlayersController(_db, new PlayerMetricsService(_db)) { ControllerContext = SignedIn() };
+
+        var known = Body(await controller.GetDetail("p1", default)).GetProperty("ligaInsiderLineupUrl");
+        var unknown = Body(await controller.GetDetail("ep1", default)).GetProperty("ligaInsiderLineupUrl");
+
+        Assert.Equal(("https://www.ligainsider.de/borussia-dortmund/14/", JsonValueKind.Null), (known.GetString(), unknown.ValueKind));
+    }
+
+    [DatabaseFact]
     public async Task SellPlan_SellsTheBenchInsteadOfTheEleven()
     {
         _db.LeagueBalanceStatuses.RemoveRange(await _db.LeagueBalanceStatuses.ToListAsync());

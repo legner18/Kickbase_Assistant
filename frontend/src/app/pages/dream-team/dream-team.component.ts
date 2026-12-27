@@ -199,6 +199,49 @@ export class DreamTeamComponent implements OnDestroy {
     }
   }
 
+  /** Beste Elf aus dem eigenen Kader einsetzen. Die Formation richtet sich danach, das Budget bleibt. */
+  async useOwnSquad(): Promise<void> {
+    const leagueId = this.leagueContext.selectedLeagueId();
+    if (!leagueId) {
+      return;
+    }
+    const request = ++this.request;
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      const own = await firstValueFrom(this.api.getDreamTeamOwnSquad(leagueId));
+      if (own.slots.every((player) => player === null)) {
+        if (request === this.request) {
+          this.note.set('In deinem Kader ist noch kein Spieler.');
+        }
+      } else {
+        // Der Vorschlag zum Vergleich gehört zur Formation.
+        const ownBudget = this.suggestion()?.ownBudget ?? null;
+        const { team, budget } = await this.suggest(leagueId, own.formation, this.budget(), ownBudget);
+        if (request === this.request) {
+          this.suggestion.set(team);
+          this.formation.set(team.formation);
+          this.budget.set(budget);
+          this.slots.set(planSlots(own.formation, own.slots));
+          this.save();
+        }
+      }
+    } catch {
+      if (request === this.request) {
+        this.error.set('Dein Kader konnte nicht geladen werden.');
+      }
+    }
+    if (request === this.request) {
+      this.loading.set(false);
+    }
+  }
+
+  /** Alle Plätze leeren; Formation und Budget bleiben. */
+  clearAll(): void {
+    this.slots.update((slots) => slots.map((slot) => ({ ...slot, player: null })));
+    this.save();
+  }
+
   async discard(): Promise<void> {
     const leagueId = this.leagueContext.selectedLeagueId();
     if (leagueId && confirm('Deine Elf, Formation und Budget löschen, auch in der Android-App?')) {

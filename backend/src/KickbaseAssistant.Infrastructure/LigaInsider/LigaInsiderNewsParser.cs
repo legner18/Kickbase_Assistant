@@ -29,7 +29,6 @@ public record LigaInsiderNews(
 /// </summary>
 public static partial class LigaInsiderNewsParser
 {
-    private const string SiteUrl = "https://www.ligainsider.de";
     private const string EditorialSlug = "ligainsider";
     private const double MinimumTitleSimilarity = 0.5;
 
@@ -164,7 +163,7 @@ public static partial class LigaInsiderNewsParser
 
         public LigaInsiderNews ToNews()
         {
-            var url = SiteUrl + path;
+            var url = LigaInsiderTeamMap.SiteUrl + path;
             if (teamSlug is not null)
             {
                 // Vereins-News: kein Spieler. Den Vereinsnamen nur aus einem Wappen desselben Vereins

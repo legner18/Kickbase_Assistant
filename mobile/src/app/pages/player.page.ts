@@ -7,6 +7,7 @@ import {
   IonButtons,
   IonContent,
   IonHeader,
+  IonIcon,
   IonItem,
   IonLabel,
   IonList,
@@ -18,6 +19,8 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/angular';
+import { addIcons } from 'ionicons';
+import { openOutline } from 'ionicons/icons';
 
 import { ApiService } from '../core/api.service';
 import { POSITION_LABELS, money, relativeTime, signedMoney, trendClass } from '../core/format';
@@ -151,6 +154,12 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
             @if (hasChance()) {
               <app-start-probability-card class="wide" [value]="p.startProbability" [at]="p.startProbabilityAt" />
             }
+            @if (p.ligaInsiderLineupUrl; as url) {
+              <a class="wide spread" [href]="url" target="_blank" rel="noopener">
+                <span class="ellipsis">Startaufstellung {{ p.teamName }}</span>
+                <span class="small">LigaInsider <ion-icon name="open-outline" aria-hidden="true"></ion-icon></span>
+              </a>
+            }
             <div><div class="label">Startelf bisher</div><div class="num">{{ percent(p.startingXiQuota) }}</div></div>
             <div><div class="label">Median</div><div class="num">{{ p.medianPoints ?? '–' }}</div></div>
             @if (!hasChance()) {
@@ -211,7 +220,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
                     <span class="draw" [style.flex-grow]="odds.drawProbability"></span>
                     <span class="loss" [style.flex-grow]="loss"></span>
                   </div>
-                  <div class="odds-text">
+                  <div class="spread">
                     <span class="trend-up">Sieg {{ percent(win) }}</span>
                     <span class="trend-flat">Remis {{ percent(odds.drawProbability) }}</span>
                     <span class="trend-down">Niederlage {{ percent(loss) }}</span>
@@ -526,18 +535,23 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     .wide {
       grid-column: 1 / -1;
     }
-    .grid > div,
+    .grid > :is(div, a),
     .card,
     ion-list {
       border: 1px solid rgba(255, 255, 255, 0.06);
       border-radius: 14px;
       background: var(--ion-card-background);
     }
-    .grid > div {
+    .grid > :is(div, a) {
       padding: 9px 12px;
       border-radius: 12px;
       font-size: 16px;
       font-weight: 700;
+    }
+    .grid > a {
+      align-items: center;
+      color: inherit;
+      text-decoration: none;
     }
     /* Drei Beträge mit allen Stellen nebeneinander (z. B. −12.345.678) passen so auch auf 360 px. */
     .changes > div {
@@ -612,7 +626,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     .loss {
       background: var(--ion-color-danger);
     }
-    .odds-text {
+    .spread {
       display: flex;
       justify-content: space-between;
       gap: 6px;
@@ -675,6 +689,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     IonList,
     IonItem,
     IonSpinner,
+    IonIcon,
     LineChartComponent,
     BarChartComponent,
     MarketActionsComponent,
@@ -756,6 +771,10 @@ export class PlayerPage {
   protected readonly signed = signedMoney;
   protected readonly trend = trendClass;
   protected readonly ago = relativeTime;
+
+  constructor() {
+    addIcons({ openOutline });
+  }
 
   /** Änderung des Marktwerts über die letzten Tage, aus dem Verlauf. */
   protected change(days: number): number | null {

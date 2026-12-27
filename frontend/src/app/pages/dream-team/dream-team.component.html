@@ -146,6 +146,16 @@
       </div>
       <p class="legend">Zahl im Kreis: erwartete Punkte · <span class="legend-own"></span> in deinem Kader</p>
       <div class="actions">
+        <button
+          type="button"
+          class="primary"
+          title="Setzt deine beste Elf daraus ein, mit passender Formation"
+          [disabled]="loading()"
+          (click)="useOwnSquad()"
+        >
+          Meinen Kader einsetzen
+        </button>
+        <button type="button" [disabled]="loading() || players().length === 0" (click)="clearAll()">Alle leeren</button>
         @if (changed()) {
           <button type="button" [disabled]="loading()" (click)="restore()">Vorschlag übernehmen</button>
         }

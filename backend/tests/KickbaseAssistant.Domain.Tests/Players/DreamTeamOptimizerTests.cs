@@ -290,4 +290,34 @@ public class DreamTeamOptimizerTests
             }
         }
     }
+
+    [Fact]
+    public void FindBestFromSquad_PicksTheFormationWithTheMostPoints()
+    {
+        // Drei gute Stürmer, der vierte Verteidiger ist schwach: 3-4-3 statt 4-4-2.
+        var squad = new List<DreamTeamCandidate> { Candidate("tw1", 1, 1, 50), Candidate("tw2", 1, 1, 80) };
+        squad.AddRange(new[] { 90, 80, 70, 5 }.Select((points, i) => Candidate($"ab{i}", 2, 1, points)));
+        squad.AddRange(new[] { 90, 80, 70, 60, 6 }.Select((points, i) => Candidate($"mf{i}", 3, 1, points)));
+        squad.AddRange(new[] { 100, 90, 80 }.Select((points, i) => Candidate($"st{i}", 4, 1, points)));
+
+        var lineup = DreamTeamOptimizer.FindBestFromSquad(squad);
+
+        Assert.Equal(F343, lineup.Formation);
+        Assert.Equal(["tw2", "ab0", "ab1", "ab2", "mf0", "mf1", "mf2", "mf3", "st0", "st1", "st2"], lineup.SlotPlayerIds);
+    }
+
+    [Fact]
+    public void FindBestFromSquad_LeavesAsFewSlotsEmptyAsPossible()
+    {
+        // Nur zwei Verteidiger, dafür sechs im Mittelfeld: 3-6-1 besetzt mehr Plätze als jede andere Formation.
+        var squad = new List<DreamTeamCandidate> { Candidate("st0", 4, 1, 10) };
+        squad.AddRange(Enumerable.Range(0, 2).Select(i => Candidate($"ab{i}", 2, 1, 100 - i)));
+        squad.AddRange(Enumerable.Range(0, 6).Select(i => Candidate($"mf{i}", 3, 1, 20 - i)));
+
+        var lineup = DreamTeamOptimizer.FindBestFromSquad(squad);
+
+        Assert.Equal(new Formation(3, 6, 1), lineup.Formation);
+        Assert.Equal([null, "ab0", "ab1", null, "mf0", "mf1", "mf2", "mf3", "mf4", "mf5", "st0"], lineup.SlotPlayerIds);
+        Assert.All(DreamTeamOptimizer.FindBestFromSquad([]).SlotPlayerIds, Assert.Null);
+    }
 }

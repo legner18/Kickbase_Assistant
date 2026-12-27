@@ -150,6 +150,55 @@ describe('DreamTeamComponent', () => {
     expect(text()).toContain('noch 100.000.000 € frei');
   });
 
+  const button = (label: string) =>
+    [...root().querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+
+  it('setzt die beste Elf aus dem Kader mit ihrer Formation ein und speichert sie', async () => {
+    await open(null);
+    const slots = slotPositions('3-5-2').map((position, index) => (index === 10 ? null : player(`k${index}`, position)));
+    button('Meinen Kader einsetzen').click();
+    (await request('GET', '/dreamteam/own-squad')).flush({ formation: '3-5-2', slots });
+    const next = await request('GET', '/dreamteam');
+    expect(next.request.params.get('formation')).toBe('3-5-2');
+    next.flush({ ...SUGGESTION, formation: '3-5-2' });
+    await settle();
+
+    expect(text()).toContain('10 / 11');
+    fixture.destroy();
+    const save = http.expectOne((r) => r.method === 'PUT');
+    expect(save.request.body.formation).toBe('3-5-2');
+    expect(save.request.body.slotPlayerIds).toEqual(slots.map((p) => p?.playerId ?? null));
+  });
+
+  it('lässt die Elf stehen, wenn der Kader leer ist oder nicht lädt', async () => {
+    await open(null);
+    button('Meinen Kader einsetzen').click();
+    (await request('GET', '/dreamteam/own-squad')).flush({ formation: '3-4-3', slots: Array(11).fill(null) });
+    await settle();
+    expect(text()).toContain('noch kein Spieler');
+
+    button('Meinen Kader einsetzen').click();
+    (await request('GET', '/dreamteam/own-squad')).flush(null, { status: 500, statusText: 'Fehler' });
+    await settle();
+    expect(text()).toContain('konnte nicht geladen werden');
+    expect(text()).toContain('11 / 11');
+    fixture.destroy();
+    http.expectNone((r) => r.method === 'PUT');
+  });
+
+  it('leert alle Plätze und behält die Formation', async () => {
+    await open(null);
+    button('Alle leeren').click();
+    await settle();
+
+    expect(text()).toContain('0 / 11');
+    expect(button('Alle leeren').disabled).toBeTrue();
+    fixture.destroy();
+    const save = http.expectOne((r) => r.method === 'PUT');
+    expect(save.request.body.formation).toBe('4-4-2');
+    expect(save.request.body.slotPlayerIds).toEqual(Array(11).fill(null));
+  });
+
   it('versucht eine gescheiterte Speicherung auf Wunsch noch einmal', async () => {
     await open(null);
     fixture.componentInstance.restore();

@@ -3,6 +3,7 @@ using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Leagues;
+using KickbaseAssistant.Infrastructure.LigaInsider;
 using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -360,6 +361,7 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
             pointsPerMinute = matchdayMetrics?.PointsPerMinute,
             startProbability = (int?)currentStartProbability?.StartProbability,
             startProbabilityAt = currentStartProbability?.ScrapedAt,
+            ligaInsiderLineupUrl = LigaInsiderTeamMap.TeamPageUrl(player.TeamName),
             lineupHistory,
             sellAlerts,
             owners,

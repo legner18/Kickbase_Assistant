@@ -24,6 +24,15 @@ public class LigaInsiderTeamMapTests
         Assert.False(LigaInsiderTeamMap.IsSameTeam(teamPageSlug, crestSlug));
     }
 
+    [Theory]
+    [InlineData("M'gladbach", "https://www.ligainsider.de/borussia-moenchengladbach/5/")]
+    [InlineData("Unbekannt", null)]
+    [InlineData(null, null)]
+    public void Team_page_url_only_for_mapped_teams(string? teamName, string? expected)
+    {
+        Assert.Equal(expected, LigaInsiderTeamMap.TeamPageUrl(teamName));
+    }
+
     [Fact]
     public void No_two_mapped_teams_count_as_the_same()
     {

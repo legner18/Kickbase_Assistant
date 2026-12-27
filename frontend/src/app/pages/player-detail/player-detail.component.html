@@ -6,7 +6,12 @@
     <div>
       <a routerLink="/kader" class="back-link">← Zurück</a>
       <h1>{{ p.name }}</h1>
-      <p class="hint">{{ positionLabels[p.position] ?? '–' }} · {{ p.teamName ?? p.teamId }}</p>
+      <p class="hint">
+        {{ positionLabels[p.position] ?? '–' }} · {{ p.teamName ?? p.teamId }}
+        @if (p.ligaInsiderLineupUrl; as url) {
+          · <a [href]="url" target="_blank" rel="noopener">Startaufstellung bei LigaInsider ↗</a>
+        }
+      </p>
     </div>
   </div>
 

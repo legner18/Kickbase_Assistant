@@ -9,6 +9,8 @@ namespace KickbaseAssistant.Infrastructure.LigaInsider;
 /// </summary>
 public static class LigaInsiderTeamMap
 {
+    public const string SiteUrl = "https://www.ligainsider.de";
+
     private static readonly Dictionary<string, (string Slug, string Id)> ByKickbaseTeamName = new()
     {
         ["Bayern"] = ("fc-bayern-muenchen", "1"),
@@ -33,6 +35,12 @@ public static class LigaInsiderTeamMap
 
     public static bool TryGetTeamPage(string kickbaseTeamName, out (string Slug, string Id) teamPage) =>
         ByKickbaseTeamName.TryGetValue(kickbaseTeamName, out teamPage);
+
+    /// <summary>Adresse der Vereinsseite mit der voraussichtlichen Aufstellung; null, wenn der Verein nicht hinterlegt ist.</summary>
+    public static string? TeamPageUrl(string? kickbaseTeamName) =>
+        kickbaseTeamName is not null && TryGetTeamPage(kickbaseTeamName, out var teamPage)
+            ? $"{SiteUrl}/{teamPage.Slug}/{teamPage.Id}/"
+            : null;
 
     public static bool IsKnownSlug(string slug) => ByKickbaseTeamName.Values.Any(teamPage => teamPage.Slug == slug);
 

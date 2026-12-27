@@ -484,6 +484,8 @@ export interface PlayerDetail {
   predictedChangePercent: number;
   predictedNextValue: number;
   nextMatch: PlayerNextMatch | null;
+  /** Vereinsseite bei LigaInsider mit der voraussichtlichen Aufstellung; null, wenn der Verein dort nicht hinterlegt ist. */
+  ligaInsiderLineupUrl: string | null;
 }
 
 export interface MatchOddsInfo {
@@ -916,6 +918,9 @@ export interface DreamTeamPlan {
   /** Gespeicherte Spieler, die es nicht mehr gibt oder die die Position gewechselt haben. */
   removedCount: number;
 }
+
+/** Beste Elf aus dem eigenen Kader mit passender Formation, noch nicht gespeichert. */
+export type OwnSquadLineup = Pick<DreamTeamPlan, 'formation' | 'slots'>;
 
 export interface DreamTeamPlanSave {
   formation: string;

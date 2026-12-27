@@ -67,6 +67,9 @@ export interface DreamTeamPlan {
   updatedAt: string;
 }
 
+/** Beste Elf aus dem eigenen Kader mit passender Formation, noch nicht gespeichert. */
+export type OwnSquadLineup = Pick<DreamTeamPlan, 'formation' | 'slots'>;
+
 /** Was zum Speichern an den Server geht. */
 export interface DreamTeamPlanSave {
   formation: string;
@@ -176,6 +179,10 @@ export class DreamTeamService {
       params['query'] = query.trim();
     }
     return this.http.get<DreamTeamPlayer[]>(this.url(`leagues/${leagueId}/dreamteam/candidates`), { params });
+  }
+
+  getOwnSquad(leagueId: string): Observable<OwnSquadLineup> {
+    return this.http.get<OwnSquadLineup>(this.url(`leagues/${leagueId}/dreamteam/own-squad`));
   }
 
   /** Gespeicherter Plan oder null, wenn es keinen gibt (204). */

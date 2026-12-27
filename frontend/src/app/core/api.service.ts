@@ -27,6 +27,7 @@ import {
   MarketScanEntry,
   MarketValueHistoryPoint,
   NewsItem,
+  OwnSquadLineup,
   PlayerMarking,
   Player,
   PlayerComparables,
@@ -216,6 +217,10 @@ export class ApiService {
     return this.http.get<DreamTeamPlayer[]>(`${this.base}/api/leagues/${leagueId}/dreamteam/candidates`, {
       params: { position, limit: 200 },
     });
+  }
+
+  getDreamTeamOwnSquad(leagueId: string): Observable<OwnSquadLineup> {
+    return this.http.get<OwnSquadLineup>(`${this.base}/api/leagues/${leagueId}/dreamteam/own-squad`);
   }
 
   /** null, wenn kein Plan gespeichert ist. */

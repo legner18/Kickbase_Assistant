@@ -5,6 +5,9 @@ public readonly record struct DreamTeamCandidate(string PlayerId, int Position, 
 public sealed record DreamTeamResult(
     Formation Formation, IReadOnlyList<DreamTeamCandidate> Players, long TotalMarketValue, double TotalExpectedPoints);
 
+/// <param name="SlotPlayerIds">Spieler-Id je Platz wie bei <see cref="DreamTeamPlanValidator.SlotPositions"/>, null = leer.</param>
+public sealed record SquadLineup(Formation Formation, IReadOnlyList<string?> SlotPlayerIds);
+
 /// <summary>
 /// Phase 5 "Dreamteam": die Elf mit den meisten erwarteten Punkten aus allen Bundesliga-Spielern,
 /// deren Marktwerte zusammen ein Budget nicht überschreiten. Reines Planungswerkzeug - nichts davon
@@ -104,6 +107,30 @@ public static class DreamTeamOptimizer
 
         var start = SolveKnapsack(requirements, groups, limit) ?? cheapest;
         return Build(formation, Improve(start, groups, limit));
+    }
+
+    /// <summary>
+    /// Beste Elf aus einem Kader über alle Standard-Formationen, ohne Budget. Gibt der Kader keine
+    /// volle Elf her, bleiben so wenige Plätze wie möglich leer.
+    /// </summary>
+    public static SquadLineup FindBestFromSquad(IReadOnlyList<DreamTeamCandidate> squad)
+    {
+        var groups = squad.ToLookup(player => player.Position);
+        return LineupOptimizer.StandardFormations
+            .Select(formation => (
+                Formation: formation,
+                Slots: Requirements(formation)
+                    .SelectMany(r =>
+                    {
+                        var best = groups[r.Position].OrderBy(player => player, BestFirst).Take(r.Count).ToList();
+                        return best.Select(player => (DreamTeamCandidate?)player)
+                            .Concat(Enumerable.Repeat<DreamTeamCandidate?>(null, r.Count - best.Count));
+                    })
+                    .ToList()))
+            .OrderByDescending(lineup => lineup.Slots.Count(player => player is not null))
+            .ThenByDescending(lineup => lineup.Slots.Sum(player => player?.ExpectedPoints ?? 0))
+            .Select(lineup => new SquadLineup(lineup.Formation, [.. lineup.Slots.Select(player => player?.PlayerId)]))
+            .First();
     }
 
     /// <summary>Mehr Punkte zuerst, bei Gleichstand der günstigere, dann stabil nach Id.</summary>

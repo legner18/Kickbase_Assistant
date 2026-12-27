@@ -245,6 +245,8 @@ export interface PlayerDetail {
   startProbability?: StartProbability | null;
   /** Zeitpunkt der LigaInsider-Daten zu startProbability. */
   startProbabilityAt?: string | null;
+  /** Vereinsseite bei LigaInsider mit der voraussichtlichen Aufstellung; fehlt bei älteren Servern. */
+  ligaInsiderLineupUrl?: string | null;
   lineupHistory: { status: string; scrapedAt: string; source: string; startProbability?: StartProbability | null }[];
   upcomingFixtures: UpcomingFixture[];
   nextMatch: PlayerNextMatch | null;

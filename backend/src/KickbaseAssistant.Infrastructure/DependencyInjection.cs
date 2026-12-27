@@ -111,7 +111,7 @@ public static class DependencyInjection
     {
         services.AddHttpClient(LigaInsiderHttpClientNames.Default, client =>
         {
-            client.BaseAddress = new Uri("https://www.ligainsider.de");
+            client.BaseAddress = new Uri(LigaInsiderTeamMap.SiteUrl);
             client.DefaultRequestHeaders.UserAgent.ParseAdd(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) KickbaseAssistant/1.0 (privat, siehe README)");
         });
