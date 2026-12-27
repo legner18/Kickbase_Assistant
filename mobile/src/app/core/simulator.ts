@@ -54,13 +54,19 @@ export interface SellPlanCandidate {
   playerName: string;
   position: number;
   marketValue: number;
-  /** Ø der letzten fünf Spieltage mit Einsatz (sonst Saison-Ø). */
+  /** Punkte, wenn er spielt. */
   expectedPoints: number;
-  /** Startwahrscheinlichkeit 0–1; fehlt bei einem älteren Server. */
+  /** Chance auf mindestens 60 Minuten, 0–1; fehlt bei einem älteren Server. */
   startProbability?: number;
+  /** Mit den Einsatzchancen verrechnet; fehlt bei einem älteren Server. */
+  weightedPoints?: number;
   locked: boolean;
   purchasePrice: number | null;
   profitLoss: number | null;
+}
+
+export function weightedPoints(candidate: SellPlanCandidate): number {
+  return candidate.weightedPoints ?? candidate.expectedPoints * (candidate.startProbability ?? 1);
 }
 
 export interface SellPlanCombination {
@@ -231,7 +237,7 @@ export function simulate(
   let expectedPointsNow: number | null = null;
   let expectedPointsLost: number | null = null;
   if (candidates) {
-    const points = new Map(candidates.map((c) => [c.playerId, c.expectedPoints * (c.startProbability ?? 1)]));
+    const points = new Map(candidates.map((c) => [c.playerId, weightedPoints(c)]));
     const lineupPoints = (players: SimulatorSquadPlayer[]) =>
       bestLineupPoints(players.map((p) => ({ position: p.position, points: points.get(p.playerId) ?? 0 })));
     expectedPointsNow = lineupPoints(data.squad);

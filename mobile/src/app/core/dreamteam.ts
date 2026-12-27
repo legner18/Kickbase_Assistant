@@ -4,6 +4,7 @@ import { Observable, firstValueFrom, map } from 'rxjs';
 
 import { POSITIONS, type FormationCounts, type Position } from './lineup';
 import { actionError } from './market-actions';
+import type { PointsForecast } from './points-forecast';
 import { SettingsService } from './settings.service';
 
 /** Ein Spieler im Dreamteam oder in der Ersatz-Suche. */
@@ -14,11 +15,14 @@ export interface DreamTeamPlayer {
   position: number;
   teamName: string | null;
   marketValue: number;
-  /** Form-Punkte × Startwahrscheinlichkeit, wie beim Aufstellungs-Vorschlag. */
+  /** Mit den Einsatzchancen verrechnet, wie beim Aufstellungs-Vorschlag. */
   expectedPoints: number;
-  /** Ø der letzten 5 gespielten Spieltage, sonst Saison-Ø. */
+  /** Punkte, wenn er spielt. */
   formPoints: number;
+  /** Chance auf mindestens 60 Minuten, 0–1. */
   startProbability: number;
+  /** Fehlt bei einem älteren Server. */
+  forecast?: PointsForecast;
   averagePoints: number;
   /** Kickbase-Status: 0 fit, 2 verletzt, sonst auffällig. */
   status: number;

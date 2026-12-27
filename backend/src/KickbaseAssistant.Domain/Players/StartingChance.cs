@@ -168,8 +168,8 @@ public static class StartingChanceCalculator
     public const double UnknownProbability = 0.5;
 
     /// <summary>
-    /// Startwahrscheinlichkeit 0-1. Die einzige Umrechnung: erwartete Punkte (Aufstellung, Dreamteam,
-    /// Verkaufsplaner, Live-Hochrechnung) und Transfermarkt-Scanner rechnen beide damit.
+    /// Startwahrscheinlichkeit 0-1 für den Transfermarkt-Scanner. Die erwarteten Punkte rechnen mit den
+    /// gemessenen Einsatzchancen aus <see cref="PlayingChanceCalculator"/>.
     /// </summary>
     /// <param name="chance">Stufe der Prognose; null bei Zeilen vom alten Scraper, dann zählt der Status.</param>
     public static double Probability(StartingChance? chance, LineupStatus status) => chance switch

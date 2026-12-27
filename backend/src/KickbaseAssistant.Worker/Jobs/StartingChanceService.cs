@@ -90,7 +90,6 @@ public class StartingChanceService(
     ILogger<StartingChanceService> logger)
 {
     private const string PredictedSource = "LigaInsider";
-    private const string StartingElevenSource = "LigaInsider (Startelf)";
     private const string AfterOfficialLineupSource = "LigaInsider (nach Aufstellung)";
 
     /// <summary>Wer so lange nicht mehr von Kickbase kam, gehört vermutlich nicht mehr zum Verein.</summary>
@@ -104,7 +103,7 @@ public class StartingChanceService(
     public async Task<HashSet<string>> TeamsWithOfficialLineupSinceAsync(DateTimeOffset since, CancellationToken ct)
     {
         var teamIds = await dbContext.LineupPredictions
-            .Where(l => l.ScrapedAt >= since && (l.Source == StartingElevenSource || l.Source == AfterOfficialLineupSource))
+            .Where(l => l.ScrapedAt >= since && (l.Source == LineupPrediction.OfficialStartingElevenSource || l.Source == AfterOfficialLineupSource))
             .Join(dbContext.Players, l => l.PlayerId, p => p.Id, (l, p) => p.TeamId)
             .Distinct()
             .ToListAsync(ct);
@@ -232,7 +231,7 @@ public class StartingChanceService(
         {
             if (assessments.TryGetValue(player.Id, out var assessment))
             {
-                AddPrediction(batch, player, assessment, StartingElevenSource);
+                AddPrediction(batch, player, assessment, LineupPrediction.OfficialStartingElevenSource);
                 await CheckAlertsAsync(batch, player, assessment, StartingChanceOrigin.OfficialStartingEleven, ct);
             }
         }

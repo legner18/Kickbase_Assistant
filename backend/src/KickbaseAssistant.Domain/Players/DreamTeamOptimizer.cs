@@ -34,7 +34,6 @@ public static class DreamTeamOptimizer
     private const int MaxBudgetUnits = 2_000;
     private const int MaxImprovementRounds = 200;
     private const double Epsilon = 1e-9;
-    private const int RecentMatchdayCount = 5;
 
     /// <summary>"4-4-2" → Formation, nur die Standard-Formationen von Kickbase.</summary>
     public static bool TryParseFormation(string? text, out Formation formation)
@@ -52,23 +51,6 @@ public static class DreamTeamOptimizer
     /// <summary>Plätze je Position (1 TW, 2 ABW, 3 MF, 4 ST) für eine Formation.</summary>
     public static IReadOnlyList<(int Position, int Count)> Requirements(Formation formation) =>
         [(1, 1), (2, formation.Defenders), (3, formation.Midfielders), (4, formation.Forwards)];
-
-    /// <summary>
-    /// Wie PlayerMetricsService.ComputeExpectedPointsAsync: Ø Punkte der letzten (bis zu) 5
-    /// gespielten Spieltage der laufenden Saison, sonst der Saison-Durchschnitt.
-    /// </summary>
-    public static double FormPoints(
-        IEnumerable<(int MatchdayNumber, int Points, int MinutesPlayed)> currentSeasonMatchdays, double fallbackAveragePoints)
-    {
-        var recent = currentSeasonMatchdays
-            .Where(matchday => matchday.MinutesPlayed > 0)
-            .OrderByDescending(matchday => matchday.MatchdayNumber)
-            .Take(RecentMatchdayCount)
-            .Select(matchday => (double)matchday.Points)
-            .ToList();
-
-        return recent.Count > 0 ? recent.Average() : fallbackAveragePoints;
-    }
 
     /// <summary>
     /// Beste Elf für die Formation. <paramref name="budget"/> null heißt "ohne Grenze". Liefert null,

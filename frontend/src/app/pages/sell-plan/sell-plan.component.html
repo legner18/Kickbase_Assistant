@@ -3,8 +3,7 @@
     <h1>Verkaufsplaner</h1>
     <p class="hint">
       Sucht die Verkaufs-Kombination, die den Kontostand ausgleicht und deine beste Elf dabei am wenigsten erwartete
-      Punkte kostet (Ø Punkte der letzten 5 Spiele × Startwahrscheinlichkeit) - keine automatische Ausführung, nur eine
-      Empfehlung. Kaufpreis/Gewinn-Verlust fließen bewusst nicht ein.
+      Punkte kostet - keine automatische Ausführung, nur eine Empfehlung. Kaufpreis/Gewinn-Verlust fließen bewusst nicht ein.
     </p>
   </div>
   <button class="icon-btn" (click)="refresh()" title="Aktualisieren">
@@ -83,8 +82,9 @@
           <th>Marktwert</th>
           <th>Kaufpreis</th>
           <th>Gewinn/Verlust</th>
-          <th>Ø Punkte (letzte 5)</th>
-          <th>Start-Wkt.</th>
+          <th>Erwartete Punkte</th>
+          <th>Wenn er spielt</th>
+          <th>Einsatz</th>
           <th>Nicht verkaufen</th>
         </tr>
       </thead>
@@ -110,7 +110,16 @@
                 <span class="empty-state">–</span>
               }
             </td>
-            <td>{{ candidate.expectedPoints | number: '1.0-1' }}</td>
+            <td>
+              {{ candidate.weightedPoints ?? candidate.expectedPoints * candidate.startProbability | number: '1.0-0' : 'de' }}
+            </td>
+            <td>
+              @if (candidate.forecast; as forecast) {
+                {{ forecast.low }} bis {{ forecast.high }}
+              } @else {
+                {{ candidate.expectedPoints | number: '1.0-0' : 'de' }}
+              }
+            </td>
             <td>{{ candidate.startProbability | percent }}</td>
             <td>
               <input type="checkbox" [checked]="candidate.locked" (change)="toggleLock(candidate.playerId)" />

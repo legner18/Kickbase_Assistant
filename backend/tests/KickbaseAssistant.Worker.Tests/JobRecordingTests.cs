@@ -39,6 +39,7 @@ public class JobRecordingTests
         services.AddKickbaseAssistantWebPush(configuration);
         services.AddKickbaseAssistantRealtime(configuration);
         services.AddKickbaseAssistantOdds(configuration);
+        services.AddKickbaseAssistantCups();
         services.AddKickbaseAssistantJobServices();
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         await using var scope = provider.CreateAsyncScope();

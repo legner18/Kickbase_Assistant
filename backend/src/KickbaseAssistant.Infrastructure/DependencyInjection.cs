@@ -1,3 +1,4 @@
+using KickbaseAssistant.Infrastructure.Cups;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Leagues;
@@ -26,7 +27,9 @@ public static class DependencyInjection
     {
         services.AddDbContext<AppDbContext>(options =>
             options.UseNpgsql(configuration.GetConnectionString("Default")));
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PlayerMetricsService>();
+        services.AddScoped<PointsForecastService>();
 
         return services;
     }
@@ -117,7 +120,6 @@ public static class DependencyInjection
         });
         services.AddScoped<LigaInsiderClient>();
 
-
         return services;
     }
 
@@ -138,6 +140,18 @@ public static class DependencyInjection
         services.AddHttpClient<NtfyPushService>();
         services.AddScoped<AlertPushService>();
         services.AddScoped<NewsPushService>();
+
+        return services;
+    }
+
+    /// <summary>Spielpläne von DFB-Pokal und Europapokal, nur für den Worker.</summary>
+    public static IServiceCollection AddKickbaseAssistantCups(this IServiceCollection services)
+    {
+        services.AddHttpClient<OpenLigaClient>(client =>
+        {
+            client.BaseAddress = new Uri(OpenLigaClient.BaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(30);
+        });
 
         return services;
     }

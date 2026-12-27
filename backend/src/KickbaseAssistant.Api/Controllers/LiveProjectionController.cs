@@ -16,7 +16,7 @@ namespace KickbaseAssistant.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/leagues/{leagueId}/live-projection")]
-public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
+public class LiveProjectionController(AppDbContext dbContext, PointsForecastService forecastService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
@@ -66,10 +66,9 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                 player.Position,
                 player.TeamName,
                 player.AveragePoints,
-                player.StatusCode,
             })
             .ToDictionaryAsync(player => player.Id, ct);
-        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(playerIds, ct);
+        var forecasts = await forecastService.ForecastAsync(playerIds, ct, matchdayNumber);
         var now = DateTimeOffset.UtcNow;
 
         var managers = scores
@@ -82,7 +81,7 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                         var match = player.MatchId is not null ? matchesById.GetValueOrDefault(player.MatchId) : null;
                         var known = knownPlayers.GetValueOrDefault(player.PlayerId);
                         var live = match is null ? null : livePlayersByKey.GetValueOrDefault((match.Id, player.PlayerId));
-                        double? startProbability = startProbabilities.TryGetValue(player.PlayerId, out var probability) ? probability : null;
+                        var forecast = forecasts.GetValueOrDefault(player.PlayerId)?.Points;
                         var playedMinutes = match?.Status == LiveMatchStatus.Live
                             ? LiveProjectionCalculator.PlayedMinutes(match.Minute, match.KickoffAt, now)
                             : 0;
@@ -91,9 +90,8 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                             match?.Status,
                             playedMinutes,
                             live?.Points,
-                            known?.AveragePoints ?? 0,
-                            startProbability,
-                            known?.StatusCode == PlayerStatus.Verletzt,
+                            forecast?.PointsIfLong ?? 0,
+                            forecast?.Expected ?? 0,
                             LeftPitch: sentOff is not null || live?.EventKeys.Contains(LiveMatchPlayer.SubstitutedOutEvent) == true));
                         var isHome = match?.HomeTeamId == player.TeamId;
 
@@ -115,7 +113,7 @@ public class LiveProjectionController(AppDbContext dbContext) : ControllerBase
                                 eventKeys = live?.EventKeys ?? [],
                                 sentOff,
                                 hasTimeline = live?.HasTimeline ?? false,
-                                startProbability,
+                                startProbability = forecast?.Chance.Long,
                                 match = match is null
                                     ? null
                                     : new

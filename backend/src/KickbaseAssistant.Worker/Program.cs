@@ -11,6 +11,7 @@ builder.Services.AddKickbaseAssistantLigaInsider(builder.Configuration);
 builder.Services.AddKickbaseAssistantWebPush(builder.Configuration);
 builder.Services.AddKickbaseAssistantRealtime(builder.Configuration);
 builder.Services.AddKickbaseAssistantOdds(builder.Configuration);
+builder.Services.AddKickbaseAssistantCups();
 builder.Services.AddKickbaseAssistantJobServices();
 builder.Services.AddHostedService<KickbaseAssistant.Worker.ConfiguredAccountImporter>();
 builder.Services.AddJobMonitoring();
@@ -155,6 +156,26 @@ builder.Services.AddQuartz(q =>
         .WithDescription("9 und 17 Uhr")
         // Zweimal täglich, ein Abruf kostet 1 von 500 freien Credits im Monat; ohne Odds:ApiKey ein No-op.
         .WithCronSchedule("0 0 9,17 * * ?", schedule => schedule.InTimeZone(germanyTimeZone)));
+
+    // Beides ändert sich selten. Ab Programmstart statt zu fester Uhrzeit, damit die Daten nach dem
+    // ersten Start gleich da sind.
+    var setPieceTakersJobKey = new JobKey(nameof(SetPieceTakersJob));
+    q.AddJob<SetPieceTakersJob>(options => options.WithIdentity(setPieceTakersJobKey));
+    q.AddTrigger(trigger => trigger
+        .ForJob(setPieceTakersJobKey)
+        .WithIdentity($"{nameof(SetPieceTakersJob)}-trigger")
+        .WithDescription("einmal am Tag")
+        .WithSimpleSchedule(schedule => schedule.WithIntervalInHours(24).RepeatForever())
+        .StartAt(DateTimeOffset.UtcNow.AddMinutes(1)));
+
+    var cupMatchesJobKey = new JobKey(nameof(CupMatchesJob));
+    q.AddJob<CupMatchesJob>(options => options.WithIdentity(cupMatchesJobKey));
+    q.AddTrigger(trigger => trigger
+        .ForJob(cupMatchesJobKey)
+        .WithIdentity($"{nameof(CupMatchesJob)}-trigger")
+        .WithDescription("einmal am Tag")
+        .WithSimpleSchedule(schedule => schedule.WithIntervalInHours(24).RepeatForever())
+        .StartAt(DateTimeOffset.UtcNow.AddMinutes(1)));
 
     var matchPointsBackfillJobKey = new JobKey(nameof(MatchPointsBackfillJob));
     q.AddJob<MatchPointsBackfillJob>(options => options.WithIdentity(matchPointsBackfillJobKey));

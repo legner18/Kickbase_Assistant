@@ -217,24 +217,6 @@ public class DreamTeamOptimizerTests
     }
 
     [Fact]
-    public void FormPoints_AveragesLastFivePlayedMatchdays()
-    {
-        var matchdays = new List<(int, int, int)>
-        {
-            (1, 300, 90), (2, 10, 90), (3, 20, 90), (4, 0, 0), (5, 30, 90), (6, 40, 90), (7, 50, 90),
-        };
-
-        Assert.Equal(30, DreamTeamOptimizer.FormPoints(matchdays, 99));
-    }
-
-    [Fact]
-    public void FormPoints_NoPlayedMatchday_FallsBackToAverage()
-    {
-        Assert.Equal(77, DreamTeamOptimizer.FormPoints([(1, 0, 0)], 77));
-        Assert.Equal(77, DreamTeamOptimizer.FormPoints([], 77));
-    }
-
-    [Fact]
     public void CurrentSeasonId_TakesHighestSeasonNumber()
     {
         Assert.Equal("2026", PlayerMatchdayPerformance.CurrentSeasonId(["2024", "2026", "2025", "2026"]));

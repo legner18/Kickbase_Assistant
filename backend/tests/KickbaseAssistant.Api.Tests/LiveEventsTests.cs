@@ -5,6 +5,7 @@ using KickbaseAssistant.Api.Controllers;
 using KickbaseAssistant.Domain.Leagues;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -65,7 +66,7 @@ public class LiveEventsTests(ApiFixture api) : IAsyncLifetime
     [DatabaseFact]
     public async Task ManagerList_ShowsSpecialEvents()
     {
-        var result = await new LiveProjectionController(_db) { ControllerContext = SignedIn() }.Get(LeagueId, default);
+        var result = await new LiveProjectionController(_db, new PointsForecastService(_db, TimeProvider.System)) { ControllerContext = SignedIn() }.Get(LeagueId, default);
 
         AssertEvents(Body(result).GetProperty("managers").EnumerateArray().Single().GetProperty("players"));
     }
@@ -74,9 +75,9 @@ public class LiveEventsTests(ApiFixture api) : IAsyncLifetime
     [DatabaseFact]
     public async Task ManagerList_ExpectsNothingMoreFromPlayersWhoLeftThePitch()
     {
-        await _db.Players.ExecuteUpdateAsync(players => players.SetProperty(player => player.AveragePoints, 90));
-
-        Assert.Equal([("p1", 0.0, -20), ("p2", 40.0, 45)], await RemainingAsync());
+        var before = await RemainingAsync();
+        Assert.Equal(("p1", 0.0, -20), before[0]);
+        Assert.InRange(before[1].Item2, 35, 45); // 40 Minuten eines Abwehrspielers, der sonst um die 90 Punkte holt
 
         (await _db.LiveMatchPlayers.SingleAsync(player => player.MatchId == "le-m1" && player.PlayerId == "p2")).EventKeys = [8, 9];
         await _db.SaveChangesAsync();
@@ -86,7 +87,7 @@ public class LiveEventsTests(ApiFixture api) : IAsyncLifetime
 
     private async Task<List<(string, double, int)>> RemainingAsync()
     {
-        var result = await new LiveProjectionController(_db) { ControllerContext = SignedIn() }.Get(LeagueId, default);
+        var result = await new LiveProjectionController(_db, new PointsForecastService(_db, TimeProvider.System)) { ControllerContext = SignedIn() }.Get(LeagueId, default);
         return Body(result).GetProperty("managers").EnumerateArray().Single().GetProperty("players").EnumerateArray()
             .Select(player => (
                 player.GetProperty("playerId").GetString()!,

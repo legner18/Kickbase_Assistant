@@ -29,6 +29,7 @@ public class BalanceGuardJob(
     KickbaseApiClient kickbaseApiClient,
     AlertPushService alertPushService,
     PlayerMetricsService playerMetricsService,
+    PointsForecastService forecastService,
     AppDbContext dbContext,
     ILogger<BalanceGuardJob> logger) : IJob
 {
@@ -160,15 +161,8 @@ public class BalanceGuardJob(
         });
 
         var lockedIds = (await dbContext.PlayerSaleLocks.Where(l => l.LeagueId == league.Id && l.UserId == userId).Select(l => l.PlayerId).ToListAsync(ct)).ToHashSet();
-        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(squadPlayers.ConvertAll(p => p.Id), ct);
-        var candidates = new List<SellCandidate>();
-        foreach (var player in squadPlayers)
-        {
-            var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
-            candidates.Add(new SellCandidate(
-                player.Id, player.Name, player.Position, player.MarketValue, expectedPoints,
-                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), lockedIds.Contains(player.Id)));
-        }
+        var forecasts = await forecastService.ForecastAsync(squadPlayers.ConvertAll(p => p.Id), ct);
+        var candidates = squadPlayers.ConvertAll(player => SellCandidate.From(player, forecasts[player.Id].Points, lockedIds.Contains(player.Id)));
 
         var best = SellPlanOptimizer.FindBestCombinations(candidates, balance, targetBalance: 0, maxResults: 1).FirstOrDefault();
 

@@ -108,7 +108,13 @@ migrieren, ersetzen, fehlende Konfiguration ergänzen, starten, Log prüfen → 
   ganze Saison, künftige Spieltage mit 0 – Quoten deshalb nur über beendete Spiele rechnen. Ob etwas
   fehlt, zeigt die Spielansicht (`PlayersWithPoints()`): Punkte dort, aber 0 Minuten hier. Laufende
   Saison ist überall `PlayerMatchdayPerformance.CurrentSeasonId`. Nachts kommen alle Spieler aus Kadern
-  und Markt und frühere dazu, nach Abpfiff nur die mit leerem Spieltag.
+  und Markt, frühere und jeder mit Einsatz in dieser Saison dazu, nach Abpfiff nur die mit leerem Spieltag.
+- Punkte-Prognose: eine Rechnung für alle Seiten (`PointsForecastService` holt die Daten,
+  `PointsForecastCalculator` rechnet). Die Gewichte sind an den Spieltagen 4–14 der Saison 2026/27 gemessen –
+  nicht nach Gefühl ändern. Wettquoten zählen nur von vor dem Anpfiff. Die Markt-Empfehlung
+  (`MarketPlayerScorer`) rechnet bewusst eigenständig.
+- Jedes Jahr zum Saisonstart anpassen: `LigaInsiderClient.SetPiecesPath` (Übersicht der Standardschützen, sonst
+  warnt der `SetPieceTakersJob`), `OpenLigaTeamMap` und `LigaInsiderTeamMap`.
 - Admin-Bereich (`frontend/src/app/pages/admin`, Api `api/admin/*`, immer mit `AdminPolicy`): liest nur
   aus der eigenen Datenbank und `/proc`, löst keine Kickbase-Aufrufe aus und ändert außer
   Freigeben/Sperren nichts. Läufe hält der Worker zentral fest (`RecordingJobFactory`); ein neuer Job

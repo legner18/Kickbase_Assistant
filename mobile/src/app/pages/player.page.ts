@@ -34,6 +34,7 @@ import type { ChartBar, ChartPoint } from './charts';
 import { BarChartComponent, LineChartComponent, changeSince } from './charts';
 import { MarketActionsComponent } from './market-actions.component';
 import { PlayerAvatarComponent } from './player-avatar.component';
+import { PointsForecastComponent } from './points-forecast.component';
 import { StartProbabilityCardComponent } from './start-probability.component';
 import { TeamCrestComponent } from './team-crest.component';
 
@@ -187,6 +188,11 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
 
         @switch (section()) {
           @case ('overview') {
+            @if (p.forecast; as forecast) {
+              <div class="section-title">Punkte-Prognose</div>
+              <app-points-forecast [forecast]="forecast" />
+            }
+
             @if (p.nextMatch; as match) {
               @let opponent = opponents().get(match.matchdayNumber);
               <div class="section-title">Nächstes Spiel · {{ match.matchdayNumber }}. Spieltag</div>
@@ -694,6 +700,7 @@ const TIER_LABELS: Record<number, string> = { 1: 'sehr leicht', 2: 'leicht', 3: 
     BarChartComponent,
     MarketActionsComponent,
     PlayerAvatarComponent,
+    PointsForecastComponent,
     StartProbabilityCardComponent,
     TeamCrestComponent,
   ],

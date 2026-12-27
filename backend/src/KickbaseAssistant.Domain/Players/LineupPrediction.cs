@@ -10,6 +10,9 @@ public enum LineupStatus
 
 public class LineupPrediction
 {
+    /// <summary>Quelle, wenn die Stufe aus der offiziellen Startelf stammt und keine Vorhersage mehr ist.</summary>
+    public const string OfficialStartingElevenSource = "LigaInsider (Startelf)";
+
     public long Id { get; set; }
     public required string PlayerId { get; set; }
     public Player? Player { get; set; }

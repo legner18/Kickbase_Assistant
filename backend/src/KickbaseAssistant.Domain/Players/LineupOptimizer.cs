@@ -41,7 +41,13 @@ public readonly record struct Formation(int Defenders, int Midfielders, int Forw
 public readonly record struct LineupCandidate(
     string PlayerId, string PlayerName, int Position, double ExpectedPoints, double StartProbability, bool Injured)
 {
-    public double WeightedPoints => ExpectedPoints * StartProbability;
+    /// <summary>Erwartete Punkte aus kürzeren Einsätzen, schon mit deren Chance verrechnet.</summary>
+    public double SubstitutePoints { get; init; }
+
+    public double WeightedPoints => ExpectedPoints * StartProbability + SubstitutePoints;
+
+    public static LineupCandidate From(string playerId, string playerName, int position, PointsForecast forecast, bool injured) =>
+        new(playerId, playerName, position, forecast.PointsIfLong, forecast.Chance.Long, injured) { SubstitutePoints = forecast.ShortContribution };
 }
 
 public readonly record struct LineupResult(Formation Formation, IReadOnlyList<string> PlayerIds, double TotalExpectedPoints);

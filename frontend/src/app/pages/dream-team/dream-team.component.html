@@ -192,7 +192,14 @@
                 </div>
               </td>
               <td class="right">{{ player.marketValue | number: '1.0-0' : 'de' }} €</td>
-              <td class="right">{{ player.expectedPoints | number: '1.0-0' : 'de' }}</td>
+              <td class="right">
+                {{ player.expectedPoints | number: '1.0-0' : 'de' }}
+                @if (player.forecast; as forecast) {
+                  <div class="sub" title="Wenn er spielt, liegen zwei von drei Spielen in diesem Bereich">
+                    {{ forecast.low }} bis {{ forecast.high }}
+                  </div>
+                }
+              </td>
             </tr>
           } @empty {
             <tr>
@@ -205,8 +212,9 @@
   </div>
 
   <p class="hint">
-    Erwartete Punkte wie beim Aufstellungs-Optimierer: Ø der letzten 5 Einsätze (sonst Saison-Ø) ×
-    Startwahrscheinlichkeit laut LigaInsider. Verletzte werden nicht vorgeschlagen.
+    Erwartete Punkte wie beim Aufstellungs-Optimierer, mit Form, Gegner und Einsatzchance. Darunter steht der Bereich,
+    in dem zwei von drei Spielen liegen, wenn er spielt. Die Gründe stehen auf der Seite des Spielers. Verletzte werden
+    nicht vorgeschlagen.
   </p>
 } @else if (loading()) {
   <div class="card"><div class="skeleton" style="height: 420px"></div></div>

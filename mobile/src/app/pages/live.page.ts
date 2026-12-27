@@ -78,7 +78,7 @@ const kickoffFormat = new Intl.DateTimeFormat('de-DE', { weekday: 'short', hour:
             <ion-segment-button value="season"><ion-label>Gesamt</ion-label></ion-segment-button>
           </ion-segment>
           <p class="hint">
-            Hochrechnung: laufende Spiele nach Ø-Punkten pro Minute, offene Spiele nach Ø-Punkten × Startchance.
+            Hochrechnung: laufende Spiele nach erwarteten Punkten pro Minute, offene Spiele nach der Punkte-Prognose.
           </p>
 
           <div class="columns">

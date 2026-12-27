@@ -76,7 +76,7 @@ public class MatchdayPointsTests(ApiFixture api) : IAsyncLifetime
     }
 
     [DatabaseFact]
-    public async Task Night_AsksForSquadsMarketAndStoredPlayers_ButNobodyElse()
+    public async Task Night_AsksForSquadsMarketAndEveryoneWhoPlayed_ButNobodyElse()
     {
         _db.Leagues.Add(new League { Id = "alt", Name = "Verlassen", CompetitionId = "1", IsActive = false });
         AddPlayer("a-verkauft");
@@ -91,11 +91,14 @@ public class MatchdayPointsTests(ApiFixture api) : IAsyncLifetime
         Store("g-anderer-wettbewerb", "45", 1, 10, 90);
         _db.MarketScanResults.AddRange(Listing(LeagueId, "b-markt"), Listing("alt", "e-unbeteiligt"));
         _db.SquadMemberships.AddRange(Squad("alt", "d-alte-liga"), Squad(LeagueId, "f-ohne-wettbewerb"));
+        AddPlayer("h-hat-gespielt");
+        _db.LiveMatches.Add(new LiveMatch { Id = "nacht", CompetitionId = "1", KickoffAt = _now.AddDays(-9), Status = LiveMatchStatus.Finished, HomeTeamId = "t9", AwayTeamId = "t8" });
+        _db.LiveMatchPlayers.Add(new LiveMatchPlayer { MatchId = "nacht", TeamId = "t9", PlayerId = "h-hat-gespielt", PlayerName = "h", Points = 50 });
         await _db.SaveChangesAsync();
 
         await Service().SyncAllAsync(default);
 
-        Assert.Equal(["p1", "p2", "p3", "a-verkauft", "b-markt"], AskedPlayers());
+        Assert.Equal(["p1", "p2", "p3", "a-verkauft", "b-markt", "h-hat-gespielt"], AskedPlayers());
     }
 
     [DatabaseFact]

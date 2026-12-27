@@ -39,6 +39,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<OwnMarketOffer> OwnMarketOffers => Set<OwnMarketOffer>();
     public DbSet<ManagerMatchdayResult> ManagerMatchdayResults => Set<ManagerMatchdayResult>();
     public DbSet<MatchOdds> MatchOdds => Set<MatchOdds>();
+    public DbSet<SetPieceTaker> SetPieceTakers => Set<SetPieceTaker>();
+    public DbSet<CupMatch> CupMatches => Set<CupMatch>();
     public DbSet<LigaInsiderNewsItem> LigaInsiderNews => Set<LigaInsiderNewsItem>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
@@ -152,6 +154,28 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             odds.Property(entity => entity.SourceAwayTeam).IsRequired().HasMaxLength(200);
 
             odds.HasIndex(entity => entity.MatchId).IsUnique();
+        });
+
+        builder.Entity<SetPieceTaker>(taker =>
+        {
+            taker.Property(entity => entity.PlayerId).IsRequired().HasMaxLength(50);
+            taker.Property(entity => entity.Kind).HasConversion<string>().HasMaxLength(10);
+
+            taker.HasIndex(entity => new { entity.PlayerId, entity.Kind }).IsUnique();
+
+            taker.HasOne(entity => entity.Player)
+                .WithMany()
+                .HasForeignKey(entity => entity.PlayerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CupMatch>(match =>
+        {
+            match.Property(entity => entity.TeamId).IsRequired().HasMaxLength(50);
+            match.Property(entity => entity.Competition).IsRequired().HasMaxLength(50);
+            match.Property(entity => entity.OpponentName).IsRequired().HasMaxLength(200);
+
+            match.HasIndex(entity => new { entity.TeamId, entity.KickoffAt });
         });
 
         builder.Entity<ManagerMatchdayResult>(result =>

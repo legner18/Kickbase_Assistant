@@ -12,17 +12,27 @@ public static class LigaInsiderPlayerResolver
     /// </summary>
     public static string? Resolve(LigaInsiderNews news, IReadOnlyList<KickbasePlayerReference> players)
     {
-        if (news.PlayerName is null)
-        {
-            return null;
-        }
+        return news.PlayerName is null
+            ? null
+            : SingleMatch(news.PlayerName, players.Where(player => IsInTeam(player, news.TeamSlug)));
+    }
 
-        var candidates = players
-            .Where(player => PlayerNameMatcher.Matches(player.Name, news.PlayerName) && IsInTeam(player, news.TeamSlug))
-            .ToList();
+    /// <summary>Findet einen Spieler nach Name und Verein, wie LigaInsider ihn schreibt ("1. FC Köln"); ohne eindeutigen Treffer null.</summary>
+    public static string? ResolveInTeam(string playerName, string teamName, IReadOnlyList<KickbasePlayerReference> players)
+    {
+        var teamSlug = LigaInsiderHtml.Slugify(teamName);
+        return SingleMatch(playerName, players.Where(player =>
+            player.TeamName is not null
+            && LigaInsiderTeamMap.TryGetTeamPage(player.TeamName, out var teamPage)
+            && LigaInsiderTeamMap.IsSameTeam(teamPage.Slug, teamSlug)));
+    }
+
+    private static string? SingleMatch(string playerName, IEnumerable<KickbasePlayerReference> players)
+    {
+        var candidates = players.Where(player => PlayerNameMatcher.Matches(player.Name, playerName)).ToList();
         if (candidates.Count > 1)
         {
-            var exact = candidates.Where(player => PlayerNameMatcher.IsSameFullName(player.Name, news.PlayerName)).ToList();
+            var exact = candidates.Where(player => PlayerNameMatcher.IsSameFullName(player.Name, playerName)).ToList();
             candidates = exact.Count > 0 ? exact : candidates;
         }
 

@@ -98,29 +98,6 @@ public class PlayerMetricsService(AppDbContext dbContext)
     }
 
     /// <summary>
-    /// Umbauplan "Verkaufsplaner": Ø Punkte der letzten (bis zu) 5 gespielten Spieltage der
-    /// laufenden Saison - "bis die Prognose steht" laut Plan. Fällt auf den übergebenen
-    /// Saison-Durchschnitt zurück, wenn (noch) keine Spieltags-Daten vorliegen.
-    /// </summary>
-    public async Task<double> ComputeExpectedPointsAsync(string playerId, double fallbackAveragePoints, CancellationToken ct)
-    {
-        var currentSeasonId = await ResolveCurrentSeasonIdAsync(playerId, ct);
-        if (currentSeasonId is null)
-        {
-            return fallbackAveragePoints;
-        }
-
-        var recentPoints = await dbContext.PlayerMatchdayPerformances
-            .Where(p => p.PlayerId == playerId && p.SeasonId == currentSeasonId && p.MinutesPlayed > 0)
-            .OrderByDescending(p => p.MatchdayNumber)
-            .Take(5)
-            .Select(p => p.Points)
-            .ToListAsync(ct);
-
-        return recentPoints.Count > 0 ? recentPoints.Average() : fallbackAveragePoints;
-    }
-
-    /// <summary>
     /// Kontostand-Wächter: Summe der positiven letzten Marktwert-Änderungen der übergebenen
     /// Spieler - der "erwartete Puffer" für BalanceGuardCalculator.GetStatus.
     /// </summary>

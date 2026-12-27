@@ -16,14 +16,44 @@ export interface LeagueBalanceStatus {
   updatedAt: string;
 }
 
+/** Ein Teil der Punkte, die ein Spieler bei einem Einsatz ab 60 Minuten holt. */
+export interface ForecastFactor {
+  key: string;
+  label: string;
+  points: number;
+}
+
+/** Prognose für das nächste Spiel eines Spielers. */
+export interface PointsForecast {
+  /** Mit allen Einsatzchancen verrechnet. */
+  expectedPoints: number;
+  /** Wenn er mindestens 60 Minuten spielt. */
+  pointsIfPlaying: number;
+  /** Von `low` bis `high` liegen zwei von drei solchen Einsätzen. */
+  low: number;
+  high: number;
+  /** Chance auf mindestens 60 Minuten, 0–1. */
+  startProbability: number;
+  /** Chance auf einen kürzeren Einsatz, 0–1. */
+  substituteProbability: number;
+  substitutePoints: number;
+  factors: ForecastFactor[];
+  match: { matchdayNumber: number; kickoffAt: string; opponentTeamName: string | null; isHome: boolean; hasOdds: boolean } | null;
+}
+
 export interface SellPlanCandidate {
   playerId: string;
   playerName: string;
   position: number;
   marketValue: number;
+  /** Punkte, wenn er spielt. */
   expectedPoints: number;
-  /** Startwahrscheinlichkeit 0–1. */
+  /** Chance auf mindestens 60 Minuten, 0–1. */
   startProbability: number;
+  /** Mit den Einsatzchancen verrechnet. */
+  weightedPoints?: number;
+  /** Woraus sich die Zahl zusammensetzt; fehlt bei einem älteren Server. */
+  forecast?: PointsForecast;
   locked: boolean;
   purchasePrice: number | null;
   profitLoss: number | null;
@@ -287,6 +317,8 @@ export interface LineupPlayer {
   expectedPoints: number;
   startProbability: number;
   weightedPoints: number;
+  /** Woraus sich die Zahl zusammensetzt; fehlt bei einem älteren Server. */
+  forecast?: PointsForecast;
   injured: boolean;
 }
 
@@ -486,6 +518,8 @@ export interface PlayerDetail {
   nextMatch: PlayerNextMatch | null;
   /** Vereinsseite bei LigaInsider mit der voraussichtlichen Aufstellung; null, wenn der Verein dort nicht hinterlegt ist. */
   ligaInsiderLineupUrl: string | null;
+  /** Woraus sich die Zahl zusammensetzt; fehlt bei einem älteren Server. */
+  forecast?: PointsForecast;
 }
 
 export interface MatchOddsInfo {
@@ -879,10 +913,14 @@ export interface DreamTeamPlayer {
   position: number;
   teamName: string | null;
   marketValue: number;
-  /** Form-Punkte × Startwahrscheinlichkeit, wie beim Aufstellungs-Optimierer. */
+  /** Mit den Einsatzchancen verrechnet, wie beim Aufstellungs-Optimierer. */
   expectedPoints: number;
+  /** Punkte, wenn er spielt. */
   formPoints: number;
+  /** Chance auf mindestens 60 Minuten, 0–1. */
   startProbability: number;
+  /** Woraus sich die Zahl zusammensetzt; fehlt bei einem älteren Server. */
+  forecast?: PointsForecast;
   averagePoints: number;
   /** Kickbase-Status: 0 fit, 2 verletzt, sonst auffällig. */
   status: number;

@@ -208,6 +208,12 @@ INSERT INTO "Players" ("Id", "Name", "TeamId", "TeamName", "Position", "Competit
   ('d29', 'Yannick Lupfer', '5', 'Team Ost', 4, 1, 3600000, 780, false, now(), 60, 0),
   ('d30', 'Zeno Strafraum', '4', 'Team West', 4, 1, 1400000, 450, false, now(), 35, 0);
 
+-- Spieltagspunkte der übrigen Spieler, rund um ihren Schnitt: Daraus rechnet die Punkte-Prognose.
+INSERT INTO "PlayerMatchdayPerformances" ("PlayerId", "SeasonId", "MatchdayNumber", "Points", "MinutesPlayed", "StartedInLineup")
+SELECT p."Id", season, md, p."AveragePoints" + (md * 37 + ascii(right(p."Id", 1)) * 7) % 121 - 60, CASE WHEN md % 7 = 0 THEN 25 ELSE 90 END, md % 7 <> 0
+FROM "Players" p, (VALUES ('2025', 34), ('2026', 13)) s(season, last), generate_series(1, last) md
+WHERE p."Id" NOT IN ('p1', 'p2', 'p3', 'p4') AND p."AveragePoints" > 0;
+
 INSERT INTO "SquadMemberships" ("LeagueId", "PlayerId", "ManagerId", "ManagerName") VALUES
   ('t1', 'd5', 'm3', 'Chris');
 
@@ -232,6 +238,20 @@ INSERT INTO "Teams" ("Id", "CompetitionId", "Name", "ImageUrl", "UpdatedAt") VAL
   ('5', '1', 'Team Ost', NULL, now()),
   ('6', '1', 'Team Mitte', NULL, now()),
   ('7', '1', 'Team Hafen', NULL, now());
+
+-- Nächster Spieltag und die übrigen Quellen der Punkte-Prognose: Quoten für ein Spiel, Standardschützen
+-- und ein Pokalspiel drei Tage vorher.
+INSERT INTO "LiveMatches" ("Id", "CompetitionId", "MatchdayNumber", "KickoffAt", "HomeTeamId", "HomeTeamName", "HomeTeamSymbol", "AwayTeamId", "AwayTeamName", "AwayTeamSymbol", "Status") VALUES
+  ('lp-n1', '1', 15, now() + interval '7 days', '3', 'Team Süd', 'SÜD', '2', 'Team Nord', 'NOR', 'NotStarted'),
+  ('lp-n2', '1', 15, now() + interval '7 days', '5', 'Team Ost', 'OST', '4', 'Team West', 'WES', 'NotStarted'),
+  ('lp-n3', '1', 15, now() + interval '7 days', '7', 'Team Hafen', 'HAF', '6', 'Team Mitte', 'MIT', 'NotStarted');
+INSERT INTO "MatchOdds" ("MatchId", "CompetitionId", "HomeOdds", "DrawOdds", "AwayOdds", "HomeWinProbability", "DrawProbability", "AwayWinProbability", "ExpectedHomeGoals", "ExpectedAwayGoals", "BookmakerCount", "SourceHomeTeam", "SourceAwayTeam", "UpdatedAt") VALUES
+  ('lp-n2', '1', 3.6, 3.7, 2.0, 0.26, 0.26, 0.48, 1.2, 1.8, 12, 'Team Ost', 'Team West', now() - interval '2 hours');
+INSERT INTO "SetPieceTakers" ("PlayerId", "Kind", "IsMain", "UpdatedAt") VALUES
+  ('p3', 'Penalty', true, now()), ('p15', 'Penalty', false, now()), ('p11', 'Corner', true, now()),
+  ('p3', 'FreeKick', true, now()), ('p6', 'Penalty', true, now()), ('p14', 'Corner', false, now());
+INSERT INTO "CupMatches" ("TeamId", "Competition", "OpponentName", "KickoffAt", "UpdatedAt") VALUES
+  ('4', 'DFB-Pokal', 'Team Fern', now() + interval '4 days', now());
 
 -- Beendete Spiele der Spieltage 1-13, damit die Spieltagspunkte auf der Spielerseite einen
 -- Gegner mit Wappen, Heim/Auswärts und Ergebnis haben. Drei Paarungsmuster im Wechsel.
@@ -365,7 +385,9 @@ FROM (VALUES
   ('BundesligaMarketValueJob', 'Marktwerte aller Spieler', 'Lädt Stammdaten und Marktwerte aller Bundesliga-Spieler.', '23:05 Uhr', interval '17 hours', 9800, 'Succeeded', 'Bundesliga-Marktwerte: 18 Vereine, 496 Spieler.', NULL, NULL, interval '7 hours'),
   ('DailySummaryJob', 'Tageszusammenfassung', 'Schickt abends eine Übersicht als Push.', '23:15 Uhr', interval '16 hours', 450, 'Succeeded', NULL, NULL, NULL, interval '8 hours'),
   ('PlayerMatchdayIngestJob', 'Spieltagspunkte der Spieler', 'Ergänzt fehlende Spieltage in der Leistungsübersicht.', '23:20 Uhr', interval '16 hours', 27500, 'Succeeded', NULL, NULL, NULL, interval '8 hours'),
-  ('BettingOddsJob', 'Wettquoten', 'Lädt die Quoten der nächsten Spiele; ohne Api-Schlüssel passiert nichts.', '9 und 17 Uhr', NULL, NULL, NULL, NULL, NULL, NULL, interval '1 hour')
+  ('BettingOddsJob', 'Wettquoten', 'Lädt die Quoten der nächsten Spiele; ohne Api-Schlüssel passiert nichts.', '9 und 17 Uhr', NULL, NULL, NULL, NULL, NULL, NULL, interval '1 hour'),
+  ('SetPieceTakersJob', 'Standardschützen', 'Lädt, wer bei welchem Verein Elfmeter, Ecken und Freistöße schießt (LigaInsider).', 'einmal am Tag', interval '9 hours', 900, 'Succeeded', NULL, NULL, NULL, interval '15 hours'),
+  ('CupMatchesJob', 'Pokal und Europapokal', 'Lädt die Termine der Bundesligisten in DFB-Pokal und Europapokal (OpenLigaDB).', 'einmal am Tag', interval '9 hours', 1400, 'Succeeded', NULL, NULL, NULL, interval '15 hours')
 ) job(name, label, description, schedule, ago, ms, outcome, message, problem_ago, problem, next_in);
 
 -- Häufige Jobs stehen je Stunde und Ergebnis in einer Zeile, seltene mit jedem Lauf.

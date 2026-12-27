@@ -11,7 +11,7 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_FinishedMatch_KeepsFinalPoints()
     {
-        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Finished, 90, 154, 100, null));
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Finished, 90, 154, 100, 80));
 
         Assert.Equal(LivePlayerState.Finished, result.State);
         Assert.Equal(154, result.Points);
@@ -22,8 +22,8 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_RunningMatch_AddsAveragePerMinuteForRemainingMinutes()
     {
-        // 60 Minuten gespielt, 30 übrig: 90 Ø-Punkte / 90 × 30 = 30.
-        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 60, 40, 90, null));
+        // 60 Minuten gespielt, 30 übrig: 90 Punkte für ein ganzes Spiel / 90 × 30 = 30; die Einsatzchance ist erledigt.
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 60, 40, 90, 50));
 
         Assert.Equal(LivePlayerState.Running, result.State);
         Assert.Equal(40, result.Points);
@@ -34,7 +34,7 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_LeftPitch_KeepsPointsWithoutRemaining()
     {
-        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 60, 80, 120, 1.0, LeftPitch: true));
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 60, 80, 120, 120, LeftPitch: true));
 
         Assert.Equal(LivePlayerState.Running, result.State);
         Assert.Equal(0, result.ExpectedRemaining);
@@ -44,8 +44,8 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_RunningMatch_RemainingNeverExceedsOneAverageMatch()
     {
-        var beforeKickoff = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, -5, 0, 90, null));
-        var overtime = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 120, 10, 90, null));
+        var beforeKickoff = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, -5, 0, 90, 90));
+        var overtime = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 120, 10, 90, 90));
 
         Assert.Equal(90, beforeKickoff.ExpectedRemaining, 6);
         Assert.Equal(0, overtime.ExpectedRemaining, 6);
@@ -54,7 +54,7 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_RunningMatchWithoutLivePoints_IsNotPlaying()
     {
-        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 30, null, 120, 1.0));
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 30, null, 120, 120));
 
         Assert.Equal(LivePlayerState.NotPlaying, result.State);
         Assert.Equal(0, result.ProjectedPoints);
@@ -63,37 +63,24 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_FinishedMatchWithoutLivePoints_IsNotPlaying()
     {
-        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Finished, 90, null, 120, 1.0));
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Finished, 90, null, 120, 120));
 
         Assert.Equal(LivePlayerState.NotPlaying, result.State);
         Assert.Equal(0, result.ProjectedPoints);
     }
 
     [Fact]
-    public void ProjectPlayer_NotStarted_UsesAverageTimesStartProbability()
+    public void ProjectPlayer_NotStarted_UsesTheForecastWithItsChances()
     {
-        var doubtful = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.NotStarted, 0, null, 100, 0.5));
-        var unknown = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.NotStarted, 0, null, 100, null));
+        var doubtful = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.NotStarted, 0, null, 100, 50));
 
-        Assert.Equal(LivePlayerState.NotStarted, doubtful.State);
-        Assert.Equal(50, doubtful.ProjectedPoints);
-        Assert.Equal(100, unknown.ProjectedPoints);
-    }
-
-    [Fact]
-    public void ProjectPlayer_NotStartedInjuredWithoutLineupInfo_ExpectsNothing()
-    {
-        var injured = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.NotStarted, 0, null, 100, null, Injured: true));
-        var injuredButStarting = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.NotStarted, 0, null, 100, 1.0, Injured: true));
-
-        Assert.Equal(0, injured.ProjectedPoints);
-        Assert.Equal(100, injuredButStarting.ProjectedPoints);
+        Assert.Equal((LivePlayerState.NotStarted, 50), (doubtful.State, doubtful.ProjectedPoints));
     }
 
     [Fact]
     public void ProjectPlayer_NegativeAverage_ExpectsNoNegativeRemainingPoints()
     {
-        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 45, -20, -30, null));
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 45, -20, -30, -30));
 
         Assert.Equal(0, result.ExpectedRemaining);
         Assert.Equal(-20, result.ProjectedPoints);
@@ -102,7 +89,7 @@ public class LiveProjectionCalculatorTests
     [Fact]
     public void ProjectPlayer_NoMatch_IsZero()
     {
-        var result = LiveProjectionCalculator.ProjectPlayer(new(null, 0, null, 100, 1.0));
+        var result = LiveProjectionCalculator.ProjectPlayer(new(null, 0, null, 100, 100));
 
         Assert.Equal(LivePlayerState.NoMatch, result.State);
         Assert.Equal(0, result.ProjectedPoints);

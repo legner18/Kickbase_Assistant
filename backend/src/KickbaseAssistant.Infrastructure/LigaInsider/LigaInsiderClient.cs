@@ -13,6 +13,9 @@ public class LigaInsiderClient(IHttpClientFactory httpClientFactory, ILogger<Lig
 {
     public const string InjuriesPath = "/bundesliga/verletzte-und-gesperrte-spieler/";
 
+    /// <summary>Übersicht der Standardschützen; erscheint jedes Jahr zum Saisonstart unter neuer Adresse.</summary>
+    public const string SetPiecesPath = "/ligainsider_1381/uebersicht-die-standardschuetzen-der-saison-2026-27-416770/";
+
     /// <summary>Die neuesten News (erste Seite der Übersicht, rund 15 Einträge), ein einziger Abruf.</summary>
     public async Task<IReadOnlyList<LigaInsiderNews>> GetLatestNewsAsync(CancellationToken ct = default)
     {
@@ -78,5 +81,12 @@ public class LigaInsiderClient(IHttpClientFactory httpClientFactory, ILogger<Lig
         }
 
         return list.Injuries;
+    }
+
+    /// <summary>Schützen von Elfmetern, Ecken und Freistößen aller Vereine, ein Abruf.</summary>
+    public async Task<LigaInsiderSetPieceList> GetSetPieceTakersAsync(CancellationToken ct = default)
+    {
+        var client = httpClientFactory.CreateClient(LigaInsiderHttpClientNames.Default);
+        return LigaInsiderSetPieceParser.Parse(await client.GetStringAsync(SetPiecesPath, ct));
     }
 }

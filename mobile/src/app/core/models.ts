@@ -1,6 +1,7 @@
 // Antworten der Kickbase-Assistant-Api. Die Felder entsprechen denen der Web-App
 // (frontend/src/app/core/models.ts); hier steht nur, was die Android-App braucht.
 
+import type { PointsForecast } from './points-forecast';
 import type { StartProbability } from './start-probability';
 
 export interface League {
@@ -247,6 +248,8 @@ export interface PlayerDetail {
   startProbabilityAt?: string | null;
   /** Vereinsseite bei LigaInsider mit der voraussichtlichen Aufstellung; fehlt bei älteren Servern. */
   ligaInsiderLineupUrl?: string | null;
+  /** Erwartete Punkte im nächsten Spiel; fehlt bei älteren Servern. */
+  forecast?: PointsForecast;
   lineupHistory: { status: string; scrapedAt: string; source: string; startProbability?: StartProbability | null }[];
   upcomingFixtures: UpcomingFixture[];
   nextMatch: PlayerNextMatch | null;

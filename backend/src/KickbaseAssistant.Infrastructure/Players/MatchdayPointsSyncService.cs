@@ -35,13 +35,14 @@ public class MatchdayPointsSyncService(
     private static readonly TimeSpan RecentMatch = TimeSpan.FromHours(24);
 
     /// <summary>
-    /// Lädt alle Spieler aus den Kadern und vom Markt der aktiven Ligen und jeden, von dem schon Punkte
-    /// gespeichert sind: Ein verkaufter Spieler bliebe sonst auf dem Stand vom Verkauf stehen. Auch wer
-    /// schon alle Spieltage hat, kommt mit - Kickbase korrigiert Punkte noch nach dem Spiel.
+    /// Lädt alle Spieler aus den Kadern und vom Markt der aktiven Ligen, jeden, von dem schon Punkte
+    /// gespeichert sind (ein verkaufter Spieler bliebe sonst auf dem Stand vom Verkauf stehen), und jeden,
+    /// der in dieser Saison gespielt hat: Das Dreamteam wählt aus der ganzen Liga. Auch wer schon alle
+    /// Spieltage hat, kommt mit - Kickbase korrigiert Punkte noch nach dem Spiel.
     /// </summary>
     public async Task SyncAllAsync(CancellationToken ct)
     {
-        var players = await LoadTrackedPlayersAsync(ct);
+        var players = await LoadTrackedPlayersAsync(everyoneWhoPlayed: true, ct);
         var run = new Run(players.Count);
         foreach (var player in players)
         {
@@ -111,7 +112,7 @@ public class MatchdayPointsSyncService(
             return [];
         }
 
-        var tracked = (await LoadTrackedPlayersAsync(ct)).ToDictionary(player => player.Id);
+        var tracked = (await LoadTrackedPlayersAsync(everyoneWhoPlayed: false, ct)).ToDictionary(player => player.Id);
         var playerIds = played.Select(entry => entry.PlayerId).Where(tracked.ContainsKey).Distinct().ToList();
         var matchdayNumbers = played.Select(entry => entry.MatchdayNumber).Distinct().ToList();
 
@@ -137,7 +138,11 @@ public class MatchdayPointsSyncService(
     }
 
     /// <summary>Kaderspieler zuerst, falls Kickbase mittendrin nicht mehr antwortet.</summary>
-    private async Task<IReadOnlyList<TrackedPlayer>> LoadTrackedPlayersAsync(CancellationToken ct)
+    /// <param name="everyoneWhoPlayed">
+    /// Auch Spieler, die in keinem Kader und auf keinem Markt sind und von denen noch nichts gespeichert ist.
+    /// Das reicht nachts; bis dahin rechnet die Punkte-Prognose mit den Punkten der Spielansicht.
+    /// </param>
+    private async Task<IReadOnlyList<TrackedPlayer>> LoadTrackedPlayersAsync(bool everyoneWhoPlayed, CancellationToken ct)
     {
         var leagues = await dbContext.Leagues
             .Where(league => league.IsActive)
@@ -146,6 +151,7 @@ public class MatchdayPointsSyncService(
         var leagueIds = leagues.Select(league => league.Id).ToList();
         var competitionIds = leagues.Select(league => int.TryParse(league.CompetitionId, out var id) ? id : 0).Distinct().ToList();
         var seenSince = timeProvider.GetUtcNow() - StillInLeague;
+        var played = dbContext.PlayersWithPoints();
 
         return await dbContext.Players
             .Where(player => player.CompetitionId > 0)
@@ -156,9 +162,10 @@ public class MatchdayPointsSyncService(
                 player.CompetitionId,
                 InSquad = dbContext.SquadMemberships.Any(m => m.PlayerId == player.Id && leagueIds.Contains(m.LeagueId)),
                 OnMarket = dbContext.MarketScanResults.Any(r => r.PlayerId == player.Id && leagueIds.Contains(r.LeagueId)),
-                AlreadyStored = competitionIds.Contains(player.CompetitionId) && player.LastSeenAt >= seenSince && player.MatchdayPerformances.Any(),
+                Known = competitionIds.Contains(player.CompetitionId) && player.LastSeenAt >= seenSince
+                    && (player.MatchdayPerformances.Any() || (everyoneWhoPlayed && played.Any(row => row.PlayerId == player.Id))),
             })
-            .Where(player => player.InSquad || player.OnMarket || player.AlreadyStored)
+            .Where(player => player.InSquad || player.OnMarket || player.Known)
             .OrderByDescending(player => player.InSquad)
             .ThenBy(player => player.Id)
             .Select(player => new TrackedPlayer(player.Id, player.Name, player.CompetitionId))

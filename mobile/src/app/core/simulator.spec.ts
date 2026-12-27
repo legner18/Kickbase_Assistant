@@ -1,5 +1,6 @@
 import {
   type SellPlan,
+  type SellPlanCandidate,
   type SimulatorData,
   type SimulatorSquadPlayer,
   EMPTY_PLAN,
@@ -141,7 +142,7 @@ describe('simulator', () => {
       ...['f1', 'f2', 'f3', 'verletzt'].map((id) => squadPlayer(id, 4, 1_000_000)),
     ];
     const points: Record<string, number> = { g1: 50, g2: 40, verletzt: 150 };
-    const candidates = squad.map((p) => ({
+    const candidates: SellPlanCandidate[] = squad.map((p) => ({
       playerId: p.playerId,
       playerName: p.playerName,
       position: p.position,
@@ -160,6 +161,10 @@ describe('simulator', () => {
     expect(sell('g1').expectedPointsLost).toBe(10);
     // Für den verkauften Stürmer rückt nur der Verletzte nach.
     expect(sell('f1').expectedPointsLost).toBe(80);
+
+    // Der Server rechnet Kurzeinsätze mit ein; sein Wert geht vor.
+    candidates.push({ ...candidates.pop()!, weightedPoints: 30 });
+    expect(sell('f1').expectedPointsLost).toBe(50);
   });
 
   it('übernimmt offene Gebote als Käufe', () => {

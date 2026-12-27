@@ -11,7 +11,7 @@ namespace KickbaseAssistant.Api.Controllers;
 
 [ApiController]
 [Route("api/leagues/{leagueId}/sell-plan")]
-public class SellPlanController(AppDbContext dbContext, PlayerMetricsService playerMetricsService) : ControllerBase
+public class SellPlanController(AppDbContext dbContext, PointsForecastService forecastService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
@@ -40,15 +40,8 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
             .Where(a => a.Value.Kind == AcquisitionKind.Bought)
             .ToDictionary(a => a.Key, a => (int)a.Value.Value!.Value);
 
-        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(squadPlayers.ConvertAll(p => p.Id), ct);
-        var candidates = new List<SellCandidate>();
-        foreach (var player in squadPlayers)
-        {
-            var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
-            candidates.Add(new SellCandidate(
-                player.Id, player.Name, player.Position, player.MarketValue, expectedPoints,
-                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), lockedIds.Contains(player.Id)));
-        }
+        var forecasts = await forecastService.ForecastAsync(squadPlayers.ConvertAll(p => p.Id), ct);
+        var candidates = squadPlayers.ConvertAll(player => SellCandidate.From(player, forecasts[player.Id].Points, lockedIds.Contains(player.Id)));
 
         var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == leagueId && s.UserId == userId, ct);
         var balance = balanceStatus?.Balance ?? 0;
@@ -66,6 +59,8 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
                 marketValue = c.MarketValue,
                 expectedPoints = c.ExpectedPoints,
                 startProbability = c.StartProbability,
+                weightedPoints = c.WeightedPoints,
+                forecast = ForecastResponse.From(forecasts[c.PlayerId]),
                 locked = c.Locked,
                 purchasePrice = purchasePrices.TryGetValue(c.PlayerId, out var price) ? (int?)price : null,
                 profitLoss = purchasePrices.TryGetValue(c.PlayerId, out var priceForDelta) ? (int?)(c.MarketValue - priceForDelta) : null,

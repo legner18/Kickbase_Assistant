@@ -895,6 +895,42 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.ToTable("PushDevices");
                 });
 
+            modelBuilder.Entity("KickbaseAssistant.Domain.Players.CupMatch", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Competition")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("KickoffAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OpponentName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TeamId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId", "KickoffAt");
+
+                    b.ToTable("CupMatches");
+                });
+
             modelBuilder.Entity("KickbaseAssistant.Domain.Players.DreamTeamPlan", b =>
                 {
                     b.Property<long>("Id")
@@ -1623,6 +1659,38 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.ToTable("SellAlerts");
                 });
 
+            modelBuilder.Entity("KickbaseAssistant.Domain.Players.SetPieceTaker", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("IsMain")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("SetPieceTakers");
+                });
+
             modelBuilder.Entity("KickbaseAssistant.Domain.Players.SquadPlayerScore", b =>
                 {
                     b.Property<long>("Id")
@@ -1891,6 +1959,17 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                 {
                     b.HasOne("KickbaseAssistant.Domain.Players.Player", "Player")
                         .WithMany("SellAlerts")
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("KickbaseAssistant.Domain.Players.SetPieceTaker", b =>
+                {
+                    b.HasOne("KickbaseAssistant.Domain.Players.Player", "Player")
+                        .WithMany()
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

@@ -9,7 +9,7 @@ namespace KickbaseAssistant.Api.Controllers;
 
 [ApiController]
 [Route("api/leagues/{leagueId}/lineup-optimizer")]
-public class LineupController(AppDbContext dbContext, PlayerMetricsService playerMetricsService) : ControllerBase
+public class LineupController(AppDbContext dbContext, PointsForecastService forecastService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult> Get(string leagueId, CancellationToken ct)
@@ -29,20 +29,12 @@ public class LineupController(AppDbContext dbContext, PlayerMetricsService playe
                 p.Id,
                 p.Name,
                 p.Position,
-                p.AveragePoints,
                 p.StatusCode,
             })
             .ToListAsync(ct);
-        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(squadPlayers.ConvertAll(p => p.Id), ct);
-
-        var candidates = new List<LineupCandidate>();
-        foreach (var player in squadPlayers)
-        {
-            var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
-            candidates.Add(new LineupCandidate(
-                player.Id, player.Name, player.Position, expectedPoints,
-                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), player.StatusCode != 0));
-        }
+        var forecasts = await forecastService.ForecastAsync(squadPlayers.ConvertAll(p => p.Id), ct);
+        var candidates = squadPlayers.ConvertAll(player =>
+            LineupCandidate.From(player.Id, player.Name, player.Position, forecasts[player.Id].Points, player.StatusCode != 0));
 
         var best = LineupOptimizer.FindBestLineup(candidates);
         if (best is null)
@@ -77,6 +69,7 @@ public class LineupController(AppDbContext dbContext, PlayerMetricsService playe
                 expectedPoints = c.ExpectedPoints,
                 startProbability = c.StartProbability,
                 weightedPoints = c.WeightedPoints,
+                forecast = ForecastResponse.From(forecasts[c.PlayerId]),
                 injured = c.Injured,
             }),
             totalExpectedPoints = best.Value.TotalExpectedPoints,

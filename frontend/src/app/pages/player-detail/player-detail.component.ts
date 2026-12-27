@@ -11,6 +11,7 @@ import {
   PlayerDetail,
 } from '../../core/models';
 import { OutcomeBarComponent } from '../../shared/outcome-bar/outcome-bar.component';
+import { PointsForecastComponent } from '../../shared/points-forecast/points-forecast.component';
 import { ValueChartComponent } from '../../shared/value-chart/value-chart.component';
 
 const SIGNAL_LABELS: Record<string, string> = {
@@ -22,7 +23,7 @@ const SIGNAL_LABELS: Record<string, string> = {
 
 @Component({
   selector: 'app-player-detail',
-  imports: [DecimalPipe, DatePipe, RouterLink, ValueChartComponent, OutcomeBarComponent],
+  imports: [DecimalPipe, DatePipe, RouterLink, ValueChartComponent, OutcomeBarComponent, PointsForecastComponent],
   templateUrl: './player-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './player-detail.component.css',

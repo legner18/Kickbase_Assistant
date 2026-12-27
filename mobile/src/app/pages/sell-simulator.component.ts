@@ -28,6 +28,7 @@ import {
   initialPlan,
   simulate,
   usableCombinations,
+  weightedPoints,
 } from '../core/simulator';
 import { PlayerAvatarComponent } from './player-avatar.component';
 
@@ -187,7 +188,7 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                 </div>
                 <div class="meta num">
                   @if (expectedPoints().get(p.playerId); as ep) {
-                    Ø {{ points(ep) }} Pkt. ·
+                    ≈ {{ points(ep) }} Pkt. ·
                   }
                   @if (p.latestChange !== null) {
                     bis Anpfiff
@@ -597,7 +598,7 @@ export class SellSimulatorComponent {
   /** Kaderspieler nach Id, für die Bilder im Verkaufsvorschlag. */
   protected readonly squadById = computed(() => new Map((this.data()?.squad ?? []).map((p) => [p.playerId, p])));
   protected readonly expectedPoints = computed(
-    () => new Map((this.resource.value()?.plan?.candidates ?? []).map((c) => [c.playerId, c.expectedPoints])),
+    () => new Map((this.resource.value()?.plan?.candidates ?? []).map((c) => [c.playerId, weightedPoints(c)])),
   );
   protected readonly result = computed(() => {
     const data = this.data();

@@ -20,7 +20,7 @@ namespace KickbaseAssistant.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/leagues/{leagueId}/dreamteam")]
-public class DreamTeamController(AppDbContext dbContext) : ControllerBase
+public class DreamTeamController(AppDbContext dbContext, PointsForecastService forecastService) : ControllerBase
 {
     private const string DefaultFormation = "4-4-2";
     private const int StaleAfterDays = 14;
@@ -293,6 +293,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
     private static int CompetitionNumber(string competitionId) =>
         int.TryParse(competitionId, out var parsed) ? parsed : 0;
 
+    /// <param name="FormPoints">Punkte, wenn er spielt; der Name ist älter als die heutige Rechnung.</param>
     public sealed record DreamTeamPlayer(
         string PlayerId,
         string Name,
@@ -305,12 +306,12 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
         int AveragePoints,
         int Status,
         bool OwnedByMe,
-        string? OwnerName);
+        string? OwnerName,
+        ForecastResponse Forecast);
 
     /// <summary>
     /// Alle aktuellen Bundesliga-Spieler der Competition mit erwarteten Punkten - gleiche Rechnung
-    /// wie der Aufstellungs-Optimierer (Ø letzte 5 gespielte Spieltage × LigaInsider-
-    /// Startwahrscheinlichkeit), aber gesammelt in wenigen Abfragen statt einer je Spieler.
+    /// wie der Aufstellungs-Optimierer (<see cref="PointsForecastService"/>).
     /// </summary>
     private async Task<List<DreamTeamPlayer>> LoadPoolAsync(string leagueId, string competitionId, string userId, CancellationToken ct)
     {
@@ -339,35 +340,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
             })
             .ToListAsync(ct);
 
-        var seasonsByPlayer = await dbContext.PlayerMatchdayPerformances
-            .Where(performance => performance.Player!.CompetitionId == competitionNumber)
-            .Select(performance => new { performance.PlayerId, performance.SeasonId })
-            .Distinct()
-            .ToListAsync(ct);
-        var currentSeasonByPlayer = seasonsByPlayer
-            .GroupBy(row => row.PlayerId)
-            .ToDictionary(group => group.Key, group => PlayerMatchdayPerformance.CurrentSeasonId(group.Select(row => row.SeasonId))!);
-        var currentSeasonIds = currentSeasonByPlayer.Values.Distinct().ToList();
-
-        var playedMatchdays = await dbContext.PlayerMatchdayPerformances
-            .Where(performance => performance.Player!.CompetitionId == competitionNumber
-                && performance.MinutesPlayed > 0
-                && currentSeasonIds.Contains(performance.SeasonId))
-            .Select(performance => new
-            {
-                performance.PlayerId,
-                performance.SeasonId,
-                performance.MatchdayNumber,
-                performance.Points,
-                performance.MinutesPlayed,
-            })
-            .ToListAsync(ct);
-        var matchdaysByPlayer = playedMatchdays
-            .Where(row => currentSeasonByPlayer.GetValueOrDefault(row.PlayerId) == row.SeasonId)
-            .GroupBy(row => row.PlayerId)
-            .ToDictionary(group => group.Key, group => group.Select(row => (row.MatchdayNumber, row.Points, row.MinutesPlayed)).ToList());
-
-        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync([.. players.Select(player => player.Id)], ct);
+        var forecasts = await forecastService.ForecastAsync(players.ConvertAll(player => player.Id), ct);
 
         var owners = (await dbContext.SquadMemberships
                 .Where(membership => membership.LeagueId == leagueId)
@@ -378,8 +351,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
 
         return [.. players.Select(player =>
         {
-            var formPoints = DreamTeamOptimizer.FormPoints(matchdaysByPlayer.GetValueOrDefault(player.Id) ?? [], player.AveragePoints);
-            var startProbability = startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability);
+            var forecast = ForecastResponse.From(forecasts[player.Id]);
             var owner = owners.GetValueOrDefault(player.Id);
             return new DreamTeamPlayer(
                 player.Id,
@@ -387,13 +359,14 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
                 player.Position,
                 player.TeamName,
                 player.MarketValue,
-                Math.Round(formPoints * startProbability, 1),
-                Math.Round(formPoints, 1),
-                startProbability,
+                forecast.ExpectedPoints,
+                forecast.PointsIfPlaying,
+                forecast.StartProbability,
                 player.AveragePoints,
                 player.StatusCode,
                 owner?.ManagerId == userId,
-                owner is not null && owner.ManagerId != userId ? owner.ManagerName : null);
+                owner is not null && owner.ManagerId != userId ? owner.ManagerName : null,
+                forecast);
         })];
     }
 }

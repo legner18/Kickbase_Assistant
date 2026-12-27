@@ -92,6 +92,10 @@
     <app-value-chart [points]="history()" />
   </div>
 
+  @if (p.forecast; as forecast) {
+    <div class="card"><app-points-forecast [forecast]="forecast" /></div>
+  }
+
   @if (p.nextMatch; as nextMatch) {
     <div class="card">
       <div class="card-header">

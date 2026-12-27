@@ -303,15 +303,19 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
                 <div slot="end" class="end">
                   <div class="num strong">{{ money(p.marketValue) }}</div>
                   <div class="num small">≈ {{ round(p.expectedPoints) }} Pkt.</div>
+                  @if (p.forecast; as f) {
+                    <div class="num small">{{ f.low }} bis {{ f.high }}</div>
+                  }
                 </div>
               </ion-item>
             }
           </ion-list>
         }
         <p class="footnote">
-          Erwartete Punkte wie beim Aufstellungs-Vorschlag: Ø der letzten 5 Einsätze (sonst Saison-Ø) mal
-          Startwahrscheinlichkeit laut LigaInsider. Verletzte schlägt der Server nicht vor. Deine Elf wird auf dem
-          Server gespeichert und ist auf allen Geräten gleich – bei Kickbase ändert sich nichts.
+          Erwartete Punkte wie beim Aufstellungs-Vorschlag, mit Form, Gegner und Einsatzchance. Darunter steht der
+          Bereich, in dem zwei von drei Spielen liegen, wenn er spielt; die Gründe findest du auf der Seite des
+          Spielers. Verletzte schlägt der Server nicht vor. Deine Elf wird auf dem Server gespeichert und ist auf allen
+          Geräten gleich – bei Kickbase ändert sich nichts.
         </p>
       }
 

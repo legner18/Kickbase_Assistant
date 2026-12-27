@@ -1,10 +1,19 @@
 namespace KickbaseAssistant.Domain.Players;
 
-/// <param name="ExpectedPoints">Form-Punkte, ohne die Startwahrscheinlichkeit.</param>
+/// <param name="ExpectedPoints">Punkte bei langem Einsatz, ohne die Chance darauf.</param>
 public readonly record struct SellCandidate(
     string PlayerId, string PlayerName, int Position, int MarketValue, double ExpectedPoints, double StartProbability, bool Locked)
 {
-    public double WeightedPoints => ExpectedPoints * StartProbability;
+    /// <summary>Erwartete Punkte aus kürzeren Einsätzen, schon mit deren Chance verrechnet.</summary>
+    public double SubstitutePoints { get; init; }
+
+    public double WeightedPoints => ExpectedPoints * StartProbability + SubstitutePoints;
+
+    public static SellCandidate From(Player player, PointsForecast forecast, bool locked) =>
+        new(player.Id, player.Name, player.Position, player.MarketValue, forecast.PointsIfLong, forecast.Chance.Long, locked)
+        {
+            SubstitutePoints = forecast.ShortContribution,
+        };
 }
 
 /// <param name="LostExpectedPoints">Was die beste Elf durch den Verkauf an erwarteten Punkten verliert.</param>
@@ -19,7 +28,7 @@ public readonly record struct SellCombination(
 /// siehe Klassenkommentar.
 ///
 /// Punkte bringt nur, wer aufgestellt ist. Ein Verkauf kostet deshalb, was die beste Elf danach
-/// weniger erwarten lässt (Form-Punkte × Startwahrscheinlichkeit über alle Standard-Formationen, wie
+/// weniger erwarten lässt (erwartete Punkte über alle Standard-Formationen, wie
 /// im <see cref="LineupOptimizer"/>) - der dritte Torwart kostet nichts, auch wenn er zuletzt gut war.
 /// Bei gleichem Verlust gehen die Spieler mit der schwächeren Form.
 ///

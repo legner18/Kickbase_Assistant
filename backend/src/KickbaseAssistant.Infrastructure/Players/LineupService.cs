@@ -41,7 +41,7 @@ public record LineupView(
 public class LineupService(
     AppDbContext dbContext,
     KickbaseApiClient kickbaseApiClient,
-    PlayerMetricsService playerMetricsService,
+    PointsForecastService forecastService,
     TimeProvider timeProvider,
     ILogger<LineupService> logger)
 {
@@ -195,15 +195,10 @@ public class LineupService(
     /// <summary>Wie im Aufstellungs-Optimierer (LineupController); null, wenn keine Formation aufgeht.</summary>
     private async Task<LineupSuggestion?> SuggestAsync(IReadOnlyList<SquadPlayer> squad, CancellationToken ct)
     {
-        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync([.. squad.Select(p => p.Id)], ct);
-        var candidates = new List<LineupCandidate>();
-        foreach (var player in squad)
-        {
-            var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
-            candidates.Add(new LineupCandidate(
-                player.Id, player.Name, player.Position, expectedPoints,
-                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), player.StatusCode != 0));
-        }
+        var forecasts = await forecastService.ForecastAsync([.. squad.Select(p => p.Id)], ct);
+        var candidates = squad
+            .Select(player => LineupCandidate.From(player.Id, player.Name, player.Position, forecasts[player.Id].Points, player.StatusCode != 0))
+            .ToList();
 
         if (LineupOptimizer.FindBestLineup(candidates) is not { } best)
         {

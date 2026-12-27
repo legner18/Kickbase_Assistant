@@ -19,9 +19,10 @@ public class BettingOddsJob(
     private static readonly TimeSpan KickoffTolerance = TimeSpan.FromHours(3);
     private const double MinimumNameSimilarity = 0.6;
 
-    public async Task Execute(IJobExecutionContext context)
+    public Task Execute(IJobExecutionContext context) => RunAsync(context.CancellationToken);
+
+    public async Task RunAsync(CancellationToken ct)
     {
-        var ct = context.CancellationToken;
         if (!oddsApiClient.IsConfigured)
         {
             logger.LogDebug("Wettquoten: Odds:ApiKey ist nicht gesetzt - übersprungen.");
@@ -42,7 +43,7 @@ public class BettingOddsJob(
         var competitionId = options.Value.CompetitionId;
         var now = DateTimeOffset.UtcNow;
         var candidateMatches = await dbContext.LiveMatches
-            .Where(match => match.CompetitionId == competitionId && match.KickoffAt > now - KickoffTolerance)
+            .Where(match => match.CompetitionId == competitionId && match.KickoffAt > now)
             .ToListAsync(ct);
         var existingOdds = await dbContext.MatchOdds
             .Where(odds => odds.CompetitionId == competitionId)
@@ -51,7 +52,9 @@ public class BettingOddsJob(
         var unmatchedEvents = new List<string>();
         var matchedCount = 0;
 
-        foreach (var oddsEvent in response.Events)
+        // Ab dem Anpfiff liefert die Quelle Live-Quoten. Sie dürfen die von vorher nicht überschreiben:
+        // Sie sagen nichts mehr über die Aussichten vor dem Spiel.
+        foreach (var oddsEvent in response.Events.Where(oddsEvent => oddsEvent.CommenceTime > now))
         {
             var match = FindMatch(oddsEvent, candidateMatches);
             if (match is null)

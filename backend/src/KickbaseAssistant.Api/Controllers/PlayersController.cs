@@ -12,7 +12,7 @@ namespace KickbaseAssistant.Api.Controllers;
 
 [ApiController]
 [Route("api")]
-public class PlayersController(AppDbContext dbContext, PlayerMetricsService playerMetricsService) : ControllerBase
+public class PlayersController(AppDbContext dbContext, PlayerMetricsService playerMetricsService, PointsForecastService forecastService) : ControllerBase
 {
     /// <summary>Einträge im LigaInsider-Verlauf der Spielerseite (nach dem Zusammenfassen).</summary>
     private const int LineupHistoryEntries = 30;
@@ -281,6 +281,8 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
         var predictedChangePercent = await playerMetricsService.ComputePredictedChangePercentAsync(player.Id, ct);
         var predictedNextValue = MarketValuePredictor.PredictNextValue(player.MarketValue, predictedChangePercent);
 
+        var forecast = (await forecastService.ForecastAsync([player.Id], ct))[player.Id];
+
         var marketListingHistory = await dbContext.MarketListingHistories
             .Where(h => h.PlayerId == id && dbContext.Leagues.Any(l => l.Id == h.LeagueId && l.IsActive && dbContext.LeagueMembers.Any(lm => lm.LeagueId == l.Id && lm.UserId == userId && lm.IsActive)))
             .OrderByDescending(h => h.ListedAt)
@@ -370,6 +372,7 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
             ownershipHistory,
             predictedChangePercent,
             predictedNextValue,
+            forecast = ForecastResponse.From(forecast),
         });
     }
 

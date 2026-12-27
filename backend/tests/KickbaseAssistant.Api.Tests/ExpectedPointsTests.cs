@@ -24,9 +24,11 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
     private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
     private AppDbContext _db = null!;
 
+    private PointsForecastService Forecasts => new(_db, TimeProvider.System);
+
     /// <summary>
     /// Zu p1 (TW), p2 (ABW) und p3 (MF) aus ApiFixture kommen neun Spieler, damit eine Elf und ein
-    /// Ersatztorwart da sind. Jeder hat 100 Punkte im Schnitt und ist 2 Mio. wert.
+    /// Ersatztorwart da sind. Jeder ist 2 Mio. wert.
     /// </summary>
     public async Task InitializeAsync()
     {
@@ -51,14 +53,13 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
         await _db.SaveChangesAsync();
         await _db.Players.ExecuteUpdateAsync(players => players
             .SetProperty(player => player.CompetitionId, 1)
-            .SetProperty(player => player.AveragePoints, 100)
             .SetProperty(player => player.MarketValue, 2_000_000));
 
-        // p1 "voraussichtlich", p2 "unsicher" ohne Symbol (alter Status: Bank), p3 nur aus dem alten Scraper.
+        // p1 "voraussichtlich", p2 "unsicher"; für p3 ist die Prognose fünf Tage alt und zählt nicht mehr.
         Predict("p1", StartingChance.Expected, LineupStatus.Starting, hoursAgo: 1);
         Predict("p1", StartingChance.RuledOut, LineupStatus.Out, hoursAgo: 9);
         Predict("p2", StartingChance.Uncertain, LineupStatus.Bench, hoursAgo: 1);
-        Predict("p3", null, LineupStatus.Bench, hoursAgo: 1);
+        Predict("p3", StartingChance.Certain, LineupStatus.Starting, hoursAgo: 120);
         await _db.SaveChangesAsync();
     }
 
@@ -71,7 +72,7 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
     }
 
     [DatabaseFact]
-    public async Task StartProbability_IsTheSameOnEveryPage()
+    public async Task Forecast_IsTheSameOnEveryPage()
     {
         _db.LiveMatches.Add(new LiveMatch
         {
@@ -86,38 +87,36 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
             })],
         });
         await _db.SaveChangesAsync();
-        var metrics = new PlayerMetricsService(_db);
 
-        var lineup = Body(await new LineupController(_db, metrics) { ControllerContext = SignedIn() }.Get(LeagueId, default));
-        var sellPlan = Body(await new SellPlanController(_db, metrics) { ControllerContext = SignedIn() }.Get(LeagueId, default));
-        var dreamTeam = Body(await new DreamTeamController(_db) { ControllerContext = SignedIn() }
+        var lineup = Body(await new LineupController(_db, Forecasts) { ControllerContext = SignedIn() }.Get(LeagueId, default));
+        var sellPlan = Body(await new SellPlanController(_db, Forecasts) { ControllerContext = SignedIn() }.Get(LeagueId, default));
+        var dreamTeam = Body(await new DreamTeamController(_db, Forecasts) { ControllerContext = SignedIn() }
             .Get(LeagueId, "3-4-3", null, true, default));
-        var live = Body(await new LiveProjectionController(_db) { ControllerContext = SignedIn() }.Get(LeagueId, default))
+        var live = Body(await new LiveProjectionController(_db, Forecasts) { ControllerContext = SignedIn() }.Get(LeagueId, default))
             .GetProperty("managers")[0];
 
-        foreach (var (page, players) in new[]
+        var points = new List<string>();
+        foreach (var (page, players, expectedPoints) in new[]
         {
-            ("Aufstellung", lineup.GetProperty("players")),
-            ("Verkaufsplaner", sellPlan.GetProperty("candidates")),
-            ("Dreamteam", dreamTeam.GetProperty("players")),
-            ("Live", live.GetProperty("players")),
+            ("Aufstellung", lineup.GetProperty("players"), "weightedPoints"),
+            ("Verkaufsplaner", sellPlan.GetProperty("candidates"), "weightedPoints"),
+            ("Dreamteam", dreamTeam.GetProperty("players"), "expectedPoints"),
+            ("Live", live.GetProperty("players"), "expectedRemaining"),
         })
         {
-            var probabilities = players.EnumerateArray()
-                .Where(player => player.GetProperty("startProbability").ValueKind == JsonValueKind.Number)
-                .ToDictionary(player => player.GetProperty("playerId").GetString()!, player => player.GetProperty("startProbability").GetDouble());
-            foreach (var (playerId, expected) in new[] { ("p1", 0.8), ("p2", 0.5), ("p3", 0.2) })
+            var byId = players.EnumerateArray().ToDictionary(player => player.GetProperty("playerId").GetString()!);
+            // Ohne aktuelle Prognose zählen die letzten Spiele; p3 und ep1 haben keine.
+            foreach (var (playerId, expected) in new[] { ("p1", 0.8), ("p2", 0.4), ("p3", 0.08), ("ep1", 0.08) })
             {
-                Assert.True(probabilities.TryGetValue(playerId, out var actual), $"{page}: {playerId} fehlt");
-                Assert.True(expected == actual, $"{page}: {playerId} hat {actual} statt {expected}");
+                Assert.True(byId.TryGetValue(playerId, out var player), $"{page}: {playerId} fehlt");
+                Assert.Equal((page, playerId, expected), (page, playerId, player.GetProperty("startProbability").GetDouble()));
             }
 
-            // Ohne Prognose zählt 0,5 - nur die Live-Hochrechnung nimmt dann an, dass er spielt.
-            double? unknown = probabilities.TryGetValue("ep1", out var probability) ? probability : null;
-            Assert.Equal(page == "Live" ? (double?)null : 0.5, unknown);
+            points.Add(string.Join(" ", new[] { "p1", "p2", "p3", "ep1" }.Select(id => Math.Round(byId[id].GetProperty(expectedPoints).GetDouble()))));
         }
 
-        Assert.Equal(80 + 50 + 20 + 100, live.GetProperty("projectedPoints").GetInt32());
+        Assert.Single(points.Distinct());
+        Assert.InRange(live.GetProperty("projectedPoints").GetInt32(), 120, 180);
     }
 
     [DatabaseFact]
@@ -127,7 +126,7 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
         _db.Players.Add(new Player { Id = "fremd", Name = "fremd", TeamId = "t1", Position = 4, CompetitionId = 1, AveragePoints = 500, LastSeenAt = _now });
         _db.SquadMemberships.Add(new SquadMembership { LeagueId = LeagueId, ManagerId = "x9", ManagerName = "Xaver", PlayerId = "fremd" });
         await _db.SaveChangesAsync();
-        var controller = new DreamTeamController(_db) { ControllerContext = SignedIn() };
+        var controller = new DreamTeamController(_db, Forecasts) { ControllerContext = SignedIn() };
 
         var own = Body(await controller.GetOwnSquad(LeagueId, default));
         var formation = own.GetProperty("formation").GetString();
@@ -149,7 +148,7 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
     {
         await _db.Players.Where(player => player.Id == "p1").ExecuteUpdateAsync(players => players.SetProperty(player => player.TeamName, "Dortmund"));
         _db.ChangeTracker.Clear();
-        var controller = new PlayersController(_db, new PlayerMetricsService(_db)) { ControllerContext = SignedIn() };
+        var controller = new PlayersController(_db, new PlayerMetricsService(_db), Forecasts) { ControllerContext = SignedIn() };
 
         var known = Body(await controller.GetDetail("p1", default)).GetProperty("ligaInsiderLineupUrl");
         var unknown = Body(await controller.GetDetail("ep1", default)).GetProperty("ligaInsiderLineupUrl");
@@ -165,12 +164,12 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
         {
             UserId = ApiFixture.AdminId, LeagueId = LeagueId, Balance = -1_000_000, NextKickoffAt = _now.AddDays(1), UpdatedAt = _now,
         });
-        // Der Ersatztorwart hat die bessere Form als alle Feldspieler, sitzt aber hinter p1.
-        await _db.Players.Where(player => player.Id == "ep0").ExecuteUpdateAsync(players => players.SetProperty(player => player.AveragePoints, 150));
+        // Vom Ersatztorwart sind mehr Punkte zu erwarten als von den Feldspielern, er sitzt aber hinter p1.
+        Predict("ep0", StartingChance.Uncertain, LineupStatus.Doubtful, hoursAgo: 1);
         await _db.SaveChangesAsync();
         _db.ChangeTracker.Clear();
 
-        var plan = Body(await new SellPlanController(_db, new PlayerMetricsService(_db)) { ControllerContext = SignedIn() }.Get(LeagueId, default));
+        var plan = Body(await new SellPlanController(_db, Forecasts) { ControllerContext = SignedIn() }.Get(LeagueId, default));
 
         var best = plan.GetProperty("combinations")[0];
         Assert.Equal(["ep0"], best.GetProperty("playerIds").EnumerateArray().Select(id => id.GetString()));

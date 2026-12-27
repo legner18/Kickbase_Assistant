@@ -23,17 +23,15 @@ public enum LivePlayerState
 /// <param name="MatchStatus">Status seines Spiels; null, wenn kein Spiel bekannt ist.</param>
 /// <param name="PlayedMinutes">Gespielte Minuten des Spiels (0-90), nur bei laufendem Spiel nötig.</param>
 /// <param name="LivePoints">Punkte laut Live-Spiel; null, wenn er dort (noch) nicht auftaucht.</param>
-/// <param name="AveragePoints">Ø-Punkte pro Spiel in der Saison.</param>
-/// <param name="StartProbability">Startchance 0-1 laut LigaInsider; null, wenn unbekannt.</param>
-/// <param name="Injured">Laut Kickbase verletzt - zählt bei unbekannter Startchance als 0.</param>
+/// <param name="PointsIfPlaying">Prognose für dieses Spiel, wenn er durchspielt.</param>
+/// <param name="ExpectedPoints">Dieselbe Prognose, mit den Einsatzchancen verrechnet.</param>
 /// <param name="LeftPitch">Ausgewechselt oder vom Platz gestellt - bekommt keine Restpunkte mehr.</param>
 public readonly record struct LivePlayerInput(
     LiveMatchStatus? MatchStatus,
     int PlayedMinutes,
     int? LivePoints,
-    double AveragePoints,
-    double? StartProbability,
-    bool Injured = false,
+    double PointsIfPlaying,
+    double ExpectedPoints,
     bool LeftPitch = false);
 
 /// <summary>Ergebnis für einen Spieler: aktuelle Punkte plus erwartete Restpunkte.</summary>
@@ -50,14 +48,13 @@ public readonly record struct LiveManagerProjection(int Points, int ProjectedPoi
 /// Bewusst einfach und erklärbar, nur aus Daten, die schon in der DB liegen:
 /// <list type="bullet">
 /// <item>Spiel beendet → Punkte stehen fest.</item>
-/// <item>Spiel läuft → aktuelle Punkte + Ø-Punkte pro Minute (Saison-Ø / 90) × Restminuten. Die
-/// Restpunkte sind so nie größer als ein ganzer Ø-Spieltag. Wer ausgewechselt oder vom Platz
+/// <item>Spiel läuft → aktuelle Punkte + erwartete Punkte pro Minute (Prognose / 90) × Restminuten. Die
+/// Restpunkte sind so nie größer als die Prognose für ein ganzes Spiel. Wer ausgewechselt oder vom Platz
 /// gestellt ist, bekommt keine mehr.</item>
-/// <item>Spiel offen → Ø-Punkte × Startchance (LigaInsider, falls bekannt; sonst 1, bei
-/// Verletzung 0).</item>
+/// <item>Spiel offen → erwartete Punkte samt Einsatzchancen (<see cref="PointsForecastCalculator"/>).</item>
 /// <item>Nicht eingesetzt oder kein Spiel → 0, keine Restpunkte.</item>
 /// </list>
-/// Erwartete Restpunkte sind nie negativ: ein negativer Saison-Ø zählt als 0.
+/// Erwartete Restpunkte sind nie negativ.
 /// Bankspieler zählen bei Kickbase nicht und gehören deshalb gar nicht erst in die Rechnung.
 /// </summary>
 public static class LiveProjectionCalculator
@@ -69,21 +66,17 @@ public static class LiveProjectionCalculator
 
     public static LivePlayerProjection ProjectPlayer(LivePlayerInput input)
     {
-        var average = Math.Max(0, input.AveragePoints);
-
         switch (input.MatchStatus)
         {
             case null:
                 return new LivePlayerProjection(LivePlayerState.NoMatch, 0, 0);
 
             case LiveMatchStatus.NotStarted:
-                var probability = input.StartProbability ?? (input.Injured ? 0 : 1);
-                return new LivePlayerProjection(
-                    LivePlayerState.NotStarted, input.LivePoints ?? 0, average * Math.Clamp(probability, 0, 1));
+                return new LivePlayerProjection(LivePlayerState.NotStarted, input.LivePoints ?? 0, Math.Max(0, input.ExpectedPoints));
 
             case LiveMatchStatus.Live when input.LivePoints is { } livePoints:
                 var remainingMinutes = input.LeftPitch ? 0 : MatchMinutes - Math.Clamp(input.PlayedMinutes, 0, MatchMinutes);
-                return new LivePlayerProjection(LivePlayerState.Running, livePoints, average / MatchMinutes * remainingMinutes);
+                return new LivePlayerProjection(LivePlayerState.Running, livePoints, Math.Max(0, input.PointsIfPlaying) / MatchMinutes * remainingMinutes);
 
             case LiveMatchStatus.Finished when input.LivePoints is { } finalPoints:
                 return new LivePlayerProjection(LivePlayerState.Finished, finalPoints, 0);
