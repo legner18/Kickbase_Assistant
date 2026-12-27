@@ -3,23 +3,23 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Kickbase.Dtos;
-using Microsoft.EntityFrameworkCore;
+using KickbaseAssistant.Infrastructure.Players;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
 /// <summary>
-/// Was das Restprogramm einer Liga braucht - Platzierungen, Spielplan und aktueller Spieltag, wie der
-/// Transfermarkt-Scan sie bei Kickbase lädt -, dazu die Vereinsnamen für neu angelegte Spieler.
+/// Was das Restprogramm einer Liga braucht - Platzierungen und Spielplan, wie der Transfermarkt-Scan
+/// sie bei Kickbase lädt -, dazu die Vereinsnamen für neu angelegte Spieler.
 /// </summary>
 public sealed record MarketScoringData(
     IReadOnlyDictionary<string, int> Placements,
     IReadOnlyDictionary<string, string> TeamNames,
     IReadOnlyList<FixtureMatch> Matches,
-    int CurrentMatchday,
     DateTimeOffset LoadedAt)
 {
-    public double FixtureScore(string teamId) =>
-        FixtureDifficultyCalculator.ComputeScore(teamId, Matches, CurrentMatchday, Placements);
+    /// <param name="now">Nicht <see cref="LoadedAt"/>: Seitdem können Spiele begonnen haben.</param>
+    public double FixtureScore(string teamId, DateTimeOffset now) =>
+        FixtureDifficultyCalculator.ComputeScore(teamId, Matches, now, Placements);
 }
 
 /// <summary>Die drei Teilwerte eines Spielers (je 0-100) und ihr gleich gewichteter Durchschnitt.</summary>
@@ -69,7 +69,7 @@ public class MarketPlayerScorer(
     {
         var momentum = await ComputeMomentumAsync(competitionId, playerId, ct);
         var lineupScore = await ComputeLineupScoreAsync(playerId, ct);
-        return new PlayerScore(momentum, lineupScore, data.FixtureScore(teamId));
+        return new PlayerScore(momentum, lineupScore, data.FixtureScore(teamId, DateTimeOffset.UtcNow));
     }
 
     public static MarketScanResult CreateResult(
@@ -140,24 +140,8 @@ public class MarketPlayerScorer(
 
     private async Task<double> ComputeLineupScoreAsync(string playerId, CancellationToken ct)
     {
-        var latest = await dbContext.LineupPredictions
-            .Where(l => l.PlayerId == playerId)
-            .OrderByDescending(l => l.ScrapedAt)
-            .FirstOrDefaultAsync(ct);
-
-        if (latest?.StartProbability is { } chance)
-        {
-            return StartingChanceCalculator.LineupScore(chance);
-        }
-
-        // Zeilen vom alten Scraper haben nur den groben Status.
-        return latest?.Status switch
-        {
-            LineupStatus.Starting => 100,
-            LineupStatus.Doubtful => 50,
-            LineupStatus.Bench => 20,
-            LineupStatus.Out => 0,
-            _ => 50,
-        };
+        var probabilities = await dbContext.LoadStartProbabilitiesAsync([playerId], ct);
+        return StartingChanceCalculator.LineupScore(
+            probabilities.GetValueOrDefault(playerId, StartingChanceCalculator.UnknownProbability));
     }
 }

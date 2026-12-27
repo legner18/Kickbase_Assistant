@@ -2,8 +2,9 @@
   <div>
     <h1>Verkaufsplaner</h1>
     <p class="hint">
-      Sucht die Verkaufs-Kombination, die den Kontostand ausgleicht und dabei am wenigsten erwartete Punkte kostet -
-      keine automatische Ausführung, nur eine Empfehlung. Kaufpreis/Gewinn-Verlust fließen bewusst nicht ein.
+      Sucht die Verkaufs-Kombination, die den Kontostand ausgleicht und deine beste Elf dabei am wenigsten erwartete
+      Punkte kostet (Ø Punkte der letzten 5 Spiele × Startwahrscheinlichkeit) - keine automatische Ausführung, nur eine
+      Empfehlung. Kaufpreis/Gewinn-Verlust fließen bewusst nicht ein.
     </p>
   </div>
   <button class="icon-btn" (click)="refresh()" title="Aktualisieren">
@@ -40,12 +41,24 @@
         <div class="sell-combo" [class.sell-combo-best]="i === 0">
           <div class="sell-combo-header">
             <strong>{{ i === 0 ? 'Beste Option' : 'Alternative ' + i }}</strong>
-            <span class="badge badge-neutral">{{ combo.lostExpectedPoints | number: '1.0-1' }} Pkt. weniger erwartet</span>
+            <span class="badge badge-neutral">
+              @if (combo.lostExpectedPoints > 0) {
+                {{ combo.lostExpectedPoints | number: '1.0-1' }} Pkt. weniger erwartet
+              } @else {
+                Beste Elf bleibt
+              }
+            </span>
           </div>
           @if (combo.playerNames.length === 0) {
             <p class="hint">Keine Verkäufe nötig.</p>
           } @else {
             <p class="hint">{{ combo.playerNames.join(', ') }}</p>
+          }
+          @if (combo.openSlots > 0) {
+            <p class="negative">
+              Danach {{ combo.openSlots === 1 ? 'fehlt 1 Spieler' : 'fehlen ' + combo.openSlots + ' Spieler' }} für eine
+              volle Elf.
+            </p>
           }
           <div class="sell-combo-meta">
             <span>+{{ combo.proceeds | number: '1.0-0' : 'de' }} €</span>
@@ -71,6 +84,7 @@
           <th>Kaufpreis</th>
           <th>Gewinn/Verlust</th>
           <th>Ø Punkte (letzte 5)</th>
+          <th>Start-Wkt.</th>
           <th>Nicht verkaufen</th>
         </tr>
       </thead>
@@ -97,6 +111,7 @@
               }
             </td>
             <td>{{ candidate.expectedPoints | number: '1.0-1' }}</td>
+            <td>{{ candidate.startProbability | percent }}</td>
             <td>
               <input type="checkbox" [checked]="candidate.locked" (change)="toggleLock(candidate.playerId)" />
             </td>

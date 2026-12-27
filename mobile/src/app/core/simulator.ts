@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, of, throwError } from 'rxjs';
+import { bestLineupPoints } from './lineup';
 import { SettingsService } from './settings.service';
 
 // --- Antworten der Api (SimulatorController und SellPlanController, dieselben wie in der Web-App)
@@ -55,6 +56,8 @@ export interface SellPlanCandidate {
   marketValue: number;
   /** Ø der letzten fünf Spieltage mit Einsatz (sonst Saison-Ø). */
   expectedPoints: number;
+  /** Startwahrscheinlichkeit 0–1; fehlt bei einem älteren Server. */
+  startProbability?: number;
   locked: boolean;
   purchasePrice: number | null;
   profitLoss: number | null;
@@ -64,9 +67,12 @@ export interface SellPlanCombination {
   playerIds: string[];
   playerNames: string[];
   proceeds: number;
+  /** Was die beste Elf durch den Verkauf an erwarteten Punkten verliert. */
   lostExpectedPoints: number;
   remainingSquadSize: number;
   resultingBalance: number;
+  /** Plätze der Elf, die danach leer bleiben; fehlt bei einem älteren Server. */
+  openSlots?: number;
 }
 
 export interface SellPlan {
@@ -178,7 +184,7 @@ export interface SimulationResult {
   /** z. B. "Abwehr: 2/3" */
   gaps: string[];
 
-  /** Summe der erwarteten Punkte pro Spieltag; null ohne Verkaufsplan-Daten. */
+  /** Erwartete Punkte der besten Elf und was die Verkäufe sie kosten, ohne Käufe; null ohne Verkaufsplan-Daten. */
   expectedPointsNow: number | null;
   expectedPointsLost: number | null;
   /** Prognostizierte Marktwert-Änderung bis zum Anpfiff der verbleibenden Spieler. */
@@ -225,9 +231,12 @@ export function simulate(
   let expectedPointsNow: number | null = null;
   let expectedPointsLost: number | null = null;
   if (candidates) {
-    const points = new Map(candidates.map((c) => [c.playerId, c.expectedPoints]));
-    expectedPointsNow = sum(data.squad.map((p) => points.get(p.playerId) ?? 0));
-    expectedPointsLost = sum(sold.map((p) => points.get(p.playerId) ?? 0));
+    const points = new Map(candidates.map((c) => [c.playerId, c.expectedPoints * (c.startProbability ?? 1)]));
+    const lineupPoints = (players: SimulatorSquadPlayer[]) =>
+      bestLineupPoints(players.map((p) => ({ position: p.position, points: points.get(p.playerId) ?? 0 })));
+    expectedPointsNow = lineupPoints(data.squad);
+    // Gerundet, damit Rechenreste nicht wie ein Verlust aussehen.
+    expectedPointsLost = Math.max(0, Math.round((expectedPointsNow - lineupPoints(remaining)) * 1e6) / 1e6);
   }
 
   return {

@@ -131,30 +131,35 @@ describe('simulator', () => {
     expect(r.balanceAfter).toBe(-2_000_000);
   });
 
-  it('summiert erwartete Punkte aus dem Verkaufsplan', () => {
-    const candidates = data.squad.map((p, i) => ({
+  it('rechnet als Verlust, was die beste Elf danach weniger erwarten lässt', () => {
+    // Beste Elf im 3-4-3: 50 + 3 × 60 + 4 × 70 + 3 × 80. Auf der Bank ein Torwart und ein verletzter Stürmer.
+    const squad = [
+      squadPlayer('g1', 1, 1_000_000),
+      squadPlayer('g2', 1, 1_000_000),
+      ...['d1', 'd2', 'd3'].map((id) => squadPlayer(id, 2, 1_000_000)),
+      ...['m1', 'm2', 'm3', 'm4'].map((id) => squadPlayer(id, 3, 1_000_000)),
+      ...['f1', 'f2', 'f3', 'verletzt'].map((id) => squadPlayer(id, 4, 1_000_000)),
+    ];
+    const points: Record<string, number> = { g1: 50, g2: 40, verletzt: 150 };
+    const candidates = squad.map((p) => ({
       playerId: p.playerId,
       playerName: p.playerName,
       position: p.position,
       marketValue: p.marketValue,
-      expectedPoints: i + 1,
+      expectedPoints: points[p.playerId] ?? [0, 50, 60, 70, 80][p.position],
+      startProbability: p.playerId === 'verletzt' ? 0 : 1,
       locked: false,
       purchasePrice: null,
       profitLoss: null,
     }));
-    const r = simulate(
-      data,
-      {
-        ...EMPTY_PLAN,
-        sales: new Map([
-          ['g1', 1],
-          ['f1', 1],
-        ]),
-      },
-      candidates,
-    );
-    expect(r.expectedPointsNow).toBe(28);
-    expect(r.expectedPointsLost).toBe(1 + 7);
+    const sell = (...ids: string[]) =>
+      simulate({ ...data, squad }, { ...EMPTY_PLAN, sales: new Map(ids.map((id) => [id, 1])) }, candidates);
+
+    expect(sell().expectedPointsNow).toBe(50 + 180 + 280 + 240);
+    expect(sell('g2', 'verletzt').expectedPointsLost).toBe(0);
+    expect(sell('g1').expectedPointsLost).toBe(10);
+    // Für den verkauften Stürmer rückt nur der Verletzte nach.
+    expect(sell('f1').expectedPointsLost).toBe(80);
   });
 
   it('übernimmt offene Gebote als Käufe', () => {

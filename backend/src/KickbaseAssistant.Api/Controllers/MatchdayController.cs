@@ -1,5 +1,6 @@
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -112,8 +113,7 @@ public class MatchdayController(AppDbContext dbContext) : ControllerBase
             .GroupBy(membership => membership.PlayerId)
             .ToDictionary(player => player.Key, player => player.First().ManagerName);
 
-        var fixtures = await dbContext.TeamFixtures
-            .Where(fixture => fixture.CompetitionId == competitionId)
+        var fixtures = await dbContext.UpcomingFixtures(competitionId)
             .OrderBy(fixture => fixture.MatchdayNumber)
             .ToListAsync(ct);
         var matchByPairing = matches

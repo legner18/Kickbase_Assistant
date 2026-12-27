@@ -1,6 +1,7 @@
 using KickbaseAssistant.Api.Auth;
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -340,16 +341,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
             .GroupBy(row => row.PlayerId)
             .ToDictionary(group => group.Key, group => group.Select(row => (row.MatchdayNumber, row.Points, row.MinutesPlayed)).ToList());
 
-        var latestLineupStatus = (await dbContext.LineupPredictions
-                .Where(prediction => prediction.Player!.CompetitionId == competitionNumber)
-                .GroupBy(prediction => prediction.PlayerId)
-                .Select(group => new
-                {
-                    PlayerId = group.Key,
-                    group.OrderByDescending(prediction => prediction.ScrapedAt).First().Status,
-                })
-                .ToListAsync(ct))
-            .ToDictionary(row => row.PlayerId, row => (string?)row.Status.ToString());
+        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync([.. players.Select(player => player.Id)], ct);
 
         var owners = (await dbContext.SquadMemberships
                 .Where(membership => membership.LeagueId == leagueId)
@@ -361,7 +353,7 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
         return [.. players.Select(player =>
         {
             var formPoints = DreamTeamOptimizer.FormPoints(matchdaysByPlayer.GetValueOrDefault(player.Id) ?? [], player.AveragePoints);
-            var lineupStatus = latestLineupStatus.GetValueOrDefault(player.Id);
+            var startProbability = startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability);
             var owner = owners.GetValueOrDefault(player.Id);
             return new DreamTeamPlayer(
                 player.Id,
@@ -369,9 +361,9 @@ public class DreamTeamController(AppDbContext dbContext) : ControllerBase
                 player.Position,
                 player.TeamName,
                 player.MarketValue,
-                Math.Round(DreamTeamOptimizer.ExpectedPoints(formPoints, lineupStatus), 1),
+                Math.Round(formPoints * startProbability, 1),
                 Math.Round(formPoints, 1),
-                LineupOptimizer.StartProbability(lineupStatus),
+                startProbability,
                 player.AveragePoints,
                 player.StatusCode,
                 owner?.ManagerId == userId,

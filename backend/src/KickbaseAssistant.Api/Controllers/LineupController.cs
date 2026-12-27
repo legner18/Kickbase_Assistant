@@ -31,20 +31,17 @@ public class LineupController(AppDbContext dbContext, PlayerMetricsService playe
                 p.Position,
                 p.AveragePoints,
                 p.StatusCode,
-                LatestLineupStatus = dbContext.LineupPredictions
-                    .Where(l => l.PlayerId == p.Id)
-                    .OrderByDescending(l => l.ScrapedAt)
-                    .Select(l => (string?)l.Status.ToString())
-                    .FirstOrDefault(),
             })
             .ToListAsync(ct);
+        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(squadPlayers.ConvertAll(p => p.Id), ct);
 
         var candidates = new List<LineupCandidate>();
         foreach (var player in squadPlayers)
         {
             var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
             candidates.Add(new LineupCandidate(
-                player.Id, player.Name, player.Position, expectedPoints, LineupOptimizer.StartProbability(player.LatestLineupStatus), player.StatusCode != 0));
+                player.Id, player.Name, player.Position, expectedPoints,
+                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), player.StatusCode != 0));
         }
 
         var best = LineupOptimizer.FindBestLineup(candidates);

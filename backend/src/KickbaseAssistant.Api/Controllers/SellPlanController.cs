@@ -40,11 +40,14 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
             .Where(a => a.Value.Kind == AcquisitionKind.Bought)
             .ToDictionary(a => a.Key, a => (int)a.Value.Value!.Value);
 
+        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(squadPlayers.ConvertAll(p => p.Id), ct);
         var candidates = new List<SellCandidate>();
         foreach (var player in squadPlayers)
         {
             var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
-            candidates.Add(new SellCandidate(player.Id, player.Name, player.Position, player.MarketValue, expectedPoints, lockedIds.Contains(player.Id)));
+            candidates.Add(new SellCandidate(
+                player.Id, player.Name, player.Position, player.MarketValue, expectedPoints,
+                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), lockedIds.Contains(player.Id)));
         }
 
         var balanceStatus = await dbContext.LeagueBalanceStatuses.FirstOrDefaultAsync(s => s.LeagueId == leagueId && s.UserId == userId, ct);
@@ -62,6 +65,7 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
                 position = c.Position,
                 marketValue = c.MarketValue,
                 expectedPoints = c.ExpectedPoints,
+                startProbability = c.StartProbability,
                 locked = c.Locked,
                 purchasePrice = purchasePrices.TryGetValue(c.PlayerId, out var price) ? (int?)price : null,
                 profitLoss = purchasePrices.TryGetValue(c.PlayerId, out var priceForDelta) ? (int?)(c.MarketValue - priceForDelta) : null,
@@ -74,6 +78,7 @@ public class SellPlanController(AppDbContext dbContext, PlayerMetricsService pla
                 lostExpectedPoints = combo.LostExpectedPoints,
                 remainingSquadSize = combo.RemainingSquadSize,
                 resultingBalance = combo.ResultingBalance,
+                openSlots = combo.OpenSlots,
             }),
         });
     }

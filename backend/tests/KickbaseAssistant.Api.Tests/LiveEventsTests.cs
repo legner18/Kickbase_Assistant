@@ -70,6 +70,32 @@ public class LiveEventsTests(ApiFixture api) : IAsyncLifetime
         AssertEvents(Body(result).GetProperty("managers").EnumerateArray().Single().GetProperty("players"));
     }
 
+    /// <summary>"p1" ist vom Platz geflogen; "p2" spielt erst weiter und wird dann ausgewechselt.</summary>
+    [DatabaseFact]
+    public async Task ManagerList_ExpectsNothingMoreFromPlayersWhoLeftThePitch()
+    {
+        await _db.Players.ExecuteUpdateAsync(players => players.SetProperty(player => player.AveragePoints, 90));
+
+        Assert.Equal([("p1", 0.0, -20), ("p2", 40.0, 45)], await RemainingAsync());
+
+        (await _db.LiveMatchPlayers.SingleAsync(player => player.MatchId == "le-m1" && player.PlayerId == "p2")).EventKeys = [8, 9];
+        await _db.SaveChangesAsync();
+
+        Assert.Equal([("p1", 0.0, -20), ("p2", 0.0, 5)], await RemainingAsync());
+    }
+
+    private async Task<List<(string, double, int)>> RemainingAsync()
+    {
+        var result = await new LiveProjectionController(_db) { ControllerContext = SignedIn() }.Get(LeagueId, default);
+        return Body(result).GetProperty("managers").EnumerateArray().Single().GetProperty("players").EnumerateArray()
+            .Select(player => (
+                player.GetProperty("playerId").GetString()!,
+                player.GetProperty("expectedRemaining").GetDouble(),
+                player.GetProperty("projectedPoints").GetInt32()))
+            .OrderBy(player => player.Item1)
+            .ToList();
+    }
+
     [DatabaseFact]
     public async Task MatchList_ShowsSpecialEvents()
     {

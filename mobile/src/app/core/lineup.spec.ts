@@ -1,4 +1,14 @@
-import { assignSlot, buildSlots, orderedIds, parseFormation, sameLineup, shortName, validateLineup } from './lineup';
+import {
+  STANDARD_FORMATIONS,
+  assignSlot,
+  bestLineupPoints,
+  buildSlots,
+  orderedIds,
+  parseFormation,
+  sameLineup,
+  shortName,
+  validateLineup,
+} from './lineup';
 
 // 2 Torwarte, 5 Abwehr, 5 Mittelfeld, 3 Sturm
 const players = [
@@ -58,6 +68,25 @@ describe('lineup', () => {
       sameLineup({ formation: '4-4-2', playerIds: xi442 }, { formation: '4-4-2', playerIds: [...xi442].reverse() }),
     ).toBe(true);
     expect(sameLineup({ formation: '4-4-2', playerIds: xi442 }, { formation: '4-5-1', playerIds: xi442 })).toBe(false);
+  });
+
+  it('findet die Punkte der besten Elf über alle Formationen', () => {
+    expect(STANDARD_FORMATIONS.map((f) => parseFormation(f)).includes(null)).toBe(false);
+
+    const worth = (byPosition: Record<number, number>) =>
+      players.map((p) => ({ position: p.position, points: byPosition[p.position] }));
+    // 5-2-3 bzw. 3-5-2: jeweils so viele wie möglich auf der starken Position.
+    expect(bestLineupPoints(worth({ 1: 10, 2: 9, 3: 1, 4: 5 }))).toBe(10 + 5 * 9 + 2 * 1 + 3 * 5);
+    expect(bestLineupPoints(worth({ 1: 10, 2: 1, 3: 9, 4: 5 }))).toBe(10 + 3 * 1 + 5 * 9 + 2 * 5);
+    expect(bestLineupPoints([])).toBe(0);
+  });
+
+  it('besetzt bei zu kleinem Kader erst möglichst viele Plätze', () => {
+    // Ohne Sturm bleibt im 4-5-1 und 5-4-1 nur ein Platz leer, auch wenn die Verteidiger Minuspunkte bringen.
+    const squad = players
+      .filter((p) => p.position !== 4)
+      .map((p) => ({ position: p.position, points: p.position === 2 ? -1 : 10 }));
+    expect(bestLineupPoints(squad)).toBe(10 + 4 * -1 + 5 * 10);
   });
 
   it('kürzt Namen', () => {

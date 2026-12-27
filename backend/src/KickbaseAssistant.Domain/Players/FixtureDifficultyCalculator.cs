@@ -1,6 +1,6 @@
 namespace KickbaseAssistant.Domain.Players;
 
-public readonly record struct FixtureMatch(int Day, string HomeTeamId, string AwayTeamId);
+public readonly record struct FixtureMatch(int Day, DateTimeOffset KickoffAt, string HomeTeamId, string AwayTeamId);
 
 public readonly record struct UpcomingFixture(int Day, string OpponentTeamId, bool IsHome, int DifficultyTier);
 
@@ -11,6 +11,9 @@ public readonly record struct UpcomingFixture(int Day, string OpponentTeamId, bo
 /// SquadPlayerScore bleibt das Verhalten identisch. <see cref="ComputeUpcomingFixtures"/> ist die
 /// neue, feinere Ansicht für die Spieler-Detailseite (5 Spiele, 5-stufige Schwierigkeit,
 /// Heim/Auswärts).
+///
+/// Zum Restprogramm gehört jedes Spiel, das noch nicht angepfiffen ist - nach der Anstoßzeit, nicht
+/// nach der Spieltagsnummer. Sonst fehlten die offenen Spiele des laufenden Spieltags und Nachholspiele.
 ///
 /// Die Kickbase-API liefert keine getrennten Tore-geschossen/-kassiert-Werte je Team (nur
 /// Tabellenplatz und Tordifferenz als Summe) - Offensiv- und Defensiv-Schwierigkeit lassen sich
@@ -25,11 +28,12 @@ public static class FixtureDifficultyCalculator
     public static double ComputeScore(
         string teamId,
         IReadOnlyList<FixtureMatch> matches,
-        int currentMatchday,
+        DateTimeOffset now,
         IReadOnlyDictionary<string, int> placements,
         int lookahead = ScoreLookaheadMatches)
     {
-        var opponentPlacements = UpcomingOpponents(teamId, matches, currentMatchday, lookahead)
+        var opponentPlacements = UpcomingMatches(teamId, matches, now, lookahead)
+            .Select(m => m.HomeTeamId == teamId ? m.AwayTeamId : m.HomeTeamId)
             .Where(placements.ContainsKey)
             .Select(id => placements[id])
             .ToList();
@@ -45,18 +49,13 @@ public static class FixtureDifficultyCalculator
     public static IReadOnlyList<UpcomingFixture> ComputeUpcomingFixtures(
         string teamId,
         IReadOnlyList<FixtureMatch> matches,
-        int currentMatchday,
+        DateTimeOffset now,
         IReadOnlyDictionary<string, int> placements,
         int lookahead = DisplayLookaheadMatches)
     {
         var teamCount = placements.Count;
-        var upcoming = matches
-            .Where(m => m.Day > currentMatchday && (m.HomeTeamId == teamId || m.AwayTeamId == teamId))
-            .OrderBy(m => m.Day)
-            .Take(lookahead);
-
         var result = new List<UpcomingFixture>();
-        foreach (var m in upcoming)
+        foreach (var m in UpcomingMatches(teamId, matches, now, lookahead))
         {
             var isHome = m.HomeTeamId == teamId;
             var opponentId = isHome ? m.AwayTeamId : m.HomeTeamId;
@@ -69,13 +68,13 @@ public static class FixtureDifficultyCalculator
         return result;
     }
 
-    private static IEnumerable<string> UpcomingOpponents(
-        string teamId, IReadOnlyList<FixtureMatch> matches, int currentMatchday, int lookahead) =>
+    private static IEnumerable<FixtureMatch> UpcomingMatches(
+        string teamId, IReadOnlyList<FixtureMatch> matches, DateTimeOffset now, int lookahead) =>
         matches
-            .Where(m => m.Day > currentMatchday && (m.HomeTeamId == teamId || m.AwayTeamId == teamId))
-            .OrderBy(m => m.Day)
-            .Take(lookahead)
-            .Select(m => m.HomeTeamId == teamId ? m.AwayTeamId : m.HomeTeamId);
+            .Where(m => m.KickoffAt > now && (m.HomeTeamId == teamId || m.AwayTeamId == teamId))
+            .OrderBy(m => m.KickoffAt)
+            .ThenBy(m => m.Day)
+            .Take(lookahead);
 
     /// <summary>Tier 5 = sehr schwer (Tabellenführer), Tier 1 = sehr leicht (Tabellenletzter).</summary>
     private static int DifficultyTier(int placement, int teamCount)

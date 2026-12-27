@@ -43,6 +43,44 @@ export function parseFormation(text: string | null | undefined): FormationCounts
   return { 1: 1, 2: def, 3: mid, 4: fwd };
 }
 
+/** Formationen, die Kickbase zur Wahl stellt (wie LineupOptimizer.StandardFormations im Backend). */
+export const STANDARD_FORMATIONS: readonly string[] = [
+  '3-4-3',
+  '3-5-2',
+  '3-6-1',
+  '4-2-4',
+  '4-3-3',
+  '4-4-2',
+  '4-5-1',
+  '5-2-3',
+  '5-3-2',
+  '5-4-1',
+];
+
+/**
+ * Erwartete Punkte der besten Elf über alle Formationen (wie SellPlanOptimizer im Backend). Fehlen
+ * Spieler für eine volle Elf, zählt die Formation mit den meisten besetzten Plätzen.
+ */
+export function bestLineupPoints(players: readonly { position: number; points: number }[]): number {
+  const ranked = (position: Position) =>
+    players
+      .filter((p) => p.position === position)
+      .map((p) => p.points)
+      .sort((a, b) => b - a);
+  const byPosition: Record<Position, number[]> = { 1: ranked(1), 2: ranked(2), 3: ranked(3), 4: ranked(4) };
+
+  let best = { filled: 0, points: 0 };
+  for (const formation of STANDARD_FORMATIONS) {
+    const counts = parseFormation(formation)!;
+    const lineup = POSITIONS.flatMap((position) => byPosition[position].slice(0, counts[position]));
+    const points = lineup.reduce((total, value) => total + value, 0);
+    if (lineup.length > best.filled || (lineup.length === best.filled && points > best.points)) {
+      best = { filled: lineup.length, points };
+    }
+  }
+  return best.points;
+}
+
 /**
  * Verteilt Spieler-Ids auf die Plätze der Formation, in der gegebenen Reihenfolge. Unbekannte Ids,
  * doppelte Ids und Spieler, für die in ihrer Position kein Platz mehr frei ist, fallen weg.

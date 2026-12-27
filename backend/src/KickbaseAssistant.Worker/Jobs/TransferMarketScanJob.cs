@@ -19,17 +19,18 @@ namespace KickbaseAssistant.Worker.Jobs;
 ///   Expected=80, Uncertain=50, Unlikely=20, RuledOut=0; older rows by status). LigaInsiderScrapeJob
 ///   writes predictions for every player of every team in the competition (see its notes).
 /// - Fixtures: average league placement of the player's next up-to-3 opponents (placement 1 =
-///   toughest, 18 = easiest), normalized to 0-100 via FixtureDifficultyCalculator.ComputeScore -
-///   "Restprogramm" from the plan, kept basic (doesn't account for home/away, form, etc.).
+///   toughest, 18 = easiest) in matches that haven't kicked off yet, normalized to 0-100 via
+///   FixtureDifficultyCalculator.ComputeScore - "Restprogramm" from the plan, kept basic (doesn't
+///   account for home/away, form, etc.).
 ///
 /// This is a full-refresh snapshot job, not a history log: MarketScanResult rows for a league are
-/// cleared and rewritten every run, since "what's on the market right now" is what matters.
+/// cleared and rewritten every run, since "what's on the market right now" is what matters. If the
+/// market, table or matchdays can't be loaded, the league keeps the ratings of the previous run.
 ///
 /// The same three signals are also applied to the user's own squad in each league (SquadPlayerScore,
 /// same full-refresh semantics) - a "sell recommendation" view rather than a "buy recommendation"
 /// one: a LOW score on an owned player means bad momentum/lineup/fixtures, worth reviewing for a
-/// sale. Reuses the per-league table/matchday/ranking data already fetched for market scoring, no
-/// extra Kickbase calls.
+/// sale. Reuses the table/matchday data already fetched for market scoring, no extra Kickbase calls.
 ///
 /// Also owns TeamFixture (Umbauplan "Gegnerstärke"): once per competition per run, the next 5
 /// fixtures for every team in that competition (not just teams with known players) are written via
@@ -62,7 +63,7 @@ public class TransferMarketScanJob(
         }
     }
 
-    private async Task ScanAsync(CancellationToken ct)
+    internal async Task ScanAsync(CancellationToken ct)
     {
         // Markt je Liga über ein Mitglied laden; Kader-Bewertungen für jeden App-Benutzer der Liga.
         var members = await dbContext.SyncMembersAsync(ct);
@@ -82,10 +83,6 @@ public class TransferMarketScanJob(
         {
             var league = member.League;
             using var account = KickbaseAccountContext.Use(member.UserId);
-            var oldResults = await dbContext.MarketScanResults.Where(r => r.LeagueId == league.Id).ToListAsync(ct);
-            dbContext.MarketScanResults.RemoveRange(oldResults);
-            var oldSquadScores = await dbContext.SquadPlayerScores.Where(r => r.LeagueId == league.Id).ToListAsync(ct);
-            dbContext.SquadPlayerScores.RemoveRange(oldSquadScores);
 
             IReadOnlyList<KickbaseMarketPlayerDto> marketPlayers;
             try
@@ -101,7 +98,6 @@ public class TransferMarketScanJob(
             Dictionary<string, int> placements;
             Dictionary<string, string> teamNames;
             IReadOnlyList<KickbaseMatchdayDto> matchdays;
-            int currentMatchday;
             try
             {
                 if (!placementsByCompetition.TryGetValue(league.CompetitionId, out placements!)
@@ -120,15 +116,13 @@ public class TransferMarketScanJob(
                     matchdays = await kickbaseApiClient.GetMatchdaysAsync(league.CompetitionId, ct);
                     matchdaysByCompetition[league.CompetitionId] = matchdays;
                     flatMatchesByCompetition[league.CompetitionId] = matchdays
-                        .SelectMany(md => md.Matches.Select(m => new FixtureMatch(md.Day, m.HomeTeamId, m.AwayTeamId)))
+                        .SelectMany(md => md.Matches.Select(m => new FixtureMatch(md.Day, m.KickoffAt, m.HomeTeamId, m.AwayTeamId)))
                         .ToList();
                 }
 
-                currentMatchday = (await kickbaseApiClient.GetRankingAsync(league.Id, ct)).CurrentMatchday;
-
                 if (teamFixturesWritten.Add(league.CompetitionId))
                 {
-                    await WriteTeamFixturesAsync(league.CompetitionId, flatMatchesByCompetition[league.CompetitionId], currentMatchday, placements, teamNames, ct);
+                    await WriteTeamFixturesAsync(league.CompetitionId, flatMatchesByCompetition[league.CompetitionId], placements, teamNames, ct);
                 }
             }
             catch (Exception ex)
@@ -138,8 +132,13 @@ public class TransferMarketScanJob(
             }
 
             var scoringData = new MarketScoringData(
-                placements, teamNames, flatMatchesByCompetition[league.CompetitionId], currentMatchday, DateTimeOffset.UtcNow);
+                placements, teamNames, flatMatchesByCompetition[league.CompetitionId], DateTimeOffset.UtcNow);
             scanState.Remember(league.Id, scoringData);
+
+            // Erst jetzt, mit allen neuen Daten in der Hand - sonst stünde die Liga nach einem Fehler oben
+            // bis zum nächsten Scan ohne Bewertungen da.
+            dbContext.MarketScanResults.RemoveRange(await dbContext.MarketScanResults.Where(r => r.LeagueId == league.Id).ToListAsync(ct));
+            dbContext.SquadPlayerScores.RemoveRange(await dbContext.SquadPlayerScores.Where(r => r.LeagueId == league.Id).ToListAsync(ct));
 
             foreach (var marketPlayer in marketPlayers)
             {
@@ -234,7 +233,6 @@ public class TransferMarketScanJob(
     private async Task WriteTeamFixturesAsync(
         string competitionId,
         List<FixtureMatch> flatMatches,
-        int currentMatchday,
         Dictionary<string, int> placements,
         Dictionary<string, string> teamNames,
         CancellationToken ct)
@@ -242,9 +240,10 @@ public class TransferMarketScanJob(
         var oldFixtures = await dbContext.TeamFixtures.Where(f => f.CompetitionId == competitionId).ToListAsync(ct);
         dbContext.TeamFixtures.RemoveRange(oldFixtures);
 
+        var now = DateTimeOffset.UtcNow;
         foreach (var teamId in placements.Keys)
         {
-            var upcoming = FixtureDifficultyCalculator.ComputeUpcomingFixtures(teamId, flatMatches, currentMatchday, placements);
+            var upcoming = FixtureDifficultyCalculator.ComputeUpcomingFixtures(teamId, flatMatches, now, placements);
             foreach (var fixture in upcoming)
             {
                 dbContext.TeamFixtures.Add(new TeamFixture

@@ -114,7 +114,7 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
         @if (combinations().length > 0) {
           <div class="section-title">Verkaufsvorschlag</div>
           <ion-note class="hint">
-            Bringt den Kontostand ohne Käufe ins Plus und kostet dabei am wenigsten erwartete Punkte.
+            Bringt den Kontostand ohne Käufe ins Plus und kostet deine beste Elf dabei am wenigsten erwartete Punkte.
           </ion-note>
           <ion-list>
             @for (c of combinations(); track $index) {
@@ -136,8 +136,20 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                   <p>
                     <span class="num">Erlös {{ money(c.proceeds) }}</span> ·
                     <span class="num">danach {{ money(c.resultingBalance) }}</span> ·
-                    <span class="num">−{{ points(c.lostExpectedPoints) }} erw. Pkt.</span>
+                    @if (c.lostExpectedPoints > 0) {
+                      <span class="num">−{{ points(c.lostExpectedPoints) }} erw. Pkt.</span>
+                    } @else {
+                      <span>beste Elf bleibt</span>
+                    }
                   </p>
+                  @if (c.openSlots) {
+                    <p>
+                      <span class="trend-down">
+                        Danach {{ c.openSlots === 1 ? 'fehlt 1 Spieler' : 'fehlen ' + c.openSlots + ' Spieler' }} für
+                        eine volle Elf.
+                      </span>
+                    </p>
+                  }
                 </ion-label>
                 <ion-button slot="end" size="small" fill="outline" (click)="applyCombination(c)">Übernehmen</ion-button>
               </ion-item>
@@ -175,7 +187,7 @@ const dateTime = new Intl.DateTimeFormat('de-DE', {
                 </div>
                 <div class="meta num">
                   @if (expectedPoints().get(p.playerId); as ep) {
-                    erw. {{ points(ep) }} Pkt. ·
+                    Ø {{ points(ep) }} Pkt. ·
                   }
                   @if (p.latestChange !== null) {
                     bis Anpfiff

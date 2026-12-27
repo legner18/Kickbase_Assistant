@@ -160,11 +160,14 @@ public class BalanceGuardJob(
         });
 
         var lockedIds = (await dbContext.PlayerSaleLocks.Where(l => l.LeagueId == league.Id && l.UserId == userId).Select(l => l.PlayerId).ToListAsync(ct)).ToHashSet();
+        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync(squadPlayers.ConvertAll(p => p.Id), ct);
         var candidates = new List<SellCandidate>();
         foreach (var player in squadPlayers)
         {
             var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
-            candidates.Add(new SellCandidate(player.Id, player.Name, player.Position, player.MarketValue, expectedPoints, lockedIds.Contains(player.Id)));
+            candidates.Add(new SellCandidate(
+                player.Id, player.Name, player.Position, player.MarketValue, expectedPoints,
+                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), lockedIds.Contains(player.Id)));
         }
 
         var best = SellPlanOptimizer.FindBestCombinations(candidates, balance, targetBalance: 0, maxResults: 1).FirstOrDefault();
@@ -180,6 +183,10 @@ public class BalanceGuardJob(
         {
             var names = string.Join(", ", best.PlayerIds.Select(id => candidates.First(c => c.PlayerId == id).PlayerName));
             message = string.Create(German, $"Verkaufe {names} ({best.Proceeds:+#,0 €;-#,0 €;0 €}) -> Kontostand danach {best.ResultingBalance:+#,0 €;-#,0 €;0 €}, {best.LostExpectedPoints:0.#} erwartete Punkte weniger.");
+            if (best.OpenSlots > 0)
+            {
+                message += best.OpenSlots == 1 ? " Danach fehlt 1 Spieler für eine volle Elf." : $" Danach fehlen {best.OpenSlots} Spieler für eine volle Elf.";
+            }
         }
 
         await alertPushService.SendAsync(

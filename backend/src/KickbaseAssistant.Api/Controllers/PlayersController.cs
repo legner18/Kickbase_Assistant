@@ -258,8 +258,8 @@ public class PlayersController(AppDbContext dbContext, PlayerMetricsService play
             .Select(m => new { m.LeagueId, m.ManagerId, m.ManagerName })
             .ToListAsync(ct);
 
-        var upcomingFixtures = await dbContext.TeamFixtures
-            .Where(f => f.CompetitionId == player.CompetitionId.ToString() && f.TeamId == player.TeamId)
+        var upcomingFixtures = await dbContext.UpcomingFixtures(player.CompetitionId.ToString())
+            .Where(f => f.TeamId == player.TeamId)
             .OrderBy(f => f.MatchdayNumber)
             .Select(f => new
             {

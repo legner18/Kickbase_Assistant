@@ -51,13 +51,6 @@ public static class DreamTeamOptimizer
         [(1, 1), (2, formation.Defenders), (3, formation.Midfielders), (4, formation.Forwards)];
 
     /// <summary>
-    /// Gleiche Rechnung wie Aufstellungs-Optimierer: Form-Punkte × Startwahrscheinlichkeit aus
-    /// dem LigaInsider-Status (ohne Status neutral 0,5).
-    /// </summary>
-    public static double ExpectedPoints(double formPoints, string? lineupStatus) =>
-        formPoints * LineupOptimizer.StartProbability(lineupStatus);
-
-    /// <summary>
     /// Wie PlayerMetricsService.ComputeExpectedPointsAsync: Ø Punkte der letzten (bis zu) 5
     /// gespielten Spieltage der laufenden Saison, sonst der Saison-Durchschnitt.
     /// </summary>

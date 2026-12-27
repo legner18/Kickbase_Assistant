@@ -32,6 +32,16 @@ public class LiveProjectionCalculatorTests
     }
 
     [Fact]
+    public void ProjectPlayer_LeftPitch_KeepsPointsWithoutRemaining()
+    {
+        var result = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, 60, 80, 120, 1.0, LeftPitch: true));
+
+        Assert.Equal(LivePlayerState.Running, result.State);
+        Assert.Equal(0, result.ExpectedRemaining);
+        Assert.Equal(80, result.ProjectedPoints);
+    }
+
+    [Fact]
     public void ProjectPlayer_RunningMatch_RemainingNeverExceedsOneAverageMatch()
     {
         var beforeKickoff = LiveProjectionCalculator.ProjectPlayer(new(LiveMatchStatus.Live, -5, 0, 90, null));

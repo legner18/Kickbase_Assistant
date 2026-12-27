@@ -1,4 +1,4 @@
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, PercentPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, effect, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiService } from '../../core/api.service';
@@ -8,7 +8,7 @@ import { POSITION_LABELS, SellPlan } from '../../core/models';
 
 @Component({
   selector: 'app-sell-plan',
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, PercentPipe],
   templateUrl: './sell-plan.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './sell-plan.component.css',

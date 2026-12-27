@@ -242,14 +242,6 @@ public class DreamTeamOptimizerTests
         Assert.Null(PlayerMatchdayPerformance.CurrentSeasonId([]));
     }
 
-    [Fact]
-    public void ExpectedPoints_WeightsWithStartProbability()
-    {
-        Assert.Equal(80, DreamTeamOptimizer.ExpectedPoints(80, "Starting"));
-        Assert.Equal(40, DreamTeamOptimizer.ExpectedPoints(80, null));
-        Assert.Equal(0, DreamTeamOptimizer.ExpectedPoints(80, "Out"));
-    }
-
     private static double BruteForceBest(IReadOnlyList<DreamTeamCandidate> pool, Formation formation, long budget)
     {
         var best = double.NegativeInfinity;

@@ -164,16 +164,33 @@ public static class StartingChanceCalculator
         IsDowngrade(previous, current)
         || (previous is not null && previous != LineupStatus.Out && current == LineupStatus.Out);
 
-    /// <summary>Teilwert "Aufstellung" im Transfermarkt-Scanner, 0-100.</summary>
-    public static double LineupScore(StartingChance chance) => chance switch
+    /// <summary>Startwahrscheinlichkeit eines Spielers, zu dem es keine Prognose gibt.</summary>
+    public const double UnknownProbability = 0.5;
+
+    /// <summary>
+    /// Startwahrscheinlichkeit 0-1. Die einzige Umrechnung: erwartete Punkte (Aufstellung, Dreamteam,
+    /// Verkaufsplaner, Live-Hochrechnung) und Transfermarkt-Scanner rechnen beide damit.
+    /// </summary>
+    /// <param name="chance">Stufe der Prognose; null bei Zeilen vom alten Scraper, dann zählt der Status.</param>
+    public static double Probability(StartingChance? chance, LineupStatus status) => chance switch
     {
-        StartingChance.Certain => 100,
-        StartingChance.Expected => 80,
-        StartingChance.Uncertain => 50,
-        StartingChance.Unlikely => 20,
-        StartingChance.RuledOut => 0,
-        _ => 50,
+        StartingChance.Certain => 1.0,
+        StartingChance.Expected => 0.8,
+        StartingChance.Uncertain => 0.5,
+        StartingChance.Unlikely => 0.2,
+        StartingChance.RuledOut => 0.0,
+        _ => status switch
+        {
+            LineupStatus.Starting => 1.0,
+            LineupStatus.Doubtful => 0.5,
+            LineupStatus.Bench => 0.2,
+            LineupStatus.Out => 0.0,
+            _ => UnknownProbability,
+        },
     };
+
+    /// <summary>Teilwert "Aufstellung" im Transfermarkt-Scanner, 0-100.</summary>
+    public static double LineupScore(double probability) => probability * 100;
 
     /// <summary>Kurzer Text für Push und Verkaufs-Alarm.</summary>
     public static string Label(StartingChance chance) => chance switch

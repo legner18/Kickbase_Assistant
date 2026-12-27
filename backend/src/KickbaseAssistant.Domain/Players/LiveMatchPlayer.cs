@@ -2,6 +2,9 @@ namespace KickbaseAssistant.Domain.Players;
 
 public class LiveMatchPlayer
 {
+    /// <summary>Kickbases Schlüssel für "ausgewechselt" in <see cref="EventKeys"/>.</summary>
+    public const int SubstitutedOutEvent = 9;
+
     public long Id { get; set; }
     public required string MatchId { get; set; }
     public required string TeamId { get; set; }

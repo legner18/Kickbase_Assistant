@@ -26,13 +26,15 @@ public enum LivePlayerState
 /// <param name="AveragePoints">Ø-Punkte pro Spiel in der Saison.</param>
 /// <param name="StartProbability">Startchance 0-1 laut LigaInsider; null, wenn unbekannt.</param>
 /// <param name="Injured">Laut Kickbase verletzt - zählt bei unbekannter Startchance als 0.</param>
+/// <param name="LeftPitch">Ausgewechselt oder vom Platz gestellt - bekommt keine Restpunkte mehr.</param>
 public readonly record struct LivePlayerInput(
     LiveMatchStatus? MatchStatus,
     int PlayedMinutes,
     int? LivePoints,
     double AveragePoints,
     double? StartProbability,
-    bool Injured = false);
+    bool Injured = false,
+    bool LeftPitch = false);
 
 /// <summary>Ergebnis für einen Spieler: aktuelle Punkte plus erwartete Restpunkte.</summary>
 public readonly record struct LivePlayerProjection(LivePlayerState State, int Points, double ExpectedRemaining)
@@ -49,7 +51,8 @@ public readonly record struct LiveManagerProjection(int Points, int ProjectedPoi
 /// <list type="bullet">
 /// <item>Spiel beendet → Punkte stehen fest.</item>
 /// <item>Spiel läuft → aktuelle Punkte + Ø-Punkte pro Minute (Saison-Ø / 90) × Restminuten. Die
-/// Restpunkte sind so nie größer als ein ganzer Ø-Spieltag.</item>
+/// Restpunkte sind so nie größer als ein ganzer Ø-Spieltag. Wer ausgewechselt oder vom Platz
+/// gestellt ist, bekommt keine mehr.</item>
 /// <item>Spiel offen → Ø-Punkte × Startchance (LigaInsider, falls bekannt; sonst 1, bei
 /// Verletzung 0).</item>
 /// <item>Nicht eingesetzt oder kein Spiel → 0, keine Restpunkte.</item>
@@ -79,7 +82,7 @@ public static class LiveProjectionCalculator
                     LivePlayerState.NotStarted, input.LivePoints ?? 0, average * Math.Clamp(probability, 0, 1));
 
             case LiveMatchStatus.Live when input.LivePoints is { } livePoints:
-                var remainingMinutes = MatchMinutes - Math.Clamp(input.PlayedMinutes, 0, MatchMinutes);
+                var remainingMinutes = input.LeftPitch ? 0 : MatchMinutes - Math.Clamp(input.PlayedMinutes, 0, MatchMinutes);
                 return new LivePlayerProjection(LivePlayerState.Running, livePoints, average / MatchMinutes * remainingMinutes);
 
             case LiveMatchStatus.Finished when input.LivePoints is { } finalPoints:

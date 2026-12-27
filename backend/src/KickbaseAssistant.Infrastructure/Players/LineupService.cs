@@ -49,7 +49,7 @@ public class LineupService(
 
     private record SquadPlayer(
         string Id, string Name, int Position, string? TeamName, int MarketValue, int AveragePoints, int StatusCode,
-        string? LatestLineupStatus, int? StartProbability);
+        int? StartProbability);
 
     public async Task<LineupView> GetAsync(string leagueId, string userId, CancellationToken ct)
     {
@@ -84,7 +84,7 @@ public class LineupService(
             : await dbContext.Players.AsNoTracking()
                 .Where(p => missingIds.Contains(p.Id))
                 .Select(p => new SquadPlayer(
-                    p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode, null,
+                    p.Id, p.Name, p.Position, p.TeamName, p.MarketValue, p.AveragePoints, p.StatusCode,
                     startProbabilities.Where(l => l.PlayerId == p.Id).Select(l => (int?)l.StartProbability).FirstOrDefault()))
                 .ToListAsync(ct);
 
@@ -185,11 +185,6 @@ public class LineupService(
                 p.MarketValue,
                 p.AveragePoints,
                 p.StatusCode,
-                dbContext.LineupPredictions
-                    .Where(l => l.PlayerId == p.Id)
-                    .OrderByDescending(l => l.ScrapedAt)
-                    .Select(l => (string?)l.Status.ToString())
-                    .FirstOrDefault(),
                 startProbabilities
                     .Where(l => l.PlayerId == p.Id)
                     .Select(l => (int?)l.StartProbability)
@@ -200,12 +195,14 @@ public class LineupService(
     /// <summary>Wie im Aufstellungs-Optimierer (LineupController); null, wenn keine Formation aufgeht.</summary>
     private async Task<LineupSuggestion?> SuggestAsync(IReadOnlyList<SquadPlayer> squad, CancellationToken ct)
     {
+        var startProbabilities = await dbContext.LoadStartProbabilitiesAsync([.. squad.Select(p => p.Id)], ct);
         var candidates = new List<LineupCandidate>();
         foreach (var player in squad)
         {
             var expectedPoints = await playerMetricsService.ComputeExpectedPointsAsync(player.Id, player.AveragePoints, ct);
             candidates.Add(new LineupCandidate(
-                player.Id, player.Name, player.Position, expectedPoints, LineupOptimizer.StartProbability(player.LatestLineupStatus), player.StatusCode != 0));
+                player.Id, player.Name, player.Position, expectedPoints,
+                startProbabilities.GetValueOrDefault(player.Id, StartingChanceCalculator.UnknownProbability), player.StatusCode != 0));
         }
 
         if (LineupOptimizer.FindBestLineup(candidates) is not { } best)

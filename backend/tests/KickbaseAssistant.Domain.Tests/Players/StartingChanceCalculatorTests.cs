@@ -180,9 +180,25 @@ public class StartingChanceCalculatorTests
     [InlineData(StartingChance.Uncertain, 50)]
     [InlineData(StartingChance.Unlikely, 20)]
     [InlineData(StartingChance.RuledOut, 0)]
-    public void Lineup_score_for_the_market_scanner(StartingChance chance, double expected)
+    public void Level_counts_the_same_for_market_score_and_expected_points(StartingChance chance, double expectedScore)
     {
-        Assert.Equal(expected, StartingChanceCalculator.LineupScore(chance));
+        // Der alte Status ist gröber und darf nichts ändern, wenn es eine Stufe gibt.
+        Assert.All(Enum.GetValues<LineupStatus>(), status =>
+        {
+            var probability = StartingChanceCalculator.Probability(chance, status);
+            Assert.Equal(expectedScore / 100, probability);
+            Assert.Equal(expectedScore, StartingChanceCalculator.LineupScore(probability));
+        });
+    }
+
+    [Theory]
+    [InlineData(LineupStatus.Starting, 1.0)]
+    [InlineData(LineupStatus.Doubtful, 0.5)]
+    [InlineData(LineupStatus.Bench, 0.2)]
+    [InlineData(LineupStatus.Out, 0.0)]
+    public void Rows_of_the_old_scraper_count_by_status(LineupStatus status, double expected)
+    {
+        Assert.Equal(expected, StartingChanceCalculator.Probability(null, status));
     }
 
     [Fact]

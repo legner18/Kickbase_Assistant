@@ -31,7 +31,7 @@ import type { BudgetChoice, DreamTeam, DreamTeamPlan, DreamTeamPlayer, SavedDrea
 import { DreamTeamService, budgetChoiceOf, flattenSlots, unflattenSlots } from '../core/dreamteam';
 import { POSITION_LABELS, groupWhileTyping, money, parseMoney, signedMoney } from '../core/format';
 import { LeagueService } from '../core/league.service';
-import { POSITIONS, type Position, isPosition, parseFormation, shortName } from '../core/lineup';
+import { POSITIONS, STANDARD_FORMATIONS, type Position, isPosition, parseFormation, shortName } from '../core/lineup';
 import { detailLinks } from '../core/links';
 import { actionError } from '../core/market-actions';
 import { onRefresh } from '../core/refresh.service';
@@ -54,7 +54,6 @@ interface Picking {
 }
 
 const DEFAULT_FORMATION = '4-4-2';
-const FALLBACK_FORMATIONS = ['3-4-3', '3-5-2', '3-6-1', '4-2-4', '4-3-3', '4-4-2', '4-5-1', '5-2-3', '5-3-2', '5-4-1'];
 const FIXED_BUDGETS = [50_000_000, 100_000_000, 150_000_000];
 const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'Mittelfeld', 4: 'Sturm' };
 
@@ -678,7 +677,7 @@ export class DreamTeamPage implements OnDestroy {
   protected readonly candidatesError = signal<string | null>(null);
   private readonly candidateCache = new Map<string, DreamTeamPlayer[]>();
 
-  protected readonly formations = computed(() => this.team()?.formations ?? FALLBACK_FORMATIONS);
+  protected readonly formations = computed(() => this.team()?.formations ?? STANDARD_FORMATIONS);
   protected readonly ownBudget = computed(() => this.team()?.ownBudget ?? null);
 
   protected readonly budget = computed<number | null>(() => {

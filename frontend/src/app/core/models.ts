@@ -22,6 +22,8 @@ export interface SellPlanCandidate {
   position: number;
   marketValue: number;
   expectedPoints: number;
+  /** Startwahrscheinlichkeit 0–1. */
+  startProbability: number;
   locked: boolean;
   purchasePrice: number | null;
   profitLoss: number | null;
@@ -31,9 +33,12 @@ export interface SellPlanCombination {
   playerIds: string[];
   playerNames: string[];
   proceeds: number;
+  /** Was die beste Elf durch den Verkauf an erwarteten Punkten verliert. */
   lostExpectedPoints: number;
   remainingSquadSize: number;
   resultingBalance: number;
+  /** Plätze der Elf, die danach leer bleiben. */
+  openSlots: number;
 }
 
 export interface SellPlan {
