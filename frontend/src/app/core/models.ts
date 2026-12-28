@@ -41,6 +41,53 @@ export interface PointsForecast {
   match: { matchdayNumber: number; kickoffAt: string; opponentTeamName: string | null; isHome: boolean; hasOdds: boolean } | null;
 }
 
+/** Wie gut die Prognose war; Punkte zählen nur bei Spielern mit mindestens 60 Minuten. */
+export interface ForecastQuality {
+  players: number;
+  /** Mittlere Abweichung in Punkten. */
+  meanError: number | null;
+  /** Mit Vorzeichen: Plus heißt mehr Punkte als erwartet. */
+  bias: number | null;
+  /** Anteil innerhalb der Spanne, 0–1. */
+  inRange: number | null;
+  /** Spieler mit früheren Einsätzen; nur für sie gelten die nächsten beiden Werte. */
+  comparedPlayers: number;
+  comparedError: number | null;
+  /** Abweichung, hätte man den Schnitt der letzten fünf Einsätze genommen. */
+  simpleError: number | null;
+  /** Vorhergesagte und wirkliche Einsätze ab 60 Minuten, je Stufe der Chance. */
+  chances: { from: number; to: number; players: number; predicted: number; actual: number }[];
+}
+
+export interface ForecastReviewPlayer {
+  playerId: string;
+  playerName: string;
+  teamId: string;
+  teamName: string | null;
+  position: number;
+  isMine: boolean;
+  expectedPoints: number;
+  pointsIfPlaying: number;
+  low: number;
+  high: number;
+  startProbability: number;
+  points: number;
+  /** Null, solange Kickbase die Minuten noch nicht geliefert hat. */
+  minutes: number | null;
+  played: boolean;
+  /** Mindestens 60 Minuten. */
+  playedLong: boolean;
+  inRange: boolean;
+}
+
+export interface ForecastReview {
+  /** Null, solange es noch nichts zu vergleichen gibt. */
+  matchday: number | null;
+  matchdays: { matchdayNumber: number; quality: ForecastQuality }[];
+  overall: ForecastQuality;
+  players: ForecastReviewPlayer[];
+}
+
 export interface SellPlanCandidate {
   playerId: string;
   playerName: string;
@@ -438,6 +485,8 @@ export interface MarketScanEntry {
   dayChangeAbs: number | null;
   dayChangePercent: number | null;
   ownerManagerName: string | null;
+  /** Prognose fürs nächste Spiel, unabhängig vom Score; fehlt bei einem älteren Server. */
+  forecast?: PointsForecast | null;
   scannedAt: string;
 }
 

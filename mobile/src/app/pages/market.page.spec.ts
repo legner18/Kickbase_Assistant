@@ -93,6 +93,33 @@ describe('Transfermarkt', () => {
     expect(TestBed.inject(SettingsService).marketSort()).toBe('price');
   });
 
+  it('zeigt die erwarteten Punkte und sortiert danach, ohne Prognose zuletzt', async () => {
+    const forecast = (expectedPoints: number) => ({
+      expectedPoints,
+      pointsIfPlaying: expectedPoints + 20,
+      low: 20,
+      high: 150,
+      startProbability: 0.8,
+      substituteProbability: 0.1,
+      substitutePoints: 10,
+      factors: [],
+      match: null,
+    });
+    const { fixture, list } = await open(
+      entry('Alter Server', { overallScore: 90 }),
+      entry('Wenig', { overallScore: 80, forecast: forecast(35.4) }),
+      entry('Viel', { overallScore: 20, forecast: forecast(88.6) }),
+    );
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector('ion-select')!;
+    select.dispatchEvent(new CustomEvent('ionChange', { detail: { value: 'points' } }));
+    await settle(fixture);
+
+    expect(list()).toEqual(['Viel', 'Wenig', 'Alter Server']);
+    expect(textOf(fixture, '.points')).toBe('≈ 89 Pkt.');
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.points')).toHaveLength(2);
+  });
+
   it('zeigt mein Gebot in der Liste und unter "Gebote" nur Spieler mit Gebot', async () => {
     const { fixture, list, show } = await open(
       entry('Ohne'),

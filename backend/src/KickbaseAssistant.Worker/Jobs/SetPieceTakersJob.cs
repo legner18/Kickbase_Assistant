@@ -48,7 +48,7 @@ public class SetPieceTakersJob(
         var seenSince = now - StartingChanceService.PlayerSeenWithin;
         var players = await dbContext.Players
             .Where(player => player.TeamName != null && player.LastSeenAt >= seenSince)
-            .Select(player => new KickbasePlayerReference(player.Id, player.Name, player.TeamName))
+            .Select(player => new KickbasePlayerReference(player.Id, player.Name, player.TeamName, player.FirstName))
             .ToListAsync(ct);
         var found = new Dictionary<(string PlayerId, SetPieceKind Kind), SetPieceTaker>();
         var unmatched = new List<string>();

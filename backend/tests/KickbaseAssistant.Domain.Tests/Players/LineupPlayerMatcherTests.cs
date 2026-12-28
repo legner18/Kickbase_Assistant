@@ -97,6 +97,62 @@ public class LineupPlayerMatcherTests
     }
 
     [Fact]
+    public void First_names_tell_namesakes_apart()
+    {
+        var result = Assign(
+            [new("1", "El Mala", "Malek"), new("2", "El Mala", "Said")],
+            new Entry("S. El Mala", null),
+            new Entry("El Mala", "malek-el-mala"));
+
+        Assert.Equal("malek-el-mala", result.ByPlayerId["1"].Slug);
+        Assert.Equal("S. El Mala", result.ByPlayerId["2"].Name);
+        Assert.Empty(result.Conflicts);
+        Assert.Empty(result.AmbiguousPlayerIds);
+    }
+
+    [Fact]
+    public void One_known_first_name_picks_between_two_entries()
+    {
+        var result = Assign(
+            [new("1", "Bauer", "Tim")],
+            new Entry("Max Bauer", "max-bauer"),
+            new Entry("Tim Bauer", "tim-bauer"));
+
+        Assert.Equal("tim-bauer", result.ByPlayerId["1"].Slug);
+    }
+
+    [Theory]
+    [InlineData(null, "Said")] // Nur einer passt: der andere heißt eindeutig anders oder ist unbekannt.
+    [InlineData("Malek", "Said")]
+    public void Entry_goes_to_the_one_whose_first_name_fits(string? first, string second)
+    {
+        var result = Assign([new("1", "El Mala", first), new("2", "El Mala", second)], new Entry("El Mala", "said-el-mala"));
+
+        Assert.Equal("2", Assert.Single(result.ByPlayerId).Key);
+    }
+
+    [Theory]
+    [InlineData("Malek", null)] // Wer nicht passt, scheidet aus - aber der andere wird nicht geraten.
+    [InlineData("Simon", "Said")] // Gleicher Anfangsbuchstabe.
+    public void Unclear_first_names_stay_ambiguous(string? first, string? second)
+    {
+        var result = Assign([new("1", "El Mala", first), new("2", "El Mala", second)], new Entry("S. El Mala", null));
+
+        Assert.Empty(result.ByPlayerId);
+        Assert.Single(result.Conflicts);
+    }
+
+    [Theory]
+    [InlineData("Jean-Philippe", "jean-philippe-mateta", true)]
+    [InlineData("Said", "El Mala", false)]
+    [InlineData(null, "said-el-mala", false)]
+    [InlineData("Said", null, false)]
+    public void First_name_must_appear_in_the_text(string? firstName, string? text, bool fits)
+    {
+        Assert.Equal(fits, LineupPlayerMatcher.FirstNameFits(firstName, text));
+    }
+
+    [Fact]
     public void Player_with_a_clear_entry_is_not_ambiguous()
     {
         // "Bauer" passt zu beiden nur teilweise; "Max Bauer" hat aber seinen eigenen, genauen Eintrag.

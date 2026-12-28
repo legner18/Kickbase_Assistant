@@ -156,9 +156,4 @@ public class ForecastSourcesTests(WorkerDatabase database) : IClassFixture<Worke
         ];
         return $"""<div itemprop="articleBody">{string.Concat(headings.Take(teams).Select(team => $"<h3>{team}</h3><p>Elfmeter: <b>Muster</b>, Unbekannt</p>"))}</div>""";
     }
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

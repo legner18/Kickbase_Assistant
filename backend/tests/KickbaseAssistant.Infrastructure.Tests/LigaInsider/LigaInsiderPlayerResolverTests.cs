@@ -34,6 +34,17 @@ public class LigaInsiderPlayerResolverTests
         Assert.Null(LigaInsiderPlayerResolver.Resolve(CreateNews(playerName, teamSlug), Players));
     }
 
+    [Theory]
+    [InlineData("Timo Becker", "2")]
+    [InlineData("Becker", null)]
+    [InlineData("Sheraldo Becker", null)]
+    public void Resolve_SameLastName_NeedsTheFirstName(string playerName, string? expectedId)
+    {
+        KickbasePlayerReference[] players = [new("1", "Becker", "Schalke"), new("2", "Becker", "Schalke", "Timo")];
+
+        Assert.Equal(expectedId, LigaInsiderPlayerResolver.ResolveInTeam(playerName, "FC Schalke 04", players));
+    }
+
     private static LigaInsiderNews CreateNews(string? playerName, string? teamSlug) =>
         new(1, "Titel", "https://www.ligainsider.de/x_1/titel-1/", playerName, null, teamSlug, null);
 }

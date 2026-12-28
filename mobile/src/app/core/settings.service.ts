@@ -6,7 +6,7 @@ const LEAGUE_KEY = 'leagueId';
 const PHOTOS_KEY = 'playerPhotos';
 const MARKET_SORT_KEY = 'marketSort';
 
-export type MarketSort = 'expires' | 'score' | 'price' | 'trend';
+export type MarketSort = 'expires' | 'score' | 'points' | 'price' | 'trend';
 
 /**
  * Auf dem Gerät gespeicherte Einstellungen. Die Serveradresse steht bewusst nicht im Code: das Repo

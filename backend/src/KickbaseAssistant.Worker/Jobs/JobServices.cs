@@ -26,6 +26,9 @@ public static class JobServices
         // Spieltagspunkte: nächtlicher Lauf über alle Spieler und der kleine nach Abpfiff.
         services.AddScoped<MatchdayPointsSyncService>();
 
+        // Prognosen vor dem Anpfiff, für den Vergleich mit den echten Punkten.
+        services.AddScoped<ForecastHistoryService>();
+
         return services;
     }
 }

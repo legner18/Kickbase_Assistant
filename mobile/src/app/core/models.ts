@@ -65,6 +65,8 @@ export interface MarketScanEntry {
   latestMarketValueChange?: number | null;
   /** Startelf-Wahrscheinlichkeit 1–5 laut LigaInsider; fehlt bei älteren Servern. */
   startProbability?: StartProbability | null;
+  /** Prognose fürs nächste Spiel, unabhängig von der Empfehlung; fehlt bei älteren Servern. */
+  forecast?: PointsForecast | null;
   /** Anbietender Manager; null, wenn Kickbase selbst anbietet. */
   ownerManagerName: string | null;
   /** Von mir angeboten. */

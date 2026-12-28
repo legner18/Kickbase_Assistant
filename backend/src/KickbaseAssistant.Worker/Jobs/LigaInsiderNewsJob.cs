@@ -64,7 +64,7 @@ public class LigaInsiderNewsJob(
 
         var isFirstRun = !await dbContext.LigaInsiderNews.AnyAsync(ct);
         var players = await dbContext.Players
-            .Select(player => new KickbasePlayerReference(player.Id, player.Name, player.TeamName))
+            .Select(player => new KickbasePlayerReference(player.Id, player.Name, player.TeamName, player.FirstName))
             .ToListAsync(ct);
         var now = DateTimeOffset.UtcNow;
         var newItems = unknown

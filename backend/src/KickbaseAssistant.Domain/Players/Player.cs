@@ -4,6 +4,9 @@ public class Player
 {
     public required string Id { get; set; }
     public required string Name { get; set; }
+
+    /// <summary>Nur bekannt, wenn Kickbase ihn genannt hat: auf dem Transfermarkt oder auf Nachfrage bei gleichen Nachnamen.</summary>
+    public string? FirstName { get; set; }
     public required string TeamId { get; set; }
     public string? TeamName { get; set; }
     public int Position { get; set; }

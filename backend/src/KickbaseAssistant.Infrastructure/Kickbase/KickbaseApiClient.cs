@@ -92,6 +92,19 @@ public class KickbaseApiClient(IHttpClientFactory httpClientFactory)
         string competitionId, string teamId, CancellationToken ct = default) =>
         KickbaseTeamProfileDto.Parse(await GetJsonAsync($"/v4/competitions/{competitionId}/teams/{teamId}/teamprofile", ct));
 
+    /// <summary>
+    /// Vorname aus den Spielerdetails ("fn" laut Community-Doku, nicht live verifiziert); null, wenn das
+    /// Feld fehlt. Die Kader- und Vereinslisten nennen nur den Nachnamen.
+    /// </summary>
+    public async Task<string?> GetPlayerFirstNameAsync(string leagueId, string playerId, CancellationToken ct = default)
+    {
+        var player = await GetJsonAsync($"/v4/leagues/{leagueId}/players/{playerId}", ct);
+        return player.ValueKind == JsonValueKind.Object
+            && player.TryGetProperty("fn", out var firstName)
+            && firstName.ValueKind == JsonValueKind.String
+            && firstName.GetString()?.Trim() is { Length: > 0 } name ? name : null;
+    }
+
     public Task<KickbaseRankingDto> GetRankingAsync(string leagueId, CancellationToken ct = default) =>
         GetAsync<KickbaseRankingDto>($"/v4/leagues/{leagueId}/ranking", ct);
 

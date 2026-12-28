@@ -10,6 +10,7 @@ import {
   FairValueComparisonEntry,
   FairValueRadar,
   FinanceCheck,
+  ForecastReview,
   League,
   LeagueOverview,
   MarketReport,
@@ -148,6 +149,12 @@ export class ApiService {
 
   getPlayerComparables(playerId: string): Observable<PlayerComparables> {
     return this.http.get<PlayerComparables>(`${this.base}/api/players/${playerId}/comparables`);
+  }
+
+  /** Gespeicherte Prognosen gegen die echten Punkte; ohne Spieltag der neueste. */
+  getForecastReview(leagueId: string, matchday?: number): Observable<ForecastReview> {
+    const query = matchday ? `?matchday=${matchday}` : '';
+    return this.http.get<ForecastReview>(`${this.base}/api/leagues/${leagueId}/forecast-review${query}`);
   }
 
   getValueRanking(position?: number): Observable<ValueRankingEntry[]> {

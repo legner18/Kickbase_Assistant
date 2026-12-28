@@ -1,0 +1,25 @@
+.page-header .hint {
+  max-width: 42rem;
+}
+
+.tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.selected td {
+  background: var(--primary-soft);
+}
+
+.total td {
+  font-weight: 600;
+}
+
+.mine {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}

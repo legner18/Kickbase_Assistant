@@ -187,7 +187,7 @@ public class StartingChanceService(
 
         summary.Teams++;
         var teamInjuries = injuries.Where(injury => LigaInsiderTeamMap.IsSameTeam(teamPage.Slug, injury.TeamSlug)).ToList();
-        var named = teamPlayers.Select(p => new NamedPlayer(p.Id, p.Name)).ToList();
+        var named = teamPlayers.Select(p => new NamedPlayer(p.Id, p.Name, p.FirstName)).ToList();
         var inLineup = LineupPlayerMatcher.Assign(named, lineup.Candidates, c => c.Name, c => c.Slug);
         var onInjuryList = LineupPlayerMatcher.Assign(named, teamInjuries, i => i.PlayerName, i => i.PlayerSlug);
         LogMatchProblems(teamName, inLineup, onInjuryList, summary);

@@ -4,6 +4,7 @@ import { AppSettingsComponent } from './pages/app-settings/app-settings.componen
 import { ArchivedLeaguesComponent } from './pages/archived-leagues/archived-leagues.component';
 import { DashboardComponent } from './pages/dashboard/dashboard.component';
 import { DreamTeamComponent } from './pages/dream-team/dream-team.component';
+import { ForecastReviewComponent } from './pages/forecast-review/forecast-review.component';
 import { LeagueAnalysisComponent } from './pages/league-analysis/league-analysis.component';
 import { LineupOptimizerComponent } from './pages/lineup-optimizer/lineup-optimizer.component';
 import { LiveComponent } from './pages/live/live.component';
@@ -33,6 +34,7 @@ export const routes: Routes = [
   { path: 'liga-analyse', component: LeagueAnalysisComponent },
   { path: 'live', component: LiveComponent },
   { path: 'spieltag', component: MatchdayComponent },
+  { path: 'prognose-check', component: ForecastReviewComponent },
   { path: 'preis-leistung', component: ValueRankingComponent },
   { path: 'spieler/:id', component: PlayerDetailComponent },
   { path: 'news', component: NewsComponent },

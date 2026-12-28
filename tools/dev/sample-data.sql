@@ -427,3 +427,15 @@ FROM generate_series(1, 14 * 24 * 60 - 1) n,
      LATERAL (SELECT CASE WHEN extract(hour FROM minute) BETWEEN 18 AND 22 THEN 1 ELSE 0.15 END AS evening) e,
      LATERAL (SELECT round((4 + 22 * evening * random() + 5 * random())::numeric, 1)::float8 AS cpu) c
 WHERE n NOT BETWEEN 500 AND 540;
+
+-- Prognosen der letzten drei Spieltage für den Prognose-Check (im Betrieb schreibt sie der
+-- ForecastHistoryJob vor dem Anpfiff). Rund um den Schnitt des Spielers, die Chance in fünf Stufen.
+INSERT INTO "MatchForecasts" ("MatchId", "PlayerId", "TeamId", "ExpectedPoints", "PointsIfLong", "Low", "High", "LongChance", "ShortChance", "ForecastAt")
+SELECT f."MatchId", f."PlayerId", f."TeamId", round((f.points * f.chance)::numeric, 1), f.points, f.points - 45, f.points + 50, f.chance, (1 - f.chance) / 3, f."KickoffAt" - interval '30 minutes'
+FROM (
+  SELECT m."Id" AS "MatchId", p."Id" AS "PlayerId", p."TeamId", m."KickoffAt", p."AveragePoints" + (m."MatchdayNumber" * 11 + length(p."Name")) % 17 - 8 AS points,
+         (ARRAY[0.93, 0.86, 0.7, 0.35, 0.08])[1 + (ascii(right(p."Id", 1)) + m."MatchdayNumber") % 5] AS chance
+  FROM "LiveMatches" m
+  JOIN "Players" p ON p."TeamId" IN (m."HomeTeamId", m."AwayTeamId") AND p."CompetitionId" = 1
+  WHERE m."Status" = 'Finished' AND m."MatchdayNumber" >= 12
+) f;

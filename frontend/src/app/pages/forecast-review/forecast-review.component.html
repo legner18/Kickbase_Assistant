@@ -1,0 +1,183 @@
+<div class="card-header page-header">
+  <div>
+    <h1>Prognose-Check</h1>
+    <p class="hint">
+      Wie gut die Punkte-Prognose war: Sie wird vor jedem Anpfiff gespeichert und nach dem Abpfiff mit den echten Punkten
+      verglichen.
+    </p>
+  </div>
+  @if (review(); as data) {
+    @if (data.matchday !== null) {
+      <div class="toolbar">
+        <select (change)="onMatchdayChange($event)" aria-label="Spieltag">
+          @for (row of data.matchdays; track row.matchdayNumber) {
+            <option [value]="row.matchdayNumber" [selected]="row.matchdayNumber === data.matchday">Spieltag {{ row.matchdayNumber }}</option>
+          }
+        </select>
+      </div>
+    }
+  }
+</div>
+
+@if (loading() && !review()) {
+  <div class="card"><div class="skeleton" style="height: 320px"></div></div>
+} @else if (failed()) {
+  <p class="empty-state">Der Prognose-Check konnte nicht geladen werden.</p>
+} @else if (!shown()) {
+  <p class="empty-state">
+    Noch nichts zu vergleichen. Die Prognosen werden ab dem nächsten Spieltag gespeichert, die Auswertung steht hier nach dem
+    ersten Abpfiff.
+  </p>
+} @else {
+  @let data = review()!;
+  @let quality = shown()!;
+
+  <div class="card-grid">
+    <div class="card">
+      <div class="stat-label">Ø Abweichung</div>
+      <div class="stat">{{ (quality.meanError | number: '1.0-0' : 'de') ?? '–' }}</div>
+      <div class="stat-sub">Punkte je Spieler, egal in welche Richtung</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Einfacher Schnitt</div>
+      <div class="stat">{{ (quality.simpleError | number: '1.0-0' : 'de') ?? '–' }}</div>
+      <div class="stat-sub">
+        @if (quality.simpleError !== null && quality.comparedError !== null) {
+          Abweichung mit dem Ø der letzten 5 Einsätze – die Prognose lag dort bei
+          {{ quality.comparedError | number: '1.0-0' : 'de' }}
+        } @else {
+          Kein Spieler mit früheren Einsätzen
+        }
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat-label">In der Spanne</div>
+      <div class="stat">{{ (quality.inRange | percent: '1.0-0' : 'de') ?? '–' }}</div>
+      <div class="stat-sub">Richtig wären rund 67 %, also zwei von drei</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Tendenz</div>
+      <div class="stat">{{ quality.bias === null ? '–' : (quality.bias | signedNumber) }}</div>
+      <div class="stat-sub">
+        Verglichen: {{ quality.players }} Spieler mit mindestens 60 Minuten. Plus heißt, sie holten mehr als erwartet.
+      </div>
+    </div>
+  </div>
+
+  <div class="tables">
+    <div class="card card-table">
+      <div class="card-header"><h2>Alle Spieltage</h2></div>
+      <table>
+        <thead>
+          <tr>
+            <th>Spieltag</th>
+            <th>Spieler</th>
+            <th title="Mittlere Abweichung der Prognose in Punkten">Prognose</th>
+            <th title="Mittlere Abweichung mit dem Schnitt der letzten 5 Einsätze">Schnitt</th>
+            <th>In der Spanne</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.matchdays; track row.matchdayNumber) {
+            <tr class="clickable-row" [class.selected]="row.matchdayNumber === data.matchday" (click)="showMatchday(row.matchdayNumber)">
+              <td>{{ row.matchdayNumber }}</td>
+              <td>{{ row.quality.comparedPlayers }}</td>
+              <td>{{ (row.quality.comparedError | number: '1.1-1' : 'de') ?? '–' }}</td>
+              <td>{{ (row.quality.simpleError | number: '1.1-1' : 'de') ?? '–' }}</td>
+              <td>{{ (row.quality.inRange | percent: '1.0-0' : 'de') ?? '–' }}</td>
+            </tr>
+          }
+          @if (data.matchdays.length > 1) {
+            <tr class="total">
+              <td>Gesamt</td>
+              <td>{{ data.overall.comparedPlayers }}</td>
+              <td>{{ (data.overall.comparedError | number: '1.1-1' : 'de') ?? '–' }}</td>
+              <td>{{ (data.overall.simpleError | number: '1.1-1' : 'de') ?? '–' }}</td>
+              <td>{{ (data.overall.inRange | percent: '1.0-0' : 'de') ?? '–' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card card-table">
+      <div class="card-header"><h2>Chance auf 60 Minuten</h2></div>
+      <table>
+        <thead>
+          <tr>
+            <th>Vorhergesagt</th>
+            <th>Spieler</th>
+            <th>Im Schnitt erwartet</th>
+            <th>Wirklich gespielt</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (step of data.overall.chances; track step.from) {
+            <tr>
+              <td>{{ step.from * 100 }} bis {{ step.to * 100 }} %</td>
+              <td>{{ step.players }}</td>
+              <td>{{ step.predicted | percent: '1.0-0' : 'de' }}</td>
+              <td>{{ step.actual | percent: '1.0-0' : 'de' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card card-table">
+    <div class="card-header">
+      <h2>Spieler am {{ data.matchday }}. Spieltag</h2>
+      <label class="mine">
+        <input type="checkbox" [checked]="onlyMine()" (change)="onlyMine.set($any($event.target).checked)" />
+        Nur mein Kader
+      </label>
+    </div>
+    @if (players().length === 0) {
+      <p class="empty-state">Aus deinem Kader ist an diesem Spieltag niemand dabei.</p>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable sticky-col" (click)="setSort('playerName')">Spieler</th>
+            <th>Pos</th>
+            <th>Team</th>
+            <th class="sortable" (click)="setSort('points')">Punkte</th>
+            <th title="Erwartete Punkte bei mindestens 60 Minuten">Erwartet</th>
+            <th>Spanne</th>
+            <th class="sortable" (click)="setSort('deviation')">Abweichung</th>
+            <th class="sortable" (click)="setSort('startProbability')" title="Vorhergesagte Chance auf mindestens 60 Minuten">Chance</th>
+            <th>Minuten</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (player of players(); track player.playerId) {
+            <tr class="clickable-row" (click)="openPlayer(player.playerId)">
+              <td class="sticky-col">{{ player.playerName }}</td>
+              <td>{{ positionLabels[player.position] ?? '–' }}</td>
+              <td>{{ player.teamName ?? '–' }}</td>
+              <td>
+                @if (player.played) {
+                  <strong>{{ player.points }}</strong>
+                } @else {
+                  –
+                }
+              </td>
+              <td>{{ player.pointsIfPlaying | number: '1.0-0' : 'de' }}</td>
+              <td>{{ player.low }} bis {{ player.high }}</td>
+              <td>
+                @if (deviation(player); as value) {
+                  <span [class]="player.inRange ? '' : value > 0 ? 'positive' : 'negative'">{{ value | signedNumber }}</span>
+                } @else {
+                  {{ player.playedLong ? '0' : player.played ? 'kurzer Einsatz' : 'nicht gespielt' }}
+                }
+              </td>
+              <td>{{ player.startProbability | percent: '1.0-0' : 'de' }}</td>
+              <td>{{ player.minutes ?? '–' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+}

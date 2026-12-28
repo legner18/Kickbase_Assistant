@@ -1327,6 +1327,49 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                     b.ToTable("MarketValueSnapshots");
                 });
 
+            modelBuilder.Entity("KickbaseAssistant.Domain.Players.MatchForecast", b =>
+                {
+                    b.Property<string>("MatchId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<double>("ExpectedPoints")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTimeOffset>("ForecastAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("High")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("LongChance")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Low")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("PointsIfLong")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("ShortChance")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("TeamId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("MatchId", "PlayerId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.ToTable("MatchForecasts");
+                });
+
             modelBuilder.Entity("KickbaseAssistant.Domain.Players.MatchOdds", b =>
                 {
                     b.Property<long>("Id")
@@ -1455,6 +1498,10 @@ namespace KickbaseAssistant.Infrastructure.Migrations
 
                     b.Property<int>("CompetitionId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("FirstName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<bool>("IsInSquad")
                         .HasColumnType("boolean");
@@ -1940,6 +1987,25 @@ namespace KickbaseAssistant.Infrastructure.Migrations
                         .HasForeignKey("PlayerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Player");
+                });
+
+            modelBuilder.Entity("KickbaseAssistant.Domain.Players.MatchForecast", b =>
+                {
+                    b.HasOne("KickbaseAssistant.Domain.Players.LiveMatch", "Match")
+                        .WithMany()
+                        .HasForeignKey("MatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("KickbaseAssistant.Domain.Players.Player", "Player")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Match");
 
                     b.Navigation("Player");
                 });

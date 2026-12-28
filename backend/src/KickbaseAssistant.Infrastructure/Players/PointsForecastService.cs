@@ -29,7 +29,7 @@ public class PointsForecastService(AppDbContext dbContext, TimeProvider timeProv
     /// Fehlen zu einem Spiel die Minuten, gilt es ab so vielen Punkten als langer Einsatz. Das stimmt in
     /// 78 % der Fälle, und die Form verschiebt sich dadurch im Schnitt nicht.
     /// </summary>
-    private const int LikelyLongFrom = 20;
+    internal const int LikelyLongFrom = 20;
 
     private sealed record PlayerRow(string Id, string TeamId, int Position, int StatusCode, int CompetitionId);
 
@@ -96,7 +96,7 @@ public class PointsForecastService(AppDbContext dbContext, TimeProvider timeProv
                 .Select(match => match.MatchdayNumber)
                 .ToList());
 
-        var seasons = LeagueSeasons.From(await LoadSeasonsAsync(competitionId, ct), finished.Count > 0);
+        var seasons = LeagueSeasons.From(await dbContext.StoredSeasonsAsync(competitionId, ct), finished.Count > 0);
         var appearances = (await dbContext.PlayerMatchdayPerformances
                 .Where(row => playerIds.Contains(row.PlayerId) && row.MinutesPlayed > 0
                     && (row.SeasonId == seasons.Current || row.SeasonId == seasons.Previous))
@@ -213,14 +213,6 @@ public class PointsForecastService(AppDbContext dbContext, TimeProvider timeProv
             ChanceQuality.LuckyGoals(rows.ToDictionary(row => row.EventTypeId, row => row.Count)),
             rows.Where(row => ChanceQuality.Penalties.Contains(row.EventTypeId)).Sum(row => row.Points));
     }
-
-    private async Task<List<StoredSeason>> LoadSeasonsAsync(int competitionId, CancellationToken ct) =>
-        await dbContext.PlayerMatchdayPerformances
-            .Where(row => row.Player!.CompetitionId == competitionId)
-            .GroupBy(row => row.SeasonId)
-            .Select(season => new StoredSeason(
-                season.Key, season.Select(row => row.PlayerId).Distinct().Count(), season.Max(row => row.MinutesPlayed) > 0))
-            .ToListAsync(ct);
 
     /// <summary>
     /// Abschlüsse, Tore und Elfmeter der Saison, von allen Spielern: Die Elfmeter zählen auch für die

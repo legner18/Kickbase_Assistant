@@ -215,6 +215,16 @@ builder.Services.AddQuartz(q =>
         // deren Spieltag noch leer ist; was danach kommt, holt der nächtliche Lauf.
         .WithCronSchedule("0 10/30 14-22 * * ?", x => x.InTimeZone(germanyTimeZone)));
 
+    var forecastHistoryJobKey = new JobKey(nameof(ForecastHistoryJob));
+    q.AddJob<ForecastHistoryJob>(opts => opts.WithIdentity(forecastHistoryJobKey));
+    q.AddTrigger(t => t
+        .ForJob(forecastHistoryJobKey)
+        .WithIdentity($"{nameof(ForecastHistoryJob)}-trigger")
+        .WithDescription("alle 10 Minuten")
+        // Rechnet nur, wenn ein Spiel bevorsteht. Versetzt zu den News (xx:x2/xx:x7), aus denen die
+        // offizielle Startelf kommt.
+        .WithCronSchedule("0 9/10 * * * ?", x => x.InTimeZone(germanyTimeZone)));
+
     var balanceGuardJobKey = new JobKey(nameof(BalanceGuardJob));
     q.AddJob<BalanceGuardJob>(opts => opts.WithIdentity(balanceGuardJobKey));
     q.AddTrigger(t => t

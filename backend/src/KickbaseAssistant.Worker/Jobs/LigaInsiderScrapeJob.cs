@@ -2,6 +2,7 @@ using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.LigaInsider;
+using KickbaseAssistant.Infrastructure.Players;
 using KickbaseAssistant.Worker.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
@@ -16,15 +17,19 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// alle mit demselben ScrapedAt. Einstufung, Meldungen und Verkaufs-Alarme stehen im
 /// StartingChanceService, den auch der LigaInsiderNewsJob für die offizielle Startelf nutzt.
 ///
+/// Teilen sich zwei Spieler eines Vereins den Nachnamen, holt der Lauf vorher ihre Vornamen
+/// (PlayerFirstNameService), sonst wären sie nicht zuzuordnen.
+///
 /// Vereine, deren offizielle Aufstellung in den letzten 4 Stunden übernommen wurde, bleiben aus: die
 /// Vereinsseite zeigt dann womöglich noch die Vorschau. Fehlt die Seite der Verletzten, geht es ohne
 /// sie weiter. Prognosen älter als 30 Tage werden am Ende gelöscht.
 /// </summary>
-[JobInfo("Aufstellungen von LigaInsider", "Liest die voraussichtlichen Aufstellungen und warnt bei Änderungen im eigenen Kader.")]
+[JobInfo("Aufstellungen von LigaInsider", "Liest die voraussichtlichen Aufstellungen und warnt bei Änderungen im eigenen Kader.", MissedRun = MissedRun.SameDay)]
 [DisallowConcurrentExecution]
 public class LigaInsiderScrapeJob(
     KickbaseApiClient kickbaseApiClient,
     StartingChanceService startingChanceService,
+    PlayerFirstNameService playerFirstNameService,
     AppDbContext dbContext,
     ILogger<LigaInsiderScrapeJob> logger) : IJob
 {
@@ -51,6 +56,8 @@ public class LigaInsiderScrapeJob(
                 await Task.Delay(RequestPause, ct);
             }
         }
+
+        await playerFirstNameService.FillMissingAsync(ct);
 
         var batch = await startingChanceService.StartBatchAsync(DateTimeOffset.UtcNow, ct);
         var ownPlayerIds = batch.OwnersByPlayer.Keys.ToList();

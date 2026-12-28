@@ -195,7 +195,7 @@ public class OfficialLineupService(
 
         var latestStatuses = await startingChanceService.LoadLatestStatusesAsync(players.Select(player => player.Id).ToList(), ct);
         var result = StartingElevenAssessor.Assess(
-            players.Select(player => new NamedPlayer(player.Id, player.Name)).ToList(), names, latestStatuses);
+            players.Select(player => new NamedPlayer(player.Id, player.Name, player.FirstName)).ToList(), names, latestStatuses);
         if (result.Assessments is null)
         {
             foreach (var conflict in result.Conflicts)

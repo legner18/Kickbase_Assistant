@@ -112,6 +112,7 @@ public class MarketPlayerScorer(
         }
 
         player.Name = marketPlayer.Name;
+        player.FirstName = string.IsNullOrWhiteSpace(marketPlayer.FirstName) ? player.FirstName : marketPlayer.FirstName.Trim();
         player.TeamId = marketPlayer.TeamId;
         player.TeamName = teamNames.TryGetValue(marketPlayer.TeamId, out var teamName) ? teamName : player.TeamName;
         player.Position = marketPlayer.Position;

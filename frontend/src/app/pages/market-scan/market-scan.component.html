@@ -1,7 +1,10 @@
 <div class="card-header page-header">
   <div>
     <h1>Transfermarkt-Scanner</h1>
-    <p class="hint">Score = Ø aus Momentum, Aufstellungs-Wahrscheinlichkeit und Restprogramm — höher ist lohnenswerter.</p>
+    <p class="hint">
+      Score = Ø aus Momentum, Aufstellungs-Wahrscheinlichkeit und Restprogramm — höher ist lohnenswerter. Die erwarteten Punkte
+      fürs nächste Spiel stehen nur daneben und zählen nicht in den Score.
+    </p>
   </div>
   <div class="toolbar">
     <span class="badge" [class]="liveHub.connectionState() === 'connected' ? 'badge-good' : 'badge-neutral'">
@@ -49,6 +52,7 @@
           <th class="sortable" (click)="setSort('expiresAt')">Läuft ab</th>
           <th class="sortable" (click)="setSort('dayChangePercent')" title="Marktwert-Änderung seit dem Vortag">MW seit gestern</th>
           <th class="sortable" (click)="setSort('marketValueChangePercent')" title="Marktwert-Änderung über 14 Tage">MW 14 Tage</th>
+          <th class="sortable" (click)="setSort('expectedPoints')" title="Punkte-Prognose fürs nächste Spiel, mit der Einsatzchance verrechnet">Erw. Punkte</th>
           <th>Signale</th>
           <th class="sortable" (click)="setSort('overallScore')">Score</th>
         </tr>
@@ -56,7 +60,7 @@
       <tbody>
         @for (entry of sorted(); track entry.playerId) {
           @if (dividers().get(entry.playerId); as text) {
-            <tr class="divider"><td colspan="10"><span>{{ text }}</span></td></tr>
+            <tr class="divider"><td colspan="11"><span>{{ text }}</span></td></tr>
           }
           <tr class="clickable-row" (click)="openPlayer(entry.playerId)">
             <td class="sticky-col">{{ entry.playerName }}</td>
@@ -83,6 +87,16 @@
                 </span>
               } @else {
                 <span class="empty-state" title="Weniger als 14 Tage Marktwert-Historie">neu</span>
+              }
+            </td>
+            <td>
+              @if (entry.forecast; as forecast) {
+                <span
+                  [title]="'Wenn er spielt: ' + (forecast.pointsIfPlaying | number: '1.0-0' : 'de') + ' (' + forecast.low + ' bis ' + forecast.high + '), Chance auf 60 Minuten: ' + (forecast.startProbability * 100 | number: '1.0-0') + ' %'"
+                  ><strong>{{ forecast.expectedPoints | number: '1.0-0' : 'de' }}</strong></span
+                >
+              } @else {
+                <span class="empty-state">–</span>
               }
             </td>
             <td>

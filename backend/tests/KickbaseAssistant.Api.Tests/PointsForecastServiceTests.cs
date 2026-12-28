@@ -181,9 +181,4 @@ public class PointsForecastServiceTests(ApiFixture api) : IAsyncLifetime
 
     private static double Factor(PlayerForecast forecast, string key) =>
         Math.Round(forecast.Points.Factors.FirstOrDefault(factor => factor.Key == key)?.Points ?? 0, 4);
-
-    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

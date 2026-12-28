@@ -6,7 +6,7 @@ import { LeagueContextService } from '../../core/league-context.service';
 import { LiveHubService } from '../../core/live-hub.service';
 import { LiveTransferActivity, MarketScanEntry, POSITION_LABELS } from '../../core/models';
 
-type SortKey = 'playerName' | 'price' | 'expiresAt' | 'dayChangePercent' | 'marketValueChangePercent' | 'overallScore';
+type SortKey = 'playerName' | 'price' | 'expiresAt' | 'dayChangePercent' | 'marketValueChangePercent' | 'expectedPoints' | 'overallScore';
 const MAX_RECENT_ACTIVITY = 10;
 
 @Component({
@@ -39,8 +39,8 @@ export class MarketScanComponent implements OnInit, OnDestroy {
         const byOwner = Number(!!a.ownerManagerName) - Number(!!b.ownerManagerName);
         if (byOwner !== 0) return byOwner;
       }
-      const av = a[key] ?? -Infinity;
-      const bv = b[key] ?? -Infinity;
+      const av = sortValue(a, key) ?? -Infinity;
+      const bv = sortValue(b, key) ?? -Infinity;
       if (typeof av === 'string' || typeof bv === 'string') {
         return dir * String(av).localeCompare(String(bv));
       }
@@ -148,6 +148,10 @@ export class MarketScanComponent implements OnInit, OnDestroy {
     if (hours < 24) return `${hours} Std.`;
     return `${Math.round(hours / 24)} Tage`;
   }
+}
+
+function sortValue(entry: MarketScanEntry, key: SortKey): string | number | null | undefined {
+  return key === 'expectedPoints' ? entry.forecast?.expectedPoints : entry[key];
 }
 
 /** Null auch, wenn das Update inzwischen vorbei ist, z. B. in einer Liste von kurz vor 22 Uhr. */

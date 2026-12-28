@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<PlayerMetricsService>();
         services.AddScoped<PointsForecastService>();
+        services.AddScoped<ForecastReviewService>();
 
         return services;
     }
@@ -74,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<MarketValueUpdateService>();
         services.AddScoped<LeagueSyncService>();
         services.AddScoped<OwnSquadSyncService>();
+        services.AddScoped<PlayerFirstNameService>();
         services.AddScoped<KickbaseSignInService>();
         services.AddScoped<MarketActionService>();
         services.AddScoped<PreparedBidService>();

@@ -90,6 +90,10 @@ migrieren, ersetzen, fehlende Konfiguration ergänzen, starten, Log prüfen → 
 - Server: Dienste `kickbaseassistant-api` (127.0.0.1:5011, hinter Apache) und
   `kickbaseassistant-worker`, Programm unter `/opt/kickbaseassistant`, Konfiguration in
   `/etc/kickbaseassistant/*.env` (Modus 600).
+- Tägliche Sicherung der Datenbank: `deploy/backup-database.sh`, vom Deploy als systemd-Timer
+  `kickbaseassistant-backup` eingerichtet (2:30 Uhr UTC, 14 Stück in `/var/backups/kickbaseassistant`).
+  `deploy/fetch-backup.sh <Ordner>` holt die neueste auf den eigenen Rechner, in einen Ordner außerhalb des
+  Repos.
 - Zurückrollen: Dienste stoppen, `api`/`worker` aus der Sicherung zurückkopieren, bei
   Migrationen `pg_restore --clean -d <db> database.dump`, `frontend.tgz` ins Web-Verzeichnis
   entpacken, Dienste starten.
@@ -109,10 +113,17 @@ migrieren, ersetzen, fehlende Konfiguration ergänzen, starten, Log prüfen → 
   fehlt, zeigt die Spielansicht (`PlayersWithPoints()`): Punkte dort, aber 0 Minuten hier. Laufende
   Saison ist überall `PlayerMatchdayPerformance.CurrentSeasonId`. Nachts kommen alle Spieler aus Kadern
   und Markt, frühere und jeder mit Einsatz in dieser Saison dazu, nach Abpfiff nur die mit leerem Spieltag.
+- Kickbase nennt meist nur den Nachnamen. Teilen sich zwei Spieler eines Vereins den Namen, entscheidet
+  `Player.FirstName`; er kommt vom Transfermarkt oder einzeln nachgeladen (`PlayerFirstNameService`).
+- War der Worker zu einer Laufzeit aus, holt er den Lauf nach dem Start nach (`MissedRuns`). Ob ein Job das
+  darf, steht an seinem `[JobInfo(…, MissedRun = …)]`; Jobs, die unter dem heutigen Datum schreiben, nur am
+  selben Tag (UTC).
 - Punkte-Prognose: eine Rechnung für alle Seiten (`PointsForecastService` holt die Daten,
   `PointsForecastCalculator` rechnet). Die Gewichte sind an den Spieltagen 4–14 der Saison 2026/27 gemessen –
   nicht nach Gefühl ändern. Wettquoten zählen nur von vor dem Anpfiff. Die Markt-Empfehlung
-  (`MarketPlayerScorer`) rechnet bewusst eigenständig.
+  (`MarketPlayerScorer`) rechnet bewusst eigenständig, die Prognose steht im Markt nur daneben.
+- Prognose-Check: `ForecastHistoryJob` speichert die Prognosen vor dem Anpfiff (`MatchForecasts`), danach nie
+  mehr. `ForecastReviewService` vergleicht sie mit den echten Punkten.
 - Jedes Jahr zum Saisonstart anpassen: `LigaInsiderClient.SetPiecesPath` (Übersicht der Standardschützen, sonst
   warnt der `SetPieceTakersJob`), `OpenLigaTeamMap` und `LigaInsiderTeamMap`.
 - Admin-Bereich (`frontend/src/app/pages/admin`, Api `api/admin/*`, immer mit `AdminPolicy`): liest nur

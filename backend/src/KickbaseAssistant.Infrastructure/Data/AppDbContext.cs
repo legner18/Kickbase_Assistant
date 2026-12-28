@@ -41,6 +41,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MatchOdds> MatchOdds => Set<MatchOdds>();
     public DbSet<SetPieceTaker> SetPieceTakers => Set<SetPieceTaker>();
     public DbSet<CupMatch> CupMatches => Set<CupMatch>();
+    public DbSet<MatchForecast> MatchForecasts => Set<MatchForecast>();
     public DbSet<LigaInsiderNewsItem> LigaInsiderNews => Set<LigaInsiderNewsItem>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
     public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
@@ -178,6 +179,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             match.HasIndex(entity => new { entity.TeamId, entity.KickoffAt });
         });
 
+        builder.Entity<MatchForecast>(forecast =>
+        {
+            forecast.HasKey(entity => new { entity.MatchId, entity.PlayerId });
+            forecast.Property(entity => entity.MatchId).HasMaxLength(50);
+            forecast.Property(entity => entity.PlayerId).HasMaxLength(50);
+            forecast.Property(entity => entity.TeamId).IsRequired().HasMaxLength(50);
+
+            // Mit dem neuen Spielplan räumt der LiveMatchJob die Spiele der alten Saison weg, die Prognosen dazu auch.
+            forecast.HasOne(entity => entity.Match)
+                .WithMany()
+                .HasForeignKey(entity => entity.MatchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            forecast.HasOne(entity => entity.Player)
+                .WithMany()
+                .HasForeignKey(entity => entity.PlayerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<ManagerMatchdayResult>(result =>
         {
             result.Property(entity => entity.LeagueId).IsRequired().HasMaxLength(50);
@@ -201,6 +220,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             p.Property(x => x.Id).HasMaxLength(50);
             p.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            p.Property(x => x.FirstName).HasMaxLength(100);
             p.Property(x => x.TeamId).IsRequired().HasMaxLength(50);
             p.Property(x => x.TeamName).HasMaxLength(200);
 

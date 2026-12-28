@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\KickbaseAssistant.Api.Tests\FixedTime.cs" Link="FixedTime.cs" />
     <Compile Include="..\KickbaseAssistant.Api.Tests\StubKickbase.cs" Link="StubKickbase.cs" />
   </ItemGroup>
 

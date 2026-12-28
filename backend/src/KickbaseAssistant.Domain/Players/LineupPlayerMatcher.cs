@@ -18,7 +18,8 @@ public enum NameMatchQuality
 }
 
 /// <summary>Ein Kickbase-Spieler mit dem Namen, den Kickbase liefert (meist nur der Nachname).</summary>
-public readonly record struct NamedPlayer(string Id, string Name);
+/// <param name="FirstName">Entscheidet zwischen Spielern mit gleichem Nachnamen; null, wenn unbekannt.</param>
+public readonly record struct NamedPlayer(string Id, string Name, string? FirstName = null);
 
 /// <param name="ByPlayerId">Zugeordneter Eintrag je Kickbase-Spieler-Id.</param>
 /// <param name="Unmatched">Einträge ohne Kickbase-Spieler (neu im Verein, anderer Name, mehrdeutig).</param>
@@ -41,9 +42,10 @@ public sealed record PlayerAssignment<T>(
 /// ("emil-hoejlund"). Verglichen werden deshalb ganze Namensteile ohne Akzente, Bindestriche und
 /// Apostrophe, mit ä/ö/ü gleich ae/oe/ue.
 ///
-/// Ein Eintrag geht nie an zwei Spieler: passen mehrere gleich gut, bekommt ihn keiner und der Fall
-/// landet in <see cref="PlayerAssignment{T}.Conflicts"/>. Dasselbe gilt für einen Spieler, zu dem
-/// mehrere Einträge gleich gut passen.
+/// Ein Eintrag geht nie an zwei Spieler: Passen mehrere gleich gut, entscheidet der Vorname. Hilft er
+/// nicht weiter, bekommt den Eintrag keiner und der Fall landet in
+/// <see cref="PlayerAssignment{T}.Conflicts"/>. Dasselbe gilt für einen Spieler, zu dem mehrere Einträge
+/// gleich gut passen.
 /// </summary>
 public static class LineupPlayerMatcher
 {
@@ -108,7 +110,9 @@ public static class LineupPlayerMatcher
             }
 
             var best = matches.Max(match => match.Quality);
-            var top = matches.Where(match => match.Quality == best).ToList();
+            var top = OnlyOrFitting(
+                matches.Where(match => match.Quality == best).ToList(),
+                match => FirstNameFits(match.Player.FirstName, displayName(entry), slug(entry)));
             if (top.Count > 1)
             {
                 conflicts.Add($"\"{Describe(displayName(entry), slug(entry))}\" passt gleich gut zu "
@@ -125,7 +129,9 @@ public static class LineupPlayerMatcher
         foreach (var playerClaims in claims.GroupBy(claim => claim.Player.Id))
         {
             var best = playerClaims.Max(claim => claim.Quality);
-            var top = playerClaims.Where(claim => claim.Quality == best).ToList();
+            var top = OnlyOrFitting(
+                playerClaims.Where(claim => claim.Quality == best).ToList(),
+                claim => FirstNameFits(claim.Player.FirstName, displayName(entries[claim.Entry]), slug(entries[claim.Entry])));
             if (top.Count > 1)
             {
                 conflicts.Add($"{top[0].Player.Name} ({top[0].Player.Id}) passt gleich gut zu "
@@ -142,6 +148,38 @@ public static class LineupPlayerMatcher
         ambiguous.ExceptWith(byPlayerId.Keys);
         var unmatched = entries.Where((_, index) => !assigned.Contains(index)).ToList();
         return new PlayerAssignment<T>(byPlayerId, unmatched, conflicts, ambiguous);
+    }
+
+    /// <summary>
+    /// Ob einer der Texte den Vornamen nennt, ausgeschrieben ("said-el-mala") oder als Anfangsbuchstabe
+    /// ("S. El Mala"). Ein Text nur mit dem Nachnamen sagt nichts und passt deshalb nicht.
+    /// </summary>
+    public static bool FirstNameFits(string? firstName, params ReadOnlySpan<string?> texts)
+    {
+        var first = Tokens(firstName);
+        if (first.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var text in texts)
+        {
+            var tokens = Tokens(text);
+            if (ContainsInOrder(tokens, first)
+                || tokens.Any(token => token == first[0] || (token.Length == 1 && first[0].StartsWith(token, StringComparison.Ordinal))))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Bei mehreren Treffern der eine, dessen Vorname passt; sonst bleiben es alle.</summary>
+    private static List<TMatch> OnlyOrFitting<TMatch>(List<TMatch> top, Func<TMatch, bool> firstNameFits)
+    {
+        var fitting = top.Count > 1 ? top.Where(firstNameFits).ToList() : top;
+        return fitting.Count == 1 ? fitting : top;
     }
 
     /// <summary>

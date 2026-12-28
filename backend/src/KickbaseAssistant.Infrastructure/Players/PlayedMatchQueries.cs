@@ -1,5 +1,6 @@
 using KickbaseAssistant.Domain.Players;
 using KickbaseAssistant.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace KickbaseAssistant.Infrastructure.Players;
 
@@ -14,4 +15,13 @@ public static class PlayedMatchQueries
     /// </summary>
     public static IQueryable<LiveMatchPlayer> PlayersWithPoints(this AppDbContext dbContext) =>
         dbContext.LiveMatchPlayers.Where(player => player.Points != 0 && player.Match!.Status == LiveMatchStatus.Finished);
+
+    /// <summary>Alle Saisons, die bei Spielern einer Liga gespeichert sind, für <see cref="LeagueSeasons.From"/>.</summary>
+    public static Task<List<StoredSeason>> StoredSeasonsAsync(this AppDbContext dbContext, int competitionId, CancellationToken ct) =>
+        dbContext.PlayerMatchdayPerformances
+            .Where(row => row.Player!.CompetitionId == competitionId)
+            .GroupBy(row => row.SeasonId)
+            .Select(season => new StoredSeason(
+                season.Key, season.Select(row => row.PlayerId).Distinct().Count(), season.Max(row => row.MinutesPlayed) > 0))
+            .ToListAsync(ct);
 }

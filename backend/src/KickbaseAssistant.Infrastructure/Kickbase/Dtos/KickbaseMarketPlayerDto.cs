@@ -5,8 +5,8 @@ namespace KickbaseAssistant.Infrastructure.Kickbase.Dtos;
 /// <summary>
 /// Field names confirmed live against GET /v4/leagues/{leagueId}/market on 2026-09-21. Unlike
 /// the squad endpoint (single "n"), market listings split first/last name ("fn"/"n") - "n" alone
-/// still matches the short display-name convention used elsewhere (Player.Name), so only that is
-/// mapped here for consistency.
+/// still matches the short display-name convention used elsewhere (Player.Name). "fn" only tells apart
+/// players of one team who share that name (Player.FirstName).
 /// </summary>
 public class KickbaseMarketPlayerDto
 {
@@ -15,6 +15,9 @@ public class KickbaseMarketPlayerDto
 
     [JsonPropertyName("n")]
     public required string Name { get; set; }
+
+    [JsonPropertyName("fn")]
+    public string? FirstName { get; set; }
 
     [JsonPropertyName("tid")]
     public required string TeamId { get; set; }

@@ -2,7 +2,7 @@ using KickbaseAssistant.Domain.Players;
 
 namespace KickbaseAssistant.Infrastructure.LigaInsider;
 
-public record KickbasePlayerReference(string Id, string Name, string? TeamName);
+public record KickbasePlayerReference(string Id, string Name, string? TeamName, string? FirstName = null);
 
 public static class LigaInsiderPlayerResolver
 {
@@ -34,6 +34,11 @@ public static class LigaInsiderPlayerResolver
         {
             var exact = candidates.Where(player => PlayerNameMatcher.IsSameFullName(player.Name, playerName)).ToList();
             candidates = exact.Count > 0 ? exact : candidates;
+        }
+
+        if (candidates.Count > 1)
+        {
+            candidates = candidates.Where(player => LineupPlayerMatcher.FirstNameFits(player.FirstName, playerName)).ToList();
         }
 
         return candidates.Count == 1 ? candidates[0].Id : null;

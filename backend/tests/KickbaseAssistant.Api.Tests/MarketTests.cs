@@ -7,6 +7,7 @@ using KickbaseAssistant.Infrastructure.Data;
 using KickbaseAssistant.Infrastructure.Kickbase;
 using KickbaseAssistant.Infrastructure.Leagues;
 using KickbaseAssistant.Infrastructure.Market;
+using KickbaseAssistant.Infrastructure.Players;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -283,7 +284,7 @@ public class MarketTests(ApiFixture api) : IAsyncLifetime
 
     private async Task<IReadOnlyList<MarketScanController.MarketEntry>> Scan(bool openEnded)
     {
-        var controller = new MarketScanController(_db) { ControllerContext = SignedIn() };
+        var controller = new MarketScanController(_db, new PointsForecastService(_db, TimeProvider.System)) { ControllerContext = SignedIn() };
         return (await controller.GetScan(LeagueId, default, openEnded)).Value!;
     }
 

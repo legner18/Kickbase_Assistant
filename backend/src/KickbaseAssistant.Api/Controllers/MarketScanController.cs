@@ -9,7 +9,7 @@ namespace KickbaseAssistant.Api.Controllers;
 
 [ApiController]
 [Route("api/leagues/{leagueId}/market-scan")]
-public class MarketScanController(AppDbContext dbContext) : ControllerBase
+public class MarketScanController(AppDbContext dbContext, PointsForecastService forecastService) : ControllerBase
 {
     private static readonly TimeZoneInfo GermanyTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
 
@@ -47,6 +47,9 @@ public class MarketScanController(AppDbContext dbContext) : ControllerBase
         /// </summary>
         public int? LatestMarketValueChange { get; init; }
         public int? StartProbability { get; init; }
+
+        /// <summary>Punkte-Prognose fürs nächste Spiel. Steht nur daneben: <see cref="OverallScore"/> rechnet ohne sie.</summary>
+        public ForecastResponse? Forecast { get; init; }
 
         /// <summary>Anbietender Manager; null, wenn Kickbase selbst anbietet.</summary>
         public string? OwnerManagerName { get; init; }
@@ -110,7 +113,12 @@ public class MarketScanController(AppDbContext dbContext) : ControllerBase
             })
             .ToListAsync(ct);
 
-        return entries.ConvertAll(entry => entry with { LastValueUpdateAt = UpdateBefore(entry.ExpiresAt, now) });
+        var forecasts = await forecastService.ForecastAsync([.. entries.Select(entry => entry.PlayerId)], ct);
+        return entries.ConvertAll(entry => entry with
+        {
+            LastValueUpdateAt = UpdateBefore(entry.ExpiresAt, now),
+            Forecast = forecasts.TryGetValue(entry.PlayerId, out var forecast) ? ForecastResponse.From(forecast) : null,
+        });
     }
 
     private static DateTimeOffset? UpdateBefore(DateTimeOffset? expiresAt, DateTimeOffset now) =>

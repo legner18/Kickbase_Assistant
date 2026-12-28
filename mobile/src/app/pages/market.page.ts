@@ -124,6 +124,7 @@ type Section = 'buy' | 'bids' | 'sell';
               >
                 <ion-select-option value="expires">Läuft ab</ion-select-option>
                 <ion-select-option value="score">Empfehlung</ion-select-option>
+                <ion-select-option value="points">Erwartete Punkte</ion-select-option>
                 <ion-select-option value="price">Preis</ion-select-option>
                 <ion-select-option value="trend">Letzte MW-Änderung</ion-select-option>
               </ion-select>
@@ -161,6 +162,11 @@ type Section = 'buy' | 'bids' | 'sell';
                     <span class="score num" [style.--score]="e.overallScore" title="Empfehlung">
                       {{ e.overallScore.toFixed(0) }}
                     </span>
+                    @if (e.forecast; as forecast) {
+                      <span class="points num" title="Erwartete Punkte im nächsten Spiel">
+                        ≈ {{ forecast.expectedPoints.toFixed(0) }} Pkt.
+                      </span>
+                    }
                   </div>
                   <p>
                     <span class="pill" [class]="posClass(e.position)">{{ labels[e.position] ?? '–' }}</span>
@@ -300,6 +306,12 @@ type Section = 'buy' | 'bids' | 'sell';
       font-weight: 800;
       line-height: 18px;
       text-align: center;
+    }
+    .points {
+      flex: none;
+      color: var(--ion-color-medium);
+      font-size: 12px;
+      font-weight: 600;
     }
     .sub {
       font-size: 12px !important;
@@ -452,6 +464,8 @@ function comparer(sort: MarketSort): (a: MarketScanEntry, b: MarketScanEntry) =>
       return (a, b) =>
         Number(!!a.ownerManagerName) - Number(!!b.ownerManagerName) ||
         (a.expiresAt ?? '').localeCompare(b.expiresAt ?? '');
+    case 'points':
+      return (a, b) => (b.forecast?.expectedPoints ?? -1e12) - (a.forecast?.expectedPoints ?? -1e12);
     case 'price':
       return (a, b) => b.price - a.price;
     case 'trend':
