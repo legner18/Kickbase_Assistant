@@ -10,11 +10,7 @@
 
 source "$(dirname "$0")/../tools/lib.sh"
 
-config="$REPO/deploy/deploy.local.env"
-[ -f "$config" ] || fail "deploy/deploy.local.env fehlt - Vorlage: deploy/deploy.local.env.example"
-# shellcheck source=/dev/null
-source "$config"
-: "${DEPLOY_SSH_HOST:?in deploy.local.env setzen}" "${DEPLOY_PUBLIC_URL:?in deploy.local.env setzen}" "${DEPLOY_WEB_DIR:?in deploy.local.env setzen}"
+load_server_config
 
 base_path="/$(echo "$DEPLOY_PUBLIC_URL" | sed -E 's#^https?://[^/]+/?##; s#/$##')/"
 secret="${base_path//\//}"
@@ -29,16 +25,6 @@ for arg in "$@"; do
   esac
 done
 
-# Liegt das Repo noch unter Windows und hat WSL keinen eigenen SSH-Schlüssel, nehmen wir Windows'
-# OpenSSH mit dessen ~/.ssh (lokale Dateien dann als Windows-Pfad).
-if on_windows_drive && [ ! -f "$HOME/.ssh/config" ] && command -v ssh.exe >/dev/null; then
-  ssh_cmd=ssh.exe scp_cmd=scp.exe
-  local_path() { wslpath -w "$1"; }
-else
-  ssh_cmd=ssh scp_cmd=scp
-  local_path() { echo "$1"; }
-fi
-ssh_server() { "$ssh_cmd" -o BatchMode=yes "$DEPLOY_SSH_HOST" "$@"; }
 upload() {
   local files=()
   for f in "$@"; do files+=("$(local_path "$f")"); done
@@ -107,7 +93,7 @@ main() {
 
   step "Hochladen"
   ssh_server 'rm -rf /root/kb-deploy && mkdir -m 700 /root/kb-deploy'
-  upload "$out/backend.tgz" "$out/frontend.tgz" "$out/migrate.sql" "$REPO/deploy/server.sh" "$REPO/backend/src/KickbaseAssistant.Infrastructure/Database/readonly-role.sql"
+  upload "$out/backend.tgz" "$out/frontend.tgz" "$out/migrate.sql" "$REPO/deploy/server.sh" "$REPO/deploy/backup-database.sh" "$REPO/backend/src/KickbaseAssistant.Infrastructure/Database/readonly-role.sql"
 
   step "Auf dem Server einspielen"
   ssh_server "bash /root/kb-deploy/server.sh apply '$DEPLOY_WEB_DIR' '$base_path'"

@@ -66,3 +66,24 @@ SQL
 ensure_dotnet_ef() {
   dotnet ef --version >/dev/null 2>&1 || dotnet tool install -g dotnet-ef --version '10.*' >/dev/null
 }
+
+# Zugang zum Server aus deploy/deploy.local.env, für die Skripte unter deploy/. Danach gibt es
+# ssh_server <Befehl>, $scp_cmd und local_path <Datei>.
+load_server_config() {
+  local config="$REPO/deploy/deploy.local.env"
+  [ -f "$config" ] || fail "deploy/deploy.local.env fehlt - Vorlage: deploy/deploy.local.env.example"
+  # shellcheck source=/dev/null
+  source "$config"
+  : "${DEPLOY_SSH_HOST:?in deploy.local.env setzen}" "${DEPLOY_PUBLIC_URL:?in deploy.local.env setzen}" "${DEPLOY_WEB_DIR:?in deploy.local.env setzen}"
+
+  # Liegt das Repo unter Windows und hat WSL keinen eigenen SSH-Schlüssel, nehmen wir Windows'
+  # OpenSSH mit dessen ~/.ssh (lokale Dateien dann als Windows-Pfad).
+  if on_windows_drive && [ ! -f "$HOME/.ssh/config" ] && command -v ssh.exe >/dev/null; then
+    ssh_cmd=ssh.exe scp_cmd=scp.exe
+    local_path() { wslpath -w "$1"; }
+  else
+    ssh_cmd=ssh scp_cmd=scp
+    local_path() { echo "$1"; }
+  fi
+  ssh_server() { "$ssh_cmd" -o BatchMode=yes "$DEPLOY_SSH_HOST" "$@"; }
+}

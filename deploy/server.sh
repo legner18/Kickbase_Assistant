@@ -7,7 +7,7 @@
 # apply: Sicherung (Programm, Web-App, Konfiguration, Datenbank) nach
 # /opt/kickbaseassistant-backup-<Zeit>, Dienste stoppen, migrate.sql einspielen (falls vorhanden),
 # Nur-Lese-Rolle für den Admin-Bereich auffrischen, Api und Worker ersetzen, fehlende Konfiguration
-# ergänzen, Dienste starten, Web-App ersetzen.
+# ergänzen, Dienste starten, Web-App ersetzen, tägliche Sicherung der Datenbank einrichten.
 
 set -euo pipefail
 
@@ -17,6 +17,7 @@ ETC=/etc/kickbaseassistant
 API_ENV="$ETC/kickbaseassistant-api.env"
 WORKER_ENV="$ETC/kickbaseassistant-worker.env"
 READONLY_USER=kickbaseassistant_readonly
+BACKUP_SCRIPT=/usr/local/sbin/kickbaseassistant-backup
 
 connection() {
   local cs
@@ -49,6 +50,42 @@ readonly_role() {
     printf 'ConnectionStrings__ReadOnly=Host=%s;Port=%s;Database=%s;Username=%s;Password=%s\n' \
       "$PGHOST" "$PGPORT" "$PGDATABASE" "$READONLY_USER" "$password" >> "$API_ENV"
     echo "  Zugang in $(basename "$API_ENV") eingetragen"
+  fi
+}
+
+# Tägliche Sicherung der Datenbank: Skript und Timer auffrischen. Beim ersten Mal läuft sie gleich
+# einmal, damit ein Fehler hier auffällt und nicht erst, wenn man sie braucht. 2:30 Uhr UTC liegt
+# nach den Abend-Jobs und vor der ersten Aufstellung.
+daily_backup() {
+  install -m 700 "$IN/backup-database.sh" "$BACKUP_SCRIPT" || return 1
+  cat > /etc/systemd/system/kickbaseassistant-backup.service <<UNIT || return 1
+[Unit]
+Description=Kickbase Assistant: Sicherung der Datenbank
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=$BACKUP_SCRIPT
+UNIT
+  cat > /etc/systemd/system/kickbaseassistant-backup.timer <<'UNIT' || return 1
+[Unit]
+Description=Kickbase Assistant: tägliche Sicherung der Datenbank
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload && systemctl enable --now --quiet kickbaseassistant-backup.timer || return 1
+  if [ -z "$("$BACKUP_SCRIPT" latest)" ]; then
+    systemctl start kickbaseassistant-backup.service || return 1
+  fi
+  echo "  letzte: $(basename "$("$BACKUP_SCRIPT" latest)")"
+  # Eine Sicherung, die seit Tagen ausfällt, soll beim nächsten Deploy auffallen.
+  if [ -z "$(find "$("$BACKUP_SCRIPT" latest)" -mtime -2)" ]; then
+    echo "  WARNUNG: älter als zwei Tage - journalctl -u kickbaseassistant-backup"
   fi
 }
 
@@ -115,6 +152,9 @@ case "${1:-}" in
     rm -rf "$IN/frontend" && mkdir -p "$IN/frontend"
     tar -xzf "$IN/frontend.tgz" -C "$IN/frontend"
     rsync -a --chown="$(stat -c '%U:%G' "$web")" "$IN/frontend/" "$web/"
+
+    echo "== Tägliche Sicherung der Datenbank"
+    daily_backup || echo "  WARNUNG: nicht eingerichtet - journalctl -u kickbaseassistant-backup"
 
     echo "== Log seit dem Start"
     journalctl -u kickbaseassistant-api -u kickbaseassistant-worker --since "-1min" --no-pager -o cat |
