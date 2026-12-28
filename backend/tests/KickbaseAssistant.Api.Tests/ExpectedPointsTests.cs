@@ -128,7 +128,14 @@ public class ExpectedPointsTests(ApiFixture api) : IAsyncLifetime
         await _db.SaveChangesAsync();
         var controller = new DreamTeamController(_db, Forecasts) { ControllerContext = SignedIn() };
 
-        var own = Body(await controller.GetOwnSquad(LeagueId, default));
+        foreach (var chosen in new[] { "5-3-2", "3-4-3" })
+        {
+            Assert.Equal(chosen, Body(await controller.GetOwnSquad(LeagueId, chosen, default)).GetProperty("formation").GetString());
+        }
+
+        Assert.IsType<BadRequestObjectResult>(await controller.GetOwnSquad(LeagueId, "9-9-9", default));
+
+        var own = Body(await controller.GetOwnSquad(LeagueId, null, default));
         var formation = own.GetProperty("formation").GetString();
         var ids = own.GetProperty("slots").EnumerateArray().Select(slot => slot.GetProperty("playerId").GetString()).ToList();
         Assert.Equal((11, "p1", false), (ids.Count, ids[0], ids.Contains("fremd")));

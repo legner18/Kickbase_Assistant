@@ -253,7 +253,9 @@ const GROUP_NAMES: Record<Position, string> = { 1: 'Torwart', 2: 'Abwehr', 3: 'M
             Alle leeren
           </ion-button>
         </div>
-        <div class="legend">„Mein Kader“ setzt deine beste Elf daraus ein, mit passender Formation.</div>
+        <div class="legend">
+          „Mein Kader“ setzt deine beste Elf für die gewählte Formation ein. Fehlt jemand, bleibt der Platz leer.
+        </div>
 
         @if ((dirty() && t.players.length > 0) || hasPlan()) {
           <div class="actions">
@@ -1047,7 +1049,7 @@ export class DreamTeamPage implements OnDestroy {
     }
   }
 
-  /** Beste Elf aus dem eigenen Kader einsetzen und speichern. Die Formation richtet sich danach, das Budget bleibt. */
+  /** Beste Elf aus dem Kader für die gewählte Formation einsetzen und speichern; fehlt jemand, bleibt der Platz leer. */
   protected async useOwnSquad(): Promise<void> {
     const leagueId = this.leagues.selectedId();
     if (!leagueId) {
@@ -1058,7 +1060,7 @@ export class DreamTeamPage implements OnDestroy {
     this.loading.set(true);
     let own: OwnSquadLineup;
     try {
-      own = await firstValueFrom(this.service.getOwnSquad(leagueId));
+      own = await firstValueFrom(this.service.getOwnSquad(leagueId, this.formation()));
     } catch (error) {
       if (current === this.request) {
         this.loading.set(false);
@@ -1078,7 +1080,7 @@ export class DreamTeamPage implements OnDestroy {
     this.slots.set(toPlanSlots(own.formation, own.slots));
     this.planNote.set(null);
     this.queueSave();
-    // Der Vorschlag zum Vergleich gehört zur neuen Formation.
+    // Ein älterer Server sucht die Formation selbst aus; der Vorschlag zum Vergleich gehört dazu.
     await this.load(leagueId, { keepSlots: true });
   }
 

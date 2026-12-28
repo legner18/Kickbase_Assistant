@@ -153,14 +153,19 @@ describe('DreamTeamComponent', () => {
   const button = (label: string) =>
     [...root().querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
 
-  it('setzt die beste Elf aus dem Kader mit ihrer Formation ein und speichert sie', async () => {
+  it('setzt die beste Elf aus dem Kader für die gewählte Formation ein und speichert sie', async () => {
     await open(null);
+    const select = root().querySelector('select')!;
+    select.value = '3-5-2';
+    select.dispatchEvent(new Event('change'));
+    (await request('GET', '/dreamteam')).flush({ ...SUGGESTION, formation: '3-5-2' });
+    await settle();
+
     const slots = slotPositions('3-5-2').map((position, index) => (index === 10 ? null : player(`k${index}`, position)));
     button('Meinen Kader einsetzen').click();
-    (await request('GET', '/dreamteam/own-squad')).flush({ formation: '3-5-2', slots });
-    const next = await request('GET', '/dreamteam');
-    expect(next.request.params.get('formation')).toBe('3-5-2');
-    next.flush({ ...SUGGESTION, formation: '3-5-2' });
+    const own = await request('GET', '/dreamteam/own-squad');
+    expect(own.request.params.get('formation')).toBe('3-5-2');
+    own.flush({ formation: '3-5-2', slots });
     await settle();
 
     expect(text()).toContain('10 / 11');

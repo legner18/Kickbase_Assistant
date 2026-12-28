@@ -219,8 +219,8 @@ export class ApiService {
     });
   }
 
-  getDreamTeamOwnSquad(leagueId: string): Observable<OwnSquadLineup> {
-    return this.http.get<OwnSquadLineup>(`${this.base}/api/leagues/${leagueId}/dreamteam/own-squad`);
+  getDreamTeamOwnSquad(leagueId: string, formation: string): Observable<OwnSquadLineup> {
+    return this.http.get<OwnSquadLineup>(`${this.base}/api/leagues/${leagueId}/dreamteam/own-squad`, { params: { formation } });
   }
 
   /** null, wenn kein Plan gespeichert ist. */

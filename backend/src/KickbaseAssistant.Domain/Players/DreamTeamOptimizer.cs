@@ -92,16 +92,16 @@ public static class DreamTeamOptimizer
     }
 
     /// <summary>
-    /// Beste Elf aus einem Kader über alle Standard-Formationen, ohne Budget. Gibt der Kader keine
-    /// volle Elf her, bleiben so wenige Plätze wie möglich leer.
+    /// Beste Elf aus einem Kader, ohne Budget: für <paramref name="formation"/>, sonst über alle
+    /// Standard-Formationen. Gibt der Kader keine volle Elf her, bleiben so wenige Plätze wie möglich leer.
     /// </summary>
-    public static SquadLineup FindBestFromSquad(IReadOnlyList<DreamTeamCandidate> squad)
+    public static SquadLineup FindBestFromSquad(IReadOnlyList<DreamTeamCandidate> squad, Formation? formation = null)
     {
         var groups = squad.ToLookup(player => player.Position);
-        return LineupOptimizer.StandardFormations
-            .Select(formation => (
-                Formation: formation,
-                Slots: Requirements(formation)
+        return (formation is { } chosen ? [chosen] : LineupOptimizer.StandardFormations)
+            .Select(option => (
+                Formation: option,
+                Slots: Requirements(option)
                     .SelectMany(r =>
                     {
                         var best = groups[r.Position].OrderBy(player => player, BestFirst).Take(r.Count).ToList();

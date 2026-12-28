@@ -132,11 +132,13 @@ public class DreamTeamController(AppDbContext dbContext, PointsForecastService f
     }
 
     /// <summary>
-    /// Beste Elf aus dem eigenen Kader mit der dazu passenden Formation, auch mit Verletzten. Speichert
-    /// nichts - das macht die App, wenn der Benutzer sie einsetzt. Plätze wie in <see cref="GetPlan"/>.
+    /// Beste Elf aus dem eigenen Kader für die gewählte Formation, auch mit Verletzten. Fehlen Spieler,
+    /// bleiben Plätze leer. Speichert nichts - das macht die App, wenn der Benutzer sie einsetzt. Plätze
+    /// wie in <see cref="GetPlan"/>.
     /// </summary>
+    /// <param name="formation">Ohne Angabe (Android-App bis 1.83) die Formation mit den meisten Punkten.</param>
     [HttpGet("own-squad")]
-    public async Task<ActionResult> GetOwnSquad(string leagueId, CancellationToken ct)
+    public async Task<ActionResult> GetOwnSquad(string leagueId, [FromQuery] string? formation, CancellationToken ct)
     {
         var league = await dbContext.Leagues.FindAsync([leagueId], ct);
         if (league is null)
@@ -144,11 +146,23 @@ public class DreamTeamController(AppDbContext dbContext, PointsForecastService f
             return NotFound();
         }
 
+        Formation? chosenFormation = null;
+        if (formation is not null)
+        {
+            if (!DreamTeamOptimizer.TryParseFormation(formation, out var parsed))
+            {
+                return BadRequest(new { error = $"Unbekannte Formation „{formation}“." });
+            }
+
+            chosenFormation = parsed;
+        }
+
         var squad = (await LoadPoolAsync(leagueId, league.CompetitionId, User.UserId(), ct))
             .Where(player => player.OwnedByMe)
             .ToDictionary(player => player.PlayerId);
         var lineup = DreamTeamOptimizer.FindBestFromSquad(
-            [.. squad.Values.Select(player => new DreamTeamCandidate(player.PlayerId, player.Position, player.MarketValue, player.ExpectedPoints))]);
+            [.. squad.Values.Select(player => new DreamTeamCandidate(player.PlayerId, player.Position, player.MarketValue, player.ExpectedPoints))],
+            chosenFormation);
 
         return Ok(new
         {

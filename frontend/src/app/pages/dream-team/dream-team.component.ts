@@ -199,7 +199,7 @@ export class DreamTeamComponent implements OnDestroy {
     }
   }
 
-  /** Beste Elf aus dem eigenen Kader einsetzen. Die Formation richtet sich danach, das Budget bleibt. */
+  /** Beste Elf aus dem eigenen Kader für die gewählte Formation einsetzen; fehlen Spieler, bleiben Plätze leer. */
   async useOwnSquad(): Promise<void> {
     const leagueId = this.leagueContext.selectedLeagueId();
     if (!leagueId) {
@@ -209,19 +209,11 @@ export class DreamTeamComponent implements OnDestroy {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const own = await firstValueFrom(this.api.getDreamTeamOwnSquad(leagueId));
-      if (own.slots.every((player) => player === null)) {
-        if (request === this.request) {
+      const own = await firstValueFrom(this.api.getDreamTeamOwnSquad(leagueId, this.formation()));
+      if (request === this.request) {
+        if (own.slots.every((player) => player === null)) {
           this.note.set('In deinem Kader ist noch kein Spieler.');
-        }
-      } else {
-        // Der Vorschlag zum Vergleich gehört zur Formation.
-        const ownBudget = this.suggestion()?.ownBudget ?? null;
-        const { team, budget } = await this.suggest(leagueId, own.formation, this.budget(), ownBudget);
-        if (request === this.request) {
-          this.suggestion.set(team);
-          this.formation.set(team.formation);
-          this.budget.set(budget);
+        } else {
           this.slots.set(planSlots(own.formation, own.slots));
           this.save();
         }

@@ -384,11 +384,16 @@ describe('Dreamteam', () => {
     expect(textOf(fixture)).not.toContain('Eigener');
   });
 
-  it('setzt die beste Elf aus dem Kader mit ihrer Formation ein und speichert sie', async () => {
-    const { fixture, requests } = await open(plan('Eigener'));
+  it('setzt die beste Elf aus dem Kader für die gewählte Formation ein und speichert sie', async () => {
+    const { fixture, requests } = await open({
+      ...plan('Eigener'),
+      formation: '3-5-2',
+      slots: eleven('Eigener', '3-5-2'),
+    });
     await clickButton(fixture, 'Mein Kader');
     const [own] = requests();
     expect(own.request.url).toBe('https://server.test/api/leagues/t1/dreamteam/own-squad');
+    expect(own.request.params.get('formation')).toBe('3-5-2');
     // Der Kader hat nur einen Stürmer: Ein Platz bleibt leer.
     const slots = [player('Kaderkeeper', 1), ...eleven('Tom', '3-5-2').slice(1, 10), null];
     await answer(fixture, own, { formation: '3-5-2', slots });

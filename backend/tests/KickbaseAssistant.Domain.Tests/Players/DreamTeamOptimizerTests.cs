@@ -289,6 +289,21 @@ public class DreamTeamOptimizerTests
     }
 
     [Fact]
+    public void FindBestFromSquad_KeepsTheChosenFormation()
+    {
+        // 3-4-3 brächte mehr Punkte und wäre voll besetzt; für 5-3-2 fehlt ein Verteidiger.
+        var squad = new List<DreamTeamCandidate> { Candidate("tw", 1, 1, 50) };
+        squad.AddRange(new[] { 5, 90, 80, 70 }.Select((points, i) => Candidate($"ab{i}", 2, 1, points)));
+        squad.AddRange(new[] { 60, 90, 80, 70 }.Select((points, i) => Candidate($"mf{i}", 3, 1, points)));
+        squad.AddRange(new[] { 80, 100, 90 }.Select((points, i) => Candidate($"st{i}", 4, 1, points)));
+
+        var lineup = DreamTeamOptimizer.FindBestFromSquad(squad, new Formation(5, 3, 2));
+
+        Assert.Equal(new Formation(5, 3, 2), lineup.Formation);
+        Assert.Equal(["tw", "ab1", "ab2", "ab3", "ab0", null, "mf1", "mf2", "mf3", "st1", "st2"], lineup.SlotPlayerIds);
+    }
+
+    [Fact]
     public void FindBestFromSquad_LeavesAsFewSlotsEmptyAsPossible()
     {
         // Nur zwei Verteidiger, dafür sechs im Mittelfeld: 3-6-1 besetzt mehr Plätze als jede andere Formation.

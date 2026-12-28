@@ -957,7 +957,7 @@ export interface DreamTeamPlan {
   removedCount: number;
 }
 
-/** Beste Elf aus dem eigenen Kader mit passender Formation, noch nicht gespeichert. */
+/** Beste Elf aus dem eigenen Kader für die gewählte Formation, noch nicht gespeichert. */
 export type OwnSquadLineup = Pick<DreamTeamPlan, 'formation' | 'slots'>;
 
 export interface DreamTeamPlanSave {
