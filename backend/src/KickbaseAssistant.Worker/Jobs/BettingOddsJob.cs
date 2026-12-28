@@ -8,7 +8,7 @@ using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
-[JobInfo("Wettquoten", "Lädt die Quoten der nächsten Spiele; ohne Api-Schlüssel passiert nichts.")]
+[JobInfo("Wettquoten", "Lädt die Quoten der nächsten Spiele; ohne Api-Schlüssel passiert nichts.", MissedRun = MissedRun.SameDay)]
 [DisallowConcurrentExecution]
 public class BettingOddsJob(
     OddsApiClient oddsApiClient,

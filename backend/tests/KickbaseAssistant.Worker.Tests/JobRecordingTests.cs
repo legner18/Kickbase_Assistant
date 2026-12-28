@@ -11,6 +11,7 @@ using Quartz;
 
 namespace KickbaseAssistant.Worker.Tests;
 
+[Collection(QuartzCollection.Name)]
 public class JobRecordingTests
 {
     private static readonly IReadOnlyList<Type> Jobs = typeof(LiveMatchJob).Assembly.GetTypes()
@@ -71,7 +72,7 @@ public class JobRecordingTests
         });
         await using var provider = services.BuildServiceProvider();
         var monitor = provider.GetRequiredService<JobMonitor>();
-        var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var scheduler = await QuartzCollection.GetSchedulerAsync(provider);
         monitor.Register(await JobSchedule.ReadAsync(scheduler, CancellationToken.None));
 
         await scheduler.Start();

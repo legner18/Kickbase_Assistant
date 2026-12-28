@@ -41,7 +41,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// die Liste jede Minute nach (MarketScanLiveUpdater) und bewertet neue Angebote mit den hier geladenen
 /// Tabellen- und Spielplandaten (MarketScanState) - läuft gerade der Scan, wartet er kurz darauf.
 /// </summary>
-[JobInfo("Transfermarkt-Scan", "Bewertet alle Spieler auf dem Transfermarkt und im eigenen Kader.")]
+[JobInfo("Transfermarkt-Scan", "Bewertet alle Spieler auf dem Transfermarkt und im eigenen Kader.", MissedRun = MissedRun.SameDay)]
 public class TransferMarketScanJob(
     KickbaseApiClient kickbaseApiClient,
     MarketPlayerScorer scorer,

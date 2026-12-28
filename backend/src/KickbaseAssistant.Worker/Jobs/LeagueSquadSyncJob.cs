@@ -18,7 +18,7 @@ namespace KickbaseAssistant.Worker.Jobs;
 /// Holds LeagueDataLock for the whole run, so a follow-up after a transfer never writes the same
 /// squad rows at the same time.
 /// </summary>
-[JobInfo("Kader der Mitspieler", "Lädt die Kader der anderen Manager.")]
+[JobInfo("Kader der Mitspieler", "Lädt die Kader der anderen Manager.", MissedRun = MissedRun.SameDay)]
 [DisallowConcurrentExecution]
 public class LeagueSquadSyncJob(
     KickbaseApiClient kickbaseApiClient,

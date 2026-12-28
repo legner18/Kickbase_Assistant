@@ -8,7 +8,7 @@ using Quartz;
 
 namespace KickbaseAssistant.Worker.Jobs;
 
-[JobInfo("Marktwerte aller Spieler", "Lädt Stammdaten und Marktwerte aller Bundesliga-Spieler.")]
+[JobInfo("Marktwerte aller Spieler", "Lädt Stammdaten und Marktwerte aller Bundesliga-Spieler.", MissedRun = MissedRun.SameDay)]
 [DisallowConcurrentExecution]
 public class BundesligaMarketValueJob(
     KickbaseApiClient kickbaseApiClient,
